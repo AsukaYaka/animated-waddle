@@ -14,7 +14,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
-import android.os.LocaleList
 import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.core.net.toUri
@@ -25,12 +24,11 @@ import me.him188.ani.app.ui.settings.tabs.log.hasCurrentLogFile
 import me.him188.ani.app.ui.settings.tabs.log.runLogLanShare
 import kotlin.math.roundToInt
 
-internal actual fun appLanguageTag(context: Context): String? = AppLocales.get(context).toLanguageTags().substringBefore(',')
+internal actual fun appLanguageTag(context: Context): String? = AppLocales.languageTags(context).substringBefore(',')
 
 internal actual fun setAppLanguage(context: Context, tag: String) {
-    val locales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
-    if (AppLocales.get(context).toLanguageTags() != locales.toLanguageTags()) {
-        AppLocales.set(context, locales)
+    if (AppLocales.languageTags(context) != tag) {
+        AppLocales.setLanguageTags(context, tag)
     }
 }
 

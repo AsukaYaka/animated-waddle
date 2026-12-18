@@ -10,7 +10,6 @@
 package me.him188.ani.app.ui.remote
 
 import android.content.Context
-import android.os.LocaleList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -113,7 +112,7 @@ internal object RemoteDeviceMigration {
 
     /** 整机数据, 加上应用内语言 (`LocaleList.toLanguageTags`). */
     private fun exportShared(): LanHttpResponse {
-        val shared = runBlocking { exporter.shared() }.copy(appLanguage = AppLocales.get(context).toLanguageTags())
+        val shared = runBlocking { exporter.shared() }.copy(appLanguage = AppLocales.languageTags(context))
         logger.info { "Device migration: exporting shared data" }
         return payload(DeviceMigrationShared.serializer(), shared)
     }
@@ -337,8 +336,9 @@ internal object RemoteDeviceMigration {
         }
         // 设置换成了做完引导的那台的, 这台不用再走一遍
         TvOnboardingGate.markDoneNow(context)
-        val language = LocaleList.forLanguageTags(shared.appLanguage)
-        if (language != AppLocales.get(context)) AppLocales.set(context, language)
+        if (shared.appLanguage != AppLocales.languageTags(context)) {
+            AppLocales.setLanguageTags(context, shared.appLanguage)
+        }
     }
 
     /** 重启 (1 号的库是开着时换的, 各处的内存缓存要重来). 叫不回前台就留给用户自己重开. */

@@ -10,7 +10,6 @@
 package me.him188.ani.app.ui.settings.tabs.app
 
 import android.os.Build
-import android.os.LocaleList
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -43,8 +42,7 @@ internal actual fun SettingsScope.LanguageSettingsPlatform(
 
     DropdownItem(
         selected = {
-            val languageTag = AppLocales.get(context)
-                .toLanguageTags()
+            val languageTag = AppLocales.languageTags(context)
                 .substringBefore(',')
                 .takeUnless { it.isBlank() }
                 ?: return@DropdownItem null
@@ -54,10 +52,9 @@ internal actual fun SettingsScope.LanguageSettingsPlatform(
         values = { supportedLocales },
         itemText = { Text(renderLocale(it)) },
         onSelect = { locale ->
-            val locales = locale?.let { LocaleList.forLanguageTags(it.toLanguageTag()) }
-                ?: LocaleList.getEmptyLocaleList()
-            if (AppLocales.get(context).toLanguageTags() != locales.toLanguageTags()) {
-                AppLocales.set(context, locales)
+            val tag = locale?.toLanguageTag().orEmpty()
+            if (AppLocales.languageTags(context) != tag) {
+                AppLocales.setLanguageTags(context, tag)
             }
         },
         title = { Text(stringResource(Lang.settings_app_language)) },

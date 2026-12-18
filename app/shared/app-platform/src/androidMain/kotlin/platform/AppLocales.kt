@@ -13,17 +13,22 @@ import android.app.LocaleManager
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 应用内语言 (独立于系统语言). 空列表表示跟随系统.
+ * 应用内语言 (独立于系统语言). 空串表示跟随系统.
  *
  * - Android 13+: 交给系统 [LocaleManager]. 系统负责保存, 变更时重建 Activity 并切换整个进程的语言.
  * - Android 12L 及以下: 系统没有应用内语言. 这里用 SharedPreferences 保存 (`attachBaseContext` 时要同步读),
  *   每个窗口创建时经 [wrap] 覆盖 Configuration 的语言, 并设置进程默认语言 ——
  *   Compose 资源按 `Locale.current` / `Locale.getDefault()` 选文案, 不看 Configuration.
+ *
+ * Android 6 (API 23) 没有 `android.os.LocaleList`: 12L 及以下只取第一个 language tag, 用 API 17 就有的
+ * single-Locale API (`Configuration.setLocale` / `Locale.setDefault`) 应用; 只有 13+ 的 [Api33] 才碰 LocaleList.
  *
  * 不经 `AppCompatDelegate.setApplicationLocales`: 它在 13+ 从 AppCompatActivity 的 delegate 取 [LocaleManager],
  * 在 12L 及以下由 delegate 保存与应用, 而应用的 Activity 是 ComponentActivity, 两条路都是空操作.
@@ -34,25 +39,27 @@ object AppLocales {
 
     private val defaultLocalesKeeperRegistered = AtomicBoolean(false)
 
-    fun get(context: Context): LocaleList {
+    /**
+     * 当前应用内语言的 BCP 47 标签, 多个时按逗号分隔; 空串表示跟随系统.
+     */
+    fun languageTags(context: Context): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return context.getSystemService(LocaleManager::class.java)?.applicationLocales
-                ?: LocaleList.getEmptyLocaleList()
+            return Api33.languageTags(context)
         }
-        return readStored(context)
+        return readStoredTags(context)
     }
 
     /**
      * 设置应用内语言. 12L 及以下会重建 [context] 所在的 Activity 使其生效 (13+ 由系统重建).
      */
-    fun set(context: Context, locales: LocaleList) {
+    fun setLanguageTags(context: Context, tags: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.getSystemService(LocaleManager::class.java)?.applicationLocales = locales
+            Api33.setLanguageTags(context, tags)
             return
         }
         // 同步落盘: 紧接着重建的 Activity 要在 attachBaseContext 里读到新值
-        preferences(context).edit().putString(KEY_LANGUAGE_TAGS, locales.toLanguageTags()).commit()
-        setDefaultLocales(if (locales.isEmpty) systemLocales(context) else locales)
+        preferences(context).edit().putString(KEY_LANGUAGE_TAGS, tags).commit()
+        Locale.setDefault(tagToLocale(tags) ?: systemLocale())
         context.findActivity()?.recreate()
     }
 
@@ -64,12 +71,11 @@ object AppLocales {
     fun wrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
         keepDefaultLocales(base)
-        val locales = readStored(base)
-        if (locales.isEmpty) return base
-        setDefaultLocales(locales)
+        val locale = tagToLocale(readStoredTags(base)) ?: return base
+        Locale.setDefault(locale)
         val config = Configuration(base.resources.configuration).apply {
-            setLocales(locales)
-            setLayoutDirection(locales[0])
+            setLocale(locale)
+            setLayoutDirection(locale)
         }
         return base.createConfigurationContext(config)
     }
@@ -85,8 +91,7 @@ object AppLocales {
         app.registerComponentCallbacks(
             object : ComponentCallbacks {
                 override fun onConfigurationChanged(newConfig: Configuration) {
-                    val locales = readStored(app)
-                    if (!locales.isEmpty) setDefaultLocales(locales)
+                    tagToLocale(readStoredTags(app))?.let { Locale.setDefault(it) }
                 }
 
                 @Deprecated("Deprecated in Java")
@@ -95,23 +100,42 @@ object AppLocales {
         )
     }
 
-    private fun readStored(context: Context): LocaleList {
-        val tags = runCatching {
+    private fun readStoredTags(context: Context): String =
+        runCatching {
             preferences(context).getString(KEY_LANGUAGE_TAGS, null)
-        }.getOrNull()
-        return if (tags.isNullOrBlank()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tags)
+        }.getOrNull().orEmpty()
+
+    /** 12L 及以下只取列表里的第一个语言. */
+    private fun tagToLocale(tags: String): Locale? {
+        val first = tags.substringBefore(',').trim()
+        if (first.isEmpty()) return null
+        return Locale.forLanguageTag(first).takeIf { it.language.isNotEmpty() }
     }
 
     /**
-     * 系统为本应用选出的语言列表 (首项是应用资源里最匹配的系统语言), 与进程启动时系统设的默认语言一致.
+     * 跟随系统时恢复进程默认语言. 用系统资源而不是当前 Context 的 Configuration:
+     * 后者在应用内语言生效后已经被覆盖成应用语言.
      */
-    private fun systemLocales(context: Context): LocaleList =
-        (context.applicationContext ?: context).resources.configuration.locales
-
-    private fun setDefaultLocales(locales: LocaleList) {
-        if (!locales.isEmpty) LocaleList.setDefault(locales)
-    }
+    private fun systemLocale(): Locale =
+        Resources.getSystem().configuration.locale
 
     private fun preferences(context: Context) =
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    /**
+     * Android 13+ 才加载: 这个类引用 LocaleManager / LocaleList, 低版本不能碰.
+     */
+    private object Api33 {
+        fun languageTags(context: Context): String =
+            context.getSystemService(LocaleManager::class.java)?.applicationLocales?.toLanguageTags().orEmpty()
+
+        fun setLanguageTags(context: Context, tags: String) {
+            val manager = context.getSystemService(LocaleManager::class.java) ?: return
+            manager.applicationLocales = if (tags.isBlank()) {
+                LocaleList.getEmptyLocaleList()
+            } else {
+                LocaleList.forLanguageTags(tags)
+            }
+        }
+    }
 }
