@@ -7,15 +7,11 @@
  * https://github.com/open-ani/ani/blob/main/LICENSE
  */
 
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-import groovy.json.JsonSlurper
-
 plugins {
     id("ani.android-application")
     alias(libs.plugins.jetbrains.compose)
     alias(libs.plugins.kotlin.plugin.compose)
     alias(libs.plugins.kotlinx.atomicfu)
-    alias(libs.plugins.google.gms.google.services)
     idea
 }
 
@@ -182,29 +178,5 @@ dependencies {
 idea {
     module {
         excludeDirs.add(file(".cxx"))
-    }
-}
-
-googleServices {
-    missingGoogleServicesStrategy = (getLocalProperty("ani.enable.firebase") ?: "false").toBooleanStrict()
-        .let {
-            if (it) MissingGoogleServicesStrategy.ERROR else MissingGoogleServicesStrategy.IGNORE
-        }
-}
-
-val googleServicesPackageNames: Set<String> =
-    providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull?.let { json ->
-        ((JsonSlurper().parseText(json) as Map<*, *>)["client"] as? List<*>).orEmpty().mapNotNullTo(mutableSetOf()) { client ->
-            val clientInfo = (client as? Map<*, *>)?.get("client_info") as? Map<*, *>
-            (clientInfo?.get("android_client_info") as? Map<*, *>)?.get("package_name") as? String
-        }
-    }.orEmpty()
-
-androidComponents {
-    onVariants(selector().withFlavor(AniAndroidFlavors.DIMENSION to AniAndroidFlavors.TV)) { variant ->
-        if (variant.applicationId.get() !in googleServicesPackageNames) {
-            val taskName = "process${variant.name.replaceFirstChar { it.uppercase() }}GoogleServices"
-            tasks.matching { it.name == taskName }.configureEach { enabled = false }
-        }
     }
 }
