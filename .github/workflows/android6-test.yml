@@ -6,11 +6,6 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          sudo fallocate -l 10G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
       - uses: android-actions/setup-android@v3
         with:
           accept-android-sdk-licenses: 'true'
