@@ -8,6 +8,8 @@
  */
 
 import java.util.Properties
+import java.net.HttpURLConnection
+import java.net.URL
 
 rootProject.name = "animeko"
 
@@ -77,6 +79,31 @@ develocity {
 fun includeProject(projectPath: String, dir: String? = null) {
     include(projectPath)
     if (dir != null) project(projectPath).projectDir = file(dir)
+}
+
+// TEMP diagnostic: 在 CI 上先打印仓库可达性再中止, 定位插件解析失败是网络还是配置问题.
+if (System.getenv("CI") != null) {
+    listOf(
+        "https://maven.aliyun.com/repository/public/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/2.3.10/com.google.devtools.ksp.gradle.plugin-2.3.10.pom",
+        "https://maven.aliyun.com/repository/gradle-plugin/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/2.3.10/com.google.devtools.ksp.gradle.plugin-2.3.10.pom",
+        "https://repo.huaweicloud.com/repository/maven/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/2.3.10/com.google.devtools.ksp.gradle.plugin-2.3.10.pom",
+        "https://mirrors.cloud.tencent.com/nexus/repository/maven-public/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/2.3.10/com.google.devtools.ksp.gradle.plugin-2.3.10.pom",
+        "https://plugins.gradle.org/m2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/2.3.10/com.google.devtools.ksp.gradle.plugin-2.3.10.pom",
+        "https://repo.maven.apache.org/maven2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/2.3.10/com.google.devtools.ksp.gradle.plugin-2.3.10.pom",
+        "https://dl.google.com/dl/android/maven2/androidx/core/core/1.17.0/core-1.17.0.pom",
+        "https://maven.aliyun.com/repository/google/androidx/core/core/1.17.0/core-1.17.0.pom",
+    ).forEach { u ->
+        val result = runCatching {
+            val c = URL(u).openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000
+            c.readTimeout = 10_000
+            val code = c.responseCode
+            c.disconnect()
+            code.toString()
+        }.getOrElse { it.toString() }
+        println("PROBE $result $u")
+    }
+    error("diagnostic probe finished")
 }
 
 // Utilities shared by client and server (targeting JVM)
