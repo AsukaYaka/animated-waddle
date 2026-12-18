@@ -1,0 +1,33 @@
+name: Android 6 Test
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: 'true'
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build
+        run: |
+          echo '{"project_info":{"project_number":"0","project_id":"mock-project","storage_bucket":"mock-bucket"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000000","android_client_info":{"package_name":"io.github.grahamzen.anime.tv.debug2"}},"api_key":[{"current_key":"mock_key"}]}]}' > app/android/google-services.json
+          cat > local.properties <<'EOF'
+          ani.android.abis=all
+          ani.enable.firebase=false
+          kotlin.native.ignoreDisabledTargets=true
+          jvm.toolchain.version=21
+          jvm.toolchain.vendor=Eclipse Adoptium
+          ani.update.repository=AsukaYaka/animated-waddle
+          EOF
+          ./gradlew :app:android:assembleDefaultTvDebug -Pani.android.legacy=true --stacktrace --console=plain -Dorg.gradle.jvmargs=-Xmx8g
+      - uses: actions/upload-artifact@v4
+        with:
+          name: izuko-android6-debug-apks
+          path: app/android/build/outputs/apk/defaultTv/debug/*.apk
+          retention-days: 14
