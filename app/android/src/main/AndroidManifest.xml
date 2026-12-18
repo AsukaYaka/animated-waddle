@@ -23,7 +23,7 @@
       AndroidX 对应库 (minSdk 23) 提供, 包装 AAR 自身声明 minSdk 24.
       在原生库与这些包装层按 23 编译之前, 这里强制放行.
     -->
-    <uses-sdk tools:overrideLibrary="org.openani.anitorrent.natives, org.jetbrains.androidx.compose.material3.adaptive, org.jetbrains.androidx.compose.material3.adaptive.layout, org.jetbrains.androidx.compose.material3.adaptive.navigation, org.jetbrains.androidx.navigation, org.jetbrains.androidx.navigation.compose" />
+    <uses-sdk tools:overrideLibrary="org.openani.anitorrent.natives, org.jetbrains.androidx.compose.material3.adaptive, org.jetbrains.androidx.compose.material3.adaptive.layout, org.jetbrains.androidx.compose.material3.adaptive.navigation, org.jetbrains.androidx.compose.material3.adaptive.navigation3, org.jetbrains.androidx.navigation, org.jetbrains.androidx.navigation.common, org.jetbrains.androidx.navigation.compose" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
