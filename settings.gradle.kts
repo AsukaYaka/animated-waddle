@@ -16,6 +16,9 @@ pluginManagement {
     includeBuild("build-logic")
 
     repositories {
+        // 构建机位于共享出口 IP 时 Maven Central 会返回 429；先走镜像，缺失时再回退官方仓库
+        maven("https://maven.aliyun.com/repository/gradle-plugin")
+        maven("https://maven.aliyun.com/repository/public")
         gradlePluginPortal()
         mavenCentral()
         google()
@@ -28,6 +31,8 @@ dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     @Suppress("UnstableApiUsage")
     repositories {
+        // 同上：避免 Maven Central 的共享出口限流
+        maven("https://maven.aliyun.com/repository/public")
         // 重编的 anitorrent 原生库, 见 torrent/anitorrent/native/README.md
         maven(file("torrent/anitorrent/native/repo")) {
             content { includeVersionByRegex("""org\.openani\.anitorrent""", ".*", """.*-izuko\d+""") }
