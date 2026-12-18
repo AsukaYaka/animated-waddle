@@ -19,9 +19,11 @@
       只对兼容包 (-Pani.android.legacy=true, minSdk 23) 有意义, 正式包 minSdk 27 时这行不起任何作用.
       anitorrent-native 的 aar 声明 minSdk 26, 但实测其 .so 的未定义符号里最高只到 API 24
       (getifaddrs / if_nametoindex / __read_chk), 26 只是当年跟 animeko 的 minSdk 对齐抄的.
-      在原生库重新按 25 编译之前, 这里强制放行.
+      JetBrains Compose 的 adaptive / navigation Android 包装 AAR 只带空 classes.jar, 实际实现由
+      AndroidX 对应库 (minSdk 23) 提供, 包装 AAR 自身声明 minSdk 24.
+      在原生库与这些包装层按 23 编译之前, 这里强制放行.
     -->
-    <uses-sdk tools:overrideLibrary="org.openani.anitorrent.natives" />
+    <uses-sdk tools:overrideLibrary="org.openani.anitorrent.natives, org.jetbrains.androidx.compose.material3.adaptive, org.jetbrains.androidx.compose.material3.adaptive.layout, org.jetbrains.androidx.compose.material3.adaptive.navigation, org.jetbrains.androidx.navigation, org.jetbrains.androidx.navigation.compose" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
