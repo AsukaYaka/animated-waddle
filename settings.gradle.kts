@@ -20,6 +20,8 @@ pluginManagement {
         maven("https://maven.aliyun.com/repository/gradle-plugin")
         maven("https://maven.aliyun.com/repository/public")
         maven("https://maven.aliyun.com/repository/google")
+        maven("https://repo.huaweicloud.com/repository/maven/")
+        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/")
         gradlePluginPortal()
         mavenCentral()
         google()
@@ -35,6 +37,8 @@ dependencyResolutionManagement {
         // 同上：避免 Maven Central 的共享出口限流
         maven("https://maven.aliyun.com/repository/public")
         maven("https://maven.aliyun.com/repository/google")
+        maven("https://repo.huaweicloud.com/repository/maven/")
+        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/")
         // 重编的 anitorrent 原生库, 见 torrent/anitorrent/native/README.md
         maven(file("torrent/anitorrent/native/repo")) {
             content { includeVersionByRegex("""org\.openani\.anitorrent""", ".*", """.*-izuko\d+""") }
