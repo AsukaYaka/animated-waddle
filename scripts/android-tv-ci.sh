@@ -42,8 +42,15 @@ if [[ -n "${ANDROID_TV_VERSION_CODE:-}" ]]; then
   version_args+=("-Pandroid.version.code=${ANDROID_TV_VERSION_CODE}")
 fi
 
+build_variant="${ANDROID_TV_BUILD_VARIANT:-debug}"
+case "$build_variant" in
+  debug) build_task=":app:android:assembleDefaultTvDebug" ;;
+  release) build_task=":app:android:assembleDefaultTvRelease" ;;
+  *) echo "unsupported ANDROID_TV_BUILD_VARIANT: $build_variant" >&2; exit 1 ;;
+esac
+
 for attempt in 1 2 3; do
-  if ./gradlew :app:android:assembleDefaultTvDebug \
+  if ./gradlew "$build_task" \
       -Pani.android.legacy=true \
       "${version_args[@]}" \
       --stacktrace \

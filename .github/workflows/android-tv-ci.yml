@@ -2,6 +2,12 @@ name: Animated Android TV CI
 
 on:
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: 'Build the release variant as an artifact (no Release publishing)'
+        required: false
+        default: false
+        type: boolean
   push:
     branches:
       - main
@@ -46,6 +52,7 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
+          ANDROID_TV_BUILD_VARIANT: ${{ inputs.build_release && 'release' || 'debug' }}
           ANDROID6_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID6_TEST_KEYSTORE_BASE64 }}
           ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID6_TEST_KEYSTORE_PASSWORD }}
           ANDROID6_TEST_KEY_ALIAS: ${{ secrets.ANDROID6_TEST_KEY_ALIAS }}
@@ -54,17 +61,18 @@ jobs:
       - name: Prepare artifact names
         run: |
           set -euo pipefail
-          out='app/android/build/outputs/apk/defaultTv/debug'
+          variant='${{ inputs.build_release && 'release' || 'debug' }}'
+          out="app/android/build/outputs/apk/defaultTv/${variant}"
           mkdir -p build/android-tv-artifacts
           for apk in "$out"/*.apk; do
             base="$(basename "$apk")"
             abi="${base#android-default-tv-}"
-            abi="${abi%-debug.apk}"
-            cp "$apk" "build/android-tv-artifacts/animated-${{ steps.version.outputs.version }}-legacy-$abi.apk"
+            abi="${abi%-${variant}.apk}"
+            cp "$apk" "build/android-tv-artifacts/animated-${variant}-${{ steps.version.outputs.version }}-legacy-$abi.apk"
           done
           ls -l build/android-tv-artifacts
       - uses: actions/upload-artifact@v4
         with:
-          name: animated-android-tv-${{ steps.version.outputs.version }}
+          name: animated-android-tv-${{ inputs.build_release && 'release' || 'debug' }}-${{ steps.version.outputs.version }}
           path: build/android-tv-artifacts/*.apk
           retention-days: 30
