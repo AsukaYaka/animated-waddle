@@ -88,7 +88,7 @@ bash scripts/android-tv-ci.sh
 - `versionName = 1.0.1-alpha<UTC yyyyMMdd>.<GITHUB_RUN_ID 补零 12 位>`
 - `versionCode = UTC 纪元分钟数`
 
-测试包只上传到 Actions artifact，不创建 Release；正式版发版流程只发布正式版本，tag 形如 `v1.0.0`、`v0.2.0-alpha`。
+测试包只上传到 [Actions CI](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml) 的 artifact；下载需要登录 GitHub。正式版 Release 的 tag 使用 `v主版本.次版本.修订号`，例如 `v1.0.0`、`v2.3.4`；带 `alpha`、`beta` 或 `rc` 后缀的预发布版本仅用于测试，不发布到 Release。
 
 ---
 

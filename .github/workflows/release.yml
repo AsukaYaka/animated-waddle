@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+-*'
 
 permissions:
   contents: write
@@ -31,6 +30,11 @@ jobs:
       - name: Compute release version
         id: version
         run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tags must use vMAJOR.MINOR.PATCH (for example v1.0.0)."
+            exit 1
+          fi
           tag="${GITHUB_REF_NAME#v}"
           echo "version=$tag" >> "$GITHUB_OUTPUT"
       - name: Prepare build config
@@ -66,7 +70,7 @@ jobs:
           JSON
       - name: Build release APKs
         run: |
-          ./gradlew :app:android:assembleDefaultTvRelease -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
+          ./scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
       - name: Prepare release assets
         run: |
           set -euo pipefail
@@ -81,7 +85,7 @@ jobs:
           ls -l release-assets
       - name: Build Android 6 legacy release APKs
         run: |
-          ./gradlew :app:android:assembleDefaultTvRelease -Pani.android.legacy=true -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
+          ./scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pani.android.legacy=true -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
       - name: Add legacy release assets
         run: |
           set -euo pipefail
