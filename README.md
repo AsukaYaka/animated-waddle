@@ -1,109 +1,203 @@
-<div align="center">
+# animated-waddle
 
-<img src=".readme/images/logo.png" alt="Izuko TV" width="128"/>
+[Izuko TV](https://github.com/GrahamZen/izuko-tv) 的 **Android 6.0（API 23）TV 兼容分支**。
 
-# Izuko TV
+本仓库的直接上游是 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，最终上游是
+[open-ani/animeko](https://github.com/open-ani/animeko)。本仓库与 OpenAni、GrahamZen 均无隶属关系，
+问题请反馈到本仓库，不要打扰上游。
 
-**为 Android TV / Google TV 打造的追番客户端**
+项目使用 [GNU Affero General Public License v3.0](LICENSE.txt) 发布。相对上游的修改记录在提交历史和
+[FORK.md](FORK.md) 中，完整源代码即本仓库。
 
-| 首次安装 | 下载 / 更新 | 许可证 | 原项目 |
-|:---:|:---:|:---:|:---:|
-| [![Installer](https://img.shields.io/badge/Installer-install--izuko.apk-043b69?labelColor=06599d)](https://github.com/GrahamZen/izuko-tv/releases/download/installer/install-izuko.apk) | [![Release](https://img.shields.io/github/v/release/GrahamZen/izuko-tv.svg?maxAge=3600&label=Download&labelColor=06599d&color=043b69&include_prereleases)](https://github.com/GrahamZen/izuko-tv/releases/latest) | [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE.txt) | [![Based on Animeko](https://img.shields.io/badge/open--ani%2Fanimeko-181717?logo=github&logoColor=white)](https://github.com/open-ani/animeko) |
+---
 
-</div>
+## 当前状态
 
-> [!NOTE]
-> Izuko TV 是 [Animeko](https://github.com/open-ani/animeko)（by OpenAni and contributors）的**第三方修改版**，依照 [AGPL-3.0](LICENSE.txt) 发布。它为电视重新设计了界面，并直接连接 [Bangumi][Bangumi]，不依赖 Animeko 服务器。
-> 本项目与 OpenAni 团队**没有隶属关系，也未获其认可**；使用中遇到的问题请在[本仓库](https://github.com/GrahamZen/izuko-tv/issues)反馈，不要打扰上游。
+当前目标是把 Izuko TV 跑到 Android 6.0（API 23）的电视和电视盒子上。现已能通过 CI 生成
+`minSdk 23` 的 TV debug APK，但这是**兼容性测试包**，不是完整可日常使用的发行版。
 
-## 功能
+已经完成的兼容改动：
 
-- **Bangumi 同步**：番剧信息与评论，收藏、评分和观看进度直接读写你的 Bangumi 账号；官方连不上时自动改用加密直连或社区镜像
-- **多数据源**：BT（[动漫花园][dmhy]、[Mikan]）、在线源、规则源、苹果 CMS、网盘（含 WebDAV / NAS）、Jellyfin / Emby，支持订阅和自定义，自动选源
-- **弹幕**：来自[弹弹play][ddplay]，也可以发送
-- **播放器**：拖动进度时预览画面，长按倍速，片尾自动接下一集；字幕和音轨按语言自动选；BT 资源边下边播，也能提前缓存到本地
-- **找番**：首页按你的收藏推荐，另有新番时间表和按标签、年份的搜索
-- **手机操作**：扫电视上的二维码打开 Web 控制台，不用装应用，在手机上打字搜索、登录、控制播放、管理缓存和设置，也能在手机上跟着电视同步播放
-- **多用户**：家里每人一份收藏、进度和 Bangumi 登录，开机选人；不想登录也能用本地用户，收藏只存在电视上，以后可以导入 Bangumi
-- **换电视**：新电视经局域网把旧电视的用户、设置和数据源一次搬过来；设置也能导出成文件备份
-- **系统集成**：主屏幕频道、屏保、应用内更新
+- `utils/ktor-client/.../PublicDns.kt`：DNS 兜底由 API 24+ 才有的 `CompletableFuture` 改为
+  `CountDownLatch`，避免 Android 6 上 DNS 失败时闪退。
+- `utils/io/.../Path.kt`：`kotlinx.io` 的 `atomicMove` 在没有 `java.nio.file` 的系统上抛异常时，
+  回退为复制后删除；缓存迁移、缩略图缓存等同步处理。
+- WebView：旧版 `shouldOverrideUrlLoading(WebView, String)` 回调已覆盖；API 26 的
+  `onRenderProcessGone` 隔离到仅在 Android 8+ 加载的子类，避免 Android 6 类验证失败。
+- 数据源订阅：`raw.githubusercontent.com` 地址优先走 jsDelivr 镜像，再回退 raw / GitHub 加速镜像。
+- Bangumi 登录：构建时可通过 GitHub Actions secrets 注入 OAuth 客户端凭据；应用内授权页的回调拦截兼容
+  Android 6 的旧版 WebView。
+- 基础兼容：TLS 根证书注入、ONNX Runtime 固定 1.20.0、LocaleList 兼容；`java.util.Base64` 等
+  API 24+ 调用替换为 API 23 可用实现，其余无法直接替换的调用依赖 D8 desugaring/backport。
 
-## 界面预览
+最新一次 CI 构建已通过（`minSdk 23`），但**尚未在 Android 6 真机上完成完整功能验证**。
+目前已知 BT/磁力播放仍不可用，详见下一节。
 
-| <img src=".readme/images/features/tv-explore-hero.png" alt="探索页首屏" width="380"/> | <img src=".readme/images/features/tv-explore-more.png" alt="更多推荐" width="380"/> |
-|:---:|:---:|
-| 探索页：热门动画轮播与推荐 | 「因为你喜欢」推荐行，按确认推荐更多相似的作品 |
-| <img src=".readme/images/features/tv-details.png" alt="详情页" width="380"/> | <img src=".readme/images/features/tv-details-episodes.png" alt="选集" width="380"/> |
-| 详情页：评分、标签与收藏人数 | 剧情简介与分集剧照：长按剧照看完整单集介绍 |
-| <img src=".readme/images/features/tv-poster-wall.png" alt="海报墙" width="380"/> | <img src=".readme/images/features/tv-web-console.png" alt="Web 控制台" width="380"/> |
-| 海报墙：卡片大小可自由调整 | 手机扫码打开 Web 控制台 |
+---
 
-https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec
+## Android 6 已知缺陷与限制
 
-追番页、搜索页、主屏幕频道与屏保等更多截图见[界面预览](docs/guide/screenshots.md)。
+| 范围 | 现状 | 影响 / 说明 |
+|---|---|---|
+| 磁力 / BT 播放 | **不可用** | `libanitorrent.so`、`libtorrent-rasterbar.so` 按 API 24 目标构建，Android 6 缺少 `__pwrite_chk`、`__pread_chk`、`getifaddrs`、`if_nameindex`、`if_nametoindex` 等符号，加载时出现 `UnsatisfiedLinkError`。需要重编原生库或提供兼容符号层。 |
+| 后台下载 / 保活 | 受限 | API 27 以下不使用独立的 torrent 服务进程，BT 引擎在应用进程内运行；退到后台后更容易被系统回收。 |
+| ONNX Runtime | 锁定 1.20.0 | 1.21 起的 Android AAR `minSdk` 为 24。依赖新版本 ONNX 的图像增强/超分等能力受限。 |
+| TLS / ECH | 部分覆盖 | Android 6 系统根证书库较旧，应用通过 `LegacyTrust` 为 Ktor、OkHttp、`HttpsURLConnection` 补充 ISRG Root X1/X2 等根证书；WebView 使用系统 WebView 自己的信任库，部分 Let's Encrypt 站点或 ECH 站点可能握手失败。 |
+| WebView / 验证码 / 网页登录 | 存在风险 | Android 6 自带 WebView 版本可能很旧，现代页面、验证码、登录页或数据源网页可能显示异常或执行失败；WebView 渲染进程回调已做版本隔离，网页侧行为仍需真机验证。 |
+| API 24+ 调用与 desugaring | 需持续检查 | legacy 构建启用了 `desugar_jdk_libs_nio`，`jvmMain` 里的 `java.nio.file` 等由 desugar 回填；`kotlinx.io` 移动失败时有回退。新增代码仍应使用 `Build.VERSION.SDK_INT` 判断或改用 API 23 可用实现，并以 lint `NewApi` 为准。 |
+| Bangumi OAuth 登录 | 依赖构建配置 | 本地构建若未配置 `ani.bangumi.oauth.*`，电视端会提示“该构建未配置 Bangumi 登录凭据”；仍可通过 Web 控制台的个人令牌或账号密码路径登录。凭据不提交到仓库。 |
+| 数据源订阅 | 依赖镜像 | 默认订阅优先走 jsDelivr，再回退 raw / GitHub 加速镜像；网络环境恶劣或镜像失效时会更新失败。部分数据源依赖 WebView、BT 或外部服务，Android 6 上可能不可用。 |
+| 真机验证 | 不完整 | 当前 CI 只验证 debug 包编译和产物上传；安装、首次引导、播放、缓存、更新、安装助手、TMDB 图片等路径尚未在 Android 6 电视上逐项回归。 |
+| 低端设备性能 | 待验证 | Android 6 电视盒子通常内存和 GPU 较弱，Compose 界面、首次启动和视频解码的实际流畅度需要真机测试。 |
 
-## 下载安装
+---
 
-- **第一次装**：下载[安装助手](https://github.com/GrahamZen/izuko-tv/releases/download/installer/install-izuko.apk)（`install-izuko.apk`），装到电视或电视盒子上打开，它会挑对安装包，下载并装上 Izuko TV
-- **更新**：有新版本时首页会提示，在「设置 → 软件更新」里直接更新
-- **自己选安装包**：在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载 APK，默认下 `universal`；需要 Android 8.1 及以上，Android 6.0–8.0 用文件名带 `legacy` 的兼容包
+## 长期目标
 
-Windows、macOS、Linux 和 iOS 请使用[上游 Animeko](https://github.com/open-ani/animeko)。
+把 Android 6（API 23）从“能编译的 debug 兼容包”推进到**可持续维护的正式 legacy 目标**：
 
-### 装不上怎么办
+1. **恢复磁力 / BT 播放**：使用 Android NDK 按 API 23 重编 anitorrent / libtorrent 原生库，或提供稳定可用的兼容符号层，让边下边播和后台 BT 下载恢复。
+2. **建立 Android 6 回归矩阵**：在真实 Android 6 电视/盒子和模拟器上，覆盖“安装 → 首次引导 → Bangumi 登录 → 订阅加载 → 在线播放 → 缓存 → Web 控制台 → 更新”的完整路径，并把结果接入 CI。
+3. **清理 API 24+**：持续扫描并消除 API 24/25 才有的调用，减少 `tools:overrideLibrary` 的使用，把 lint `NewApi` 作为合并门禁。
+4. **保持可 rebase**：Android 6 改动尽量集中在小范围钩子或独立模块，定期与 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv) 和 [open-ani/animeko](https://github.com/open-ani/animeko) 对齐，并把差异写进 [FORK.md](FORK.md)。
+5. **提供正式 legacy 发行包**：完成 release 签名、安装助手、自动更新选包规则和 release 说明，让 Android 6 用户不用手工拼 debug APK。
 
-解析错误、签名冲突、文件管理器里看不到安装包、各品牌电视拦截安装的办法，见[安装指南](docs/guide/install.md#装不上怎么办)。
+---
 
-## 使用说明
+## 构建方法
 
-在海报上按确认，先看背景大图和简介，再按一次进详情页；也可以设置为直接进详情页或直接播放。在播放器以外，**长按返回键或播放键**打开动作面板。
+### 环境要求
 
-播放时，常用操作都在这几个按键上：
+- JDK 21
+- Android SDK：`compileSdk 37`、`build-tools 36.0.0`、`platform-tools`
+- Git，以及可用的 Android SDK licenses
+- 当前构建使用仓库内预编译原生库（`torrent/anitorrent/native/repo`），常规 TV debug 构建不要求本地 NDK
+- 仓库使用 Gradle Wrapper（`./gradlew`），首次构建需要能访问 Maven / Google / JetBrains 仓库；CI 配置了华为云、腾讯云镜像和重试
 
-<img src="docs/guide/images/remote-player.svg" alt="播放器遥控器指南：上键打开选源；确认键播放或暂停，按住默认 2.5 倍速、松开恢复；左右键快退或快进 5 秒，按住或连按预览进度，确认跳转、返回取消；下键显示进度条与控制按钮，方向键在按钮间移动；返回键逐层收起，最后退出播放，长按直接回到画面；播放键播放或暂停，预览时从该位置播放；独立快退、快进键切换上一集、下一集" width="780"/>
+### 1. 克隆与子模块
 
-动作面板示意图、浏览流程和小提示见[使用说明](docs/guide/usage.md)。
+```bash
+git clone https://github.com/AsukaYaka/animated-waddle.git
+cd animated-waddle
+git submodule update --init --recursive
+```
 
-## 常见问题
+### 2. 配置 `local.properties`
 
-- [和 Animeko 有什么区别？](docs/guide/faq.md#和-animeko-有什么区别)
-- [视频从哪里来？](docs/guide/faq.md#视频从哪里来)
-- [连不上 Bangumi、手机上登录不了怎么办？](docs/guide/faq.md#连不上-bangumi-怎么办)
-- [弹幕从哪里来？](docs/guide/faq.md#弹幕从哪里来)
+`local.properties` 已被 `.gitignore` 忽略，不要提交。示例：
 
-## 参与开发
+```properties
+sdk.dir=/path/to/android-sdk
+ani.android.abis=all
+ani.enable.firebase=false
+kotlin.native.ignoreDisabledTargets=true
+jvm.toolchain.version=21
+jvm.toolchain.vendor=Eclipse Adoptium
+ani.update.repository=AsukaYaka/animated-waddle
 
-欢迎提交 PR。
+# 可选：Bangumi OAuth 客户端。留空时登录页会提示该构建未配置凭据。
+ani.bangumi.oauth.client.id=
+ani.bangumi.oauth.client.secret=
+ani.bangumi.oauth.relay.client.id=
+ani.bangumi.oauth.relay.client.secret=
+```
 
-- [Kotlin 多平台][Kotlin Multiplatform]架构，界面使用 [Compose Multiplatform][Compose Multiplatform]；电视界面在独立的 `app/shared/ui-tv` 模块
-- 沿用上游基于 [libtorrent][libtorrent] 的 BT 引擎（为边下边播优化）和[多平台播放器](https://github.com/open-ani/mediamp)（Android 底层为 [ExoPlayer][ExoPlayer]）
+如果只需要单 ABI，可把 `ani.android.abis` 改成 `arm64-v8a` 或 `armeabi-v7a`。
 
-开发说明见 [CONTRIBUTING](docs/contributing/README.md)，与上游的差异见 [FORK.md](FORK.md)。
+### 3. 构建 TV debug 兼容包
 
-## 许可证与致谢
+在多个会话共用同一个工作目录时，优先使用仓库自带的 Gradle 串行锁：
 
-Izuko TV 基于 [open-ani/animeko](https://github.com/open-ani/animeko) 修改而来，以 [GNU Affero General Public License v3.0](LICENSE.txt) 发布，与上游相同。
+```bash
+./scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug \
+  -Pani.android.legacy=true \
+  -Dorg.gradle.jvmargs=-Xmx8g
+```
 
-- 源代码中原有的版权声明（Copyright (C) OpenAni and contributors）均予保留；
-- 相对上游的修改记录在本仓库的提交历史与 [FORK.md](FORK.md) 中，完整源代码即本仓库；
-- 「Animeko」名称与图标归 OpenAni 所有，Izuko TV 使用自己的名称与图标，不代表上游。
+只有单个构建任务时，也可以直接运行：
 
-规则源的步骤式写法参考了 [AniBaka](https://github.com/AniBakaBaka/AniBaka)，并可导入其规则格式（`anx-rule/2`）。规则归各自作者所有，Izuko TV 不附带任何第三方规则。
+```bash
+./gradlew :app:android:assembleDefaultTvDebug \
+  -Pani.android.legacy=true \
+  -Dorg.gradle.jvmargs=-Xmx8g
+```
 
-感谢 OpenAni 团队与所有 Animeko 贡献者。
+`-Pani.android.legacy=true` 会把 Android 模块的 `minSdk` 降到 23，并开启 core library desugaring；
+正式包的构建配置不受影响。
 
-[Bangumi]: http://bangumi.tv
+产物位置：
 
-[dmhy]: http://www.dmhy.org/
+```text
+app/android/build/outputs/apk/defaultTv/debug/android-default-tv-<abi>-debug.apk
+```
 
-[Mikan]: https://mikanani.me/
+默认 TV debug 包名是 `io.github.grahamzen.anime.tv.debug2`，`versionName` 带 `-tv` 后缀。
 
-[ddplay]: https://www.dandanplay.com/
+### 4. 使用 CI 脚本本地构建
 
-[Kotlin Multiplatform]: https://kotlinlang.org/docs/multiplatform.html
+`scripts/android6-ci.sh` 会自动写入 `local.properties` 并重试瞬态的 Gradle 失败。运行前设置：
 
-[Compose Multiplatform]: https://www.jetbrains.com/compose-multiplatform/
+```bash
+export ANDROID_HOME=/path/to/android-sdk
+export BANGUMI_OAUTH_CLIENT_ID=...
+export BANGUMI_OAUTH_CLIENT_SECRET=...
+export BANGUMI_OAUTH_RELAY_CLIENT_ID=...
+export BANGUMI_OAUTH_RELAY_CLIENT_SECRET=...
+bash scripts/android6-ci.sh
+```
 
-[libtorrent]: https://libtorrent.org/
+没有 OAuth secrets 时，可以把四个变量留空；编译仍会完成，只是 Bangumi 登录入口显示未配置。
 
-[ExoPlayer]: https://developer.android.com/media/media3/exoplayer
+### 5. GitHub Actions
+
+仓库包含 `.github/workflows/android6-test2.yml`（`Android 6 Test`），通过 `workflow_dispatch` 手动触发：
+
+- 构建任务：`bash scripts/android6-ci.sh`
+- 产物：`app/android/build/outputs/apk/defaultTv/debug/*.apk`
+- artifact 名称：`izuko-android6-debug-apks`，保留 14 天
+- 需要的 Actions secrets：`BANGUMI_OAUTH_CLIENT_ID`、`BANGUMI_OAUTH_CLIENT_SECRET`、
+  `BANGUMI_OAUTH_RELAY_CLIENT_ID`、`BANGUMI_OAUTH_RELAY_CLIENT_SECRET`
+
+旧版 `.github/workflows/android6-test.yml` 是早期测试流程，已不再用于正式构建。
+
+---
+
+## 关键文件
+
+| 路径 | 作用 |
+|---|---|
+| `utils/ktor-client/.../PublicDns.kt` | 公共 DNS 兜底，`CountDownLatch` 版本 |
+| `utils/io/.../Path.kt` | `SystemPath.moveTo` 的 Android 6 回退 |
+| `app/shared/app-data/.../RepoHostedList.kt` | GitHub 文件镜像顺序（jsDelivr 优先） |
+| `app/shared/application/.../CommonKoinModule.kt` | 订阅更新器的镜像选择 |
+| `app/shared/app-data/androidMain/.../WebViewCaptchaBrowser.kt` | WebView 验证码 / 登录浏览器兼容 |
+| `app/shared/app-data/androidMain/.../AndroidWebMediaResolver.kt` | WebView 视频资源解析兼容 |
+| `scripts/android6-ci.sh` | CI / 本地 Android 6 TV 构建脚本 |
+| `FORK.md` | 与上游 Izuko / Animeko 的全部差异说明 |
+| `AGENTS.md` | 仓库开发约定、构建锁和验证工具说明 |
+
+---
+
+## 给接手的 AI / 开发者
+
+1. 先读本 README、[FORK.md](FORK.md)、[AGENTS.md](AGENTS.md) 以及
+   [docs/contributing](docs/contributing/README.md)。
+2. 本地仓库已经配置 `origin`（`AsukaYaka/animated-waddle`）和 Git 凭据，可以直接执行
+   `git fetch` / `git pull` / `git push`；换机器时请自行配置 GitHub PAT（至少 `repo`、`workflow`）。
+3. 不要提交 `local.properties`、OAuth secrets 或其他本地凭据。CI 通过 Actions secrets 注入 OAuth 配置。
+4. 多会话构建请统一走 `./scripts/gradle-lock.sh`，避免 Gradle 并发争用构建目录。
+5. 当前最优先的两件事：
+   - 用 Android 6 真机日志验证下一版是否仍闪退，重点看 `PublicDns`、`atomicMove`、WebView 回调；
+   - 重编 anitorrent / libtorrent 的 API 23 原生库，恢复磁力 / BT 播放。
+6. 新增 Android 代码时避免直接使用 API 24+ 类型或方法；先查 `Build.VERSION.SDK_INT`，再运行
+   lint 的 `NewApi` 检查。Android 6 兼容构建的入口始终是 `-Pani.android.legacy=true`。
+
+---
+
+## 上游与许可证
+
+- 本项目上游：[GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)
+- 最终上游：[open-ani/animeko](https://github.com/open-ani/animeko)
+- 许可证：[GNU Affero General Public License v3.0](LICENSE.txt)
+- 原始版权声明（Copyright (C) OpenAni and contributors）均予保留
+- 本项目与 OpenAni、GrahamZen 没有隶属关系，也未获其认可；请在本仓库反馈 Android 6 兼容问题
