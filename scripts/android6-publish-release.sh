@@ -57,13 +57,13 @@ notes="Android 6 测试包 ${VERSION_NAME} (versionCode ${VERSION_CODE})。
 
 if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
   gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
-    --title "Izuko TV Android 6 Test ${VERSION_NAME}" \
+    --title "animated Android 6 Test ${VERSION_NAME}" \
     --notes "$notes" \
     --prerelease=true --latest=false
 else
   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
     --target "${GITHUB_SHA:-main}" \
-    --title "Izuko TV Android 6 Test ${VERSION_NAME}" \
+    --title "animated Android 6 Test ${VERSION_NAME}" \
     --notes "$notes" \
     --prerelease=true --latest=false
 fi
