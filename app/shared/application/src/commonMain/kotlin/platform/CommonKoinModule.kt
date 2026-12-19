@@ -44,6 +44,7 @@ import me.him188.ani.app.data.network.BangumiSummaryService
 import me.him188.ani.app.data.network.EpisodeService
 import me.him188.ani.app.data.network.EpisodeServiceImpl
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
+import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.data.network.RemoteSubjectService
 import me.him188.ani.app.data.network.RecommendationCatalogRepository
 import me.him188.ani.app.data.network.SeriesGraphTableRepository
@@ -855,12 +856,13 @@ private fun KoinApplication.otherModules(
             get<MediaSourceManager>(),
             get<MediaSourceCodecManager>(),
             requester = MediaSourceSubscriptionRequesterImpl(client) { url ->
-                // GitHub 上的订阅大陆直连常常不通, 带上加速镜像
-                if (url.startsWith("https://raw.githubusercontent.com/") || url.startsWith("https://github.com/")) {
-                    get<GitHubDownloadMirrors>().sourcesOf(url)
-                } else {
-                    listOf(url)
-                }
+                // GitHub 上的订阅大陆直连常常不通: raw 地址先换成 jsDelivr 等镜像, 再兜底加速镜像
+                GitHubFileSources.sourcesOf(url)
+                    ?: if (url.startsWith("https://github.com/")) {
+                        get<GitHubDownloadMirrors>().sourcesOf(url)
+                    } else {
+                        listOf(url)
+                    }
             },
             restoreOrder = { get<SettingsRepository>().mediaSelectorSettings.flow.first().restoreSubscriptionOrder },
         )
