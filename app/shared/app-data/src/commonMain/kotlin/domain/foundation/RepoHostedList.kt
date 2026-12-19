@@ -146,4 +146,19 @@ object GitHubFileSources {
         listOf("testingcf.jsdelivr.net", "gcore.jsdelivr.net", "cdn.jsdelivr.net")
             .map { "https://$it/gh/$repository@$branch/$path" } +
                 "https://raw.githubusercontent.com/$repository/$branch/$path"
+
+    /**
+     * `raw.githubusercontent.com` 地址的下载入口 (jsDelivr 优先, raw 兜底).
+     * 不是 raw 地址时返回 `null`.
+     */
+    fun sourcesOf(rawUrl: String): List<String>? {
+        val prefix = "https://raw.githubusercontent.com/"
+        if (!rawUrl.startsWith(prefix)) return null
+        val parts = rawUrl.removePrefix(prefix).split('/')
+        if (parts.size < 4) return null
+        val repository = "${parts[0]}/${parts[1]}"
+        val branch = parts[2]
+        val path = parts.drop(3).joinToString("/")
+        return urls(repository, path, branch)
+    }
 }
