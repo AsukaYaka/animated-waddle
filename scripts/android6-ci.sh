@@ -11,6 +11,7 @@ ani.enable.firebase=false
 kotlin.native.ignoreDisabledTargets=true
 jvm.toolchain.version=21
 jvm.toolchain.vendor=Eclipse Adoptium
+ani.repository=AsukaYaka/animated-waddle
 ani.update.repository=AsukaYaka/animated-waddle
 LOCALPROPS
 

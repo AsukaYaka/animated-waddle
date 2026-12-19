@@ -16,6 +16,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -152,30 +154,45 @@ class BangumiEchConfig(
         if (!searchPastRejected && last != null && now() - last < MIN_REFRESH_INTERVAL_MILLIS) return false
         fetchedAt = now()
         if (searchPastRejected) searchedPast = skip
-        for (endpoint in dohEndpoints()) {
-            val config = try {
-                withTimeoutOrNull(DOH_TIMEOUT) {
-                    client().use { get(endpoint) { header(HttpHeaders.Accept, "application/dns-json") }.bodyAsText() }
-                }?.let(::parseDohAnswer)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.info { "ECH config: $endpoint failed (${e::class.simpleName})" }
-                null
+        // 同时问所有解析器, 某一家被这条网络拦住时不把请求拖过其他家的超时;
+        // 结果仍按清单顺序取, 优先级保持不变.
+        return coroutineScope {
+            val attempts = dohEndpoints().map { endpoint ->
+                endpoint to async {
+                    try {
+                        withTimeoutOrNull(DOH_TIMEOUT) {
+                            client().use {
+                                get(endpoint) { header(HttpHeaders.Accept, "application/dns-json") }.bodyAsText()
+                            }
+                        }?.let(::parseDohAnswer)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.info { "ECH config: $endpoint failed (${e::class.simpleName})" }
+                        null
+                    }
+                }
             }
-            if (config == null) continue
-            if (skip != null && config.contentEquals(skip)) {
-                logger.info { "ECH config from $endpoint is the one just rejected, asking the next DoH" }
-                continue
+            try {
+                for ((endpoint, attempt) in attempts) {
+                    val config = attempt.await()
+                    if (config == null) continue
+                    if (skip != null && config.contentEquals(skip)) {
+                        logger.info { "ECH config from $endpoint is the one just rejected, asking the next DoH" }
+                        continue
+                    }
+                    val isNew = !config.contentEquals(current)
+                    current = config
+                    if (isNew) changedAt = now()
+                    logger.info { "ECH config fetched from $endpoint, changed=$isNew" }
+                    return@coroutineScope isNew
+                }
+                logger.info { "ECH config: no DoH endpoint gave a usable config, keeping the current one" }
+                false
+            } finally {
+                attempts.forEach { (_, attempt) -> attempt.cancel() }
             }
-            val isNew = !config.contentEquals(current)
-            current = config
-            if (isNew) changedAt = now()
-            logger.info { "ECH config fetched from $endpoint, changed=$isNew" }
-            return isNew
         }
-        logger.info { "ECH config: no DoH endpoint gave a usable config, keeping the current one" }
-        false
     }
 
     companion object {
@@ -254,8 +271,12 @@ class BangumiEchAddressList(
     val addresses: StateFlow<List<String>> = entries.stateIn(scope, SharingStarted.Eagerly, SPEC.bundled)
 
     companion object {
-        /** 2026-10-13 实测都能加密直连到 bangumi; 后两个是 bangumi 自己的. */
-        val BUNDLED = listOf("172.67.134.140", "104.21.6.61", "172.67.73.67", "104.26.8.23")
+        /** Cloudflare 地址按网段排开, 让运营商限速或封掉一段时仍有替补; IPv6 放在末尾. */
+        val BUNDLED = listOf(
+            "172.67.134.140", "104.21.6.61", "172.67.73.67", "104.26.8.23",
+            "188.114.97.3", "104.18.6.137", "172.66.40.1", "190.93.244.1", "141.101.120.1", "104.24.0.1",
+            "2606:4700:20::681a:817", "2606:4700:20::ac43:4943",
+        )
 
         private val IPV4 = Regex("""(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})""")
 

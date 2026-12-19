@@ -23,6 +23,7 @@ jobs:
           kotlin.native.ignoreDisabledTargets=true
           jvm.toolchain.version=21
           jvm.toolchain.vendor=Eclipse Adoptium
+          ani.repository=AsukaYaka/animated-waddle
           ani.update.repository=AsukaYaka/animated-waddle
           EOF
           ./gradlew :app:android:assembleDefaultTvDebug -Pani.android.legacy=true --stacktrace --console=plain -Dorg.gradle.jvmargs=-Xmx8g

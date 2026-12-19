@@ -118,6 +118,8 @@ sealed class BangumiRoute {
         override val servesMainSite get() = false
         override val browsable get() = true
         override val webRoot get() = root
+        /** 镜像经常失效或被污染; 先用短超时探测, 及时换下一条镜像. */
+        override val probeWithShortTimeouts get() = true
         override fun hostFor(originHost: String) = BangumiMirrorHosts.mirrorHostOf(originHost, root)
         override fun originHostOf(host: String) = BangumiMirrorHosts.originHostOf(host, root)
     }

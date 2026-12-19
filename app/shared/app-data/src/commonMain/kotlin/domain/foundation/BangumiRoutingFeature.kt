@@ -172,12 +172,13 @@ class BangumiRoutingFeatureHandler(
             if (i > 0) {
                 logger.info { "Bangumi: retrying $originalHost on ${route.label}" }
             }
-            // 还不知道这条线路通不通 (没粘在它上面), 后面又还有线路可退时才缩: 最后一站缩了只会让本来能等到的回应超时.
+            // 还不知道这条线路通不通 (没粘在它上面), 后面又还有线路可退时才缩; 第三方镜像即使是最后一站也缩,
+            // 因为镜像常会整站失效或被 DNS 污染, 默认长超时会让每个请求卡住几十秒.
             // 写请求不缩: 超时之后会换线路重发, 发出去了却没等到回应的写入会被写两遍.
-            // 带凭证的也不缩: 通不通交给匿名的读请求 (图片、条目) 去试; 登录后的请求 (收藏、进度) 回得慢不等于连不上,
-            // 缩了会把慢一点的官方当成不通, 把能直连的人切走
+            // 官方与自建线路上的带凭证请求不缩: 回得慢不等于连不上, 缩了会把能直连的人切走.
+            // 用户明确允许凭证经过第三方镜像时, 只读请求仍缩短探测; OAuth 不会进入镜像线路.
             if (route.probeWithShortTimeouts && route != current?.route && request.method == HttpMethod.Get &&
-                !carriesCredentials(request) && i < candidates.size - 1
+                (!carriesCredentials(request) || route.thirdParty) && (i < candidates.size - 1 || route.thirdParty)
             ) {
                 request.timeout {
                     requestTimeoutMillis = originalTimeouts?.request

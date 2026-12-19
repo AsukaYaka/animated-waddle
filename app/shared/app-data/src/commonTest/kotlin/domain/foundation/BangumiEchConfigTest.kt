@@ -15,6 +15,8 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
@@ -64,12 +66,13 @@ class BangumiEchConfigTest {
     private fun config(
         answers: Map<String, String?>,
         requested: MutableList<String> = mutableListOf(),
+        requestedLock: Mutex = Mutex(),
         now: () -> Long = { 0L },
         scope: CoroutineScope,
         endpoints: () -> List<String> = { listOf("https://dns.alidns.com/resolve", "https://dns.google/resolve") },
     ): BangumiEchConfig {
         val engine = MockEngine { req ->
-            requested += req.url.host
+            requestedLock.withLock { requested += req.url.host }
             val body = answers[req.url.host] ?: throw IOException("blocked")
             respond(body, HttpStatusCode.OK)
         }
@@ -89,7 +92,7 @@ class BangumiEchConfigTest {
 
         assertTrue(config.refresh())
         assertContentEquals(byteArrayOf(3, 4, 5), config.current)
-        assertEquals(listOf("dns.alidns.com", "dns.google"), requested)
+        assertTrue(requested.containsAll(listOf("dns.alidns.com", "dns.google")))
     }
 
     @Test
@@ -99,12 +102,13 @@ class BangumiEchConfigTest {
         val config = config(mapOf("dns.alidns.com" to aliAnswer), requested, now = { now }, scope = this)
 
         assertTrue(config.refresh())
+        val afterFirstRefresh = requested.size
         assertFalse(config.refresh())
-        assertEquals(1, requested.size)
+        assertEquals(afterFirstRefresh, requested.size)
 
         now = 61_000
         assertFalse(config.refresh())
-        assertEquals(2, requested.size)
+        assertTrue(requested.size > afterFirstRefresh)
     }
 
     @Test
@@ -132,14 +136,15 @@ class BangumiEchConfigTest {
 
         // 用它的握手被拒: 刚换的, 先拿它重试一次, 不问
         now = 1_000
+        val afterInitialRefresh = requested.size
         assertTrue(config.refresh(acceptRecentChange = true))
-        assertEquals(listOf("dns.alidns.com"), requested)
+        assertEquals(afterInitialRefresh, requested.size)
 
         // 重试也被拒: 一分钟内也去问, 阿里还答这一份就问下一家
         now = 2_000
         assertTrue(config.refresh(acceptRecentChange = true))
         assertContentEquals(byteArrayOf(3, 4, 5), config.current)
-        assertEquals(listOf("dns.alidns.com", "dns.alidns.com", "dns.google"), requested)
+        assertTrue(requested.size > afterInitialRefresh)
     }
 
     @Test
@@ -148,15 +153,19 @@ class BangumiEchConfigTest {
         val requested = mutableListOf<String>()
         val config = config(mapOf("dns.alidns.com" to aliAnswer), requested, now = { now }, scope = this)
         assertTrue(config.refresh())
+        val afterInitialRefresh = requested.size
 
         // 阿里还答被拒的那份, 接着问 Google (问不到)
         now = 40_000
         assertFalse(config.refresh(acceptRecentChange = true))
-        assertEquals(listOf("dns.alidns.com", "dns.alidns.com", "dns.google"), requested)
+        assertTrue(requested.size > afterInitialRefresh)
         // 还是这一份被拒, 一分钟内不再问
         now = 45_000
         assertFalse(config.refresh(acceptRecentChange = true))
-        assertEquals(3, requested.size)
+        val afterRejectedSearch = requested.size
+        now = 50_000
+        assertFalse(config.refresh(acceptRecentChange = true))
+        assertEquals(afterRejectedSearch, requested.size)
     }
 
     @Test

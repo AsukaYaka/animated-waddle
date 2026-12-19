@@ -238,8 +238,8 @@ object BangumiMirrorList {
     /**
      * 排在前面的先试.
      *
-     * `bangumi.lat`: Mirrox (Rust, MIT, `github.com/mirrox-dev/mirrox`) 搭的整族通配反代,
-     * 原先的 `bangumi.pro` 与 `bangumi.vip` 现在都把请求 301 到这里. 2026-10-26 实测带 token 的 v0 与 p1 请求都是 200.
+     * `agm.lat`: Mirrox (Rust, MIT, `github.com/mirrox-dev/mirrox`) 搭的整族通配反代,
+     * 原先的 `bangumi.pro`、`bangumi.vip` 与 `bangumi.lat` 现在都把请求 301 到这里. 2026-12-19 实测匿名 v0 与 p1 请求都是 200.
      * **它会改写响应体** —— API 返回的封面地址直接就是镜像域名, 所以换了 API 域名等于图床也一起换了;
      * 这些地址随数据存进本地, 请求时会先换回原站再按当前设置走 (见 [BangumiRouting.knownRoutes]).
      *
@@ -247,5 +247,5 @@ object BangumiMirrorList {
      * 匿名浏览照常 (跟着跳过去), 带凭证的请求却在新域名上收到 401.
      * 搬走的旧域名留在后面: 本地存着的封面地址还是旧域名, 认得出才换得回原站.
      */
-    val BUNDLED = listOf("bangumi.lat", "bangumi.vip")
+    val BUNDLED = listOf("agm.lat", "bangumi.lat", "bangumi.vip")
 }
