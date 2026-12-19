@@ -18,6 +18,14 @@ LOCALPROPS
 sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 sed -i "s|^sdk.dir=.*|sdk.dir=$sdk_dir|" local.properties
 
+# 可选的外部服务凭据: 仓库没有配置 secret 时为空, 相应功能会在应用里提示未配置.
+{
+  echo "ani.bangumi.oauth.client.id=${BANGUMI_OAUTH_CLIENT_ID:-}"
+  echo "ani.bangumi.oauth.client.secret=${BANGUMI_OAUTH_CLIENT_SECRET:-}"
+  echo "ani.bangumi.oauth.relay.client.id=${BANGUMI_OAUTH_RELAY_CLIENT_ID:-}"
+  echo "ani.bangumi.oauth.relay.client.secret=${BANGUMI_OAUTH_RELAY_CLIENT_SECRET:-}"
+} >> local.properties
+
 for attempt in 1 2 3; do
   if ./gradlew :app:android:assembleDefaultTvDebug \
       -Pani.android.legacy=true \
