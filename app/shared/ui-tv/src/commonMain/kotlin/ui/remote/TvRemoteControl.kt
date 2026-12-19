@@ -1645,7 +1645,7 @@ object TvRemoteControl {
     private fun fixedPortFor(packageName: String): Int = when {
         packageName == RELEASE_PACKAGE -> RELEASE_PORT
         packageName.endsWith(".debug2") -> DEBUG_PORT
-        else -> OTHER_PORT_BASE + Math.floorMod(packageName.hashCode(), OTHER_PORT_COUNT)
+        else -> OTHER_PORT_BASE + (packageName.hashCode() and Int.MAX_VALUE) % OTHER_PORT_COUNT
     }
 
     /** 启动时弹二维码: 最多等这么久拿地址 (服务刚起), 拿到后再等这么久让首页先画出来. 见 [showDialogOnLaunch]. */
