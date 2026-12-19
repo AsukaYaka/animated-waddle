@@ -4,10 +4,10 @@
   - SSL.com TLS RSA / ECC Root CA 2022 (取自 Mozilla 根证书库): 例如 AGE 动漫的证书链.
   - ISRG Root X1 / X2 (Let's Encrypt): API 25 起系统自带 X1, 之前没有; 本配置从 API 24 起生效,
     API 23 由 LegacyTrust 在代码里注入同样的根.
-  有网络安全配置时清单里的 usesCleartextTraffic 不再起作用, 明文 HTTP 在这里照旧放开 (本机代理、局域网控制台、部分 http 数据源).
+  明文 HTTP 默认关闭, 仅允许回环地址用于本机服务.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
             <certificates src="@raw/sslcom_tls_rsa_root_ca_2022" />
@@ -16,4 +16,9 @@
             <certificates src="@raw/isrg_root_x2" />
         </trust-anchors>
     </base-config>
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain>localhost</domain>
+        <domain>127.0.0.1</domain>
+    </domain-config>
 </network-security-config>

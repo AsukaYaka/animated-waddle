@@ -8,6 +8,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: android-actions/setup-android@v3
         with:
           accept-android-sdk-licenses: 'true'

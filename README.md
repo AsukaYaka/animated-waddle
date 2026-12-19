@@ -139,14 +139,10 @@ app/android/build/outputs/apk/defaultTv/debug/android-default-tv-<abi>-debug.apk
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
-export BANGUMI_OAUTH_CLIENT_ID=...
-export BANGUMI_OAUTH_CLIENT_SECRET=...
-export BANGUMI_OAUTH_RELAY_CLIENT_ID=...
-export BANGUMI_OAUTH_RELAY_CLIENT_SECRET=...
 bash scripts/android6-ci.sh
 ```
 
-没有 OAuth secrets 时，可以把四个变量留空；编译仍会完成，只是 Bangumi 登录入口显示未配置。
+CI 测试包不包含 Bangumi OAuth 客户端密钥。可在应用内使用个人令牌登录。
 
 ### 5. GitHub Actions
 
@@ -155,8 +151,7 @@ bash scripts/android6-ci.sh
 - 构建任务：`bash scripts/android6-ci.sh`
 - 产物：`app/android/build/outputs/apk/defaultTv/debug/*.apk`
 - artifact 名称：`izuko-android6-debug-apks`，保留 14 天
-- 需要的 Actions secrets：`BANGUMI_OAUTH_CLIENT_ID`、`BANGUMI_OAUTH_CLIENT_SECRET`、
-  `BANGUMI_OAUTH_RELAY_CLIENT_ID`、`BANGUMI_OAUTH_RELAY_CLIENT_SECRET`，以及固定测试签名
+- 需要的 Actions secrets：固定测试签名
   `ANDROID6_TEST_KEYSTORE_BASE64`、`ANDROID6_TEST_KEYSTORE_PASSWORD`、`ANDROID6_TEST_KEY_ALIAS`、
   `ANDROID6_TEST_KEY_PASSWORD`（未配置时退回 Android 默认 debug 签名，不同构建的证书会变）
 

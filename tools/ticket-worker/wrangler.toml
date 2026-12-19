@@ -36,7 +36,6 @@ name = "izuko-tickets-dev"
 [env.dev.vars]
 TICKETS_REPO = "fake/izuko-tickets"
 FAKE_GITHUB = "1"
-TICKET_SECRET = "dev-only-secret"
 
 [[env.dev.ratelimits]]
 name = "TICKET_LIMITER"

@@ -69,6 +69,12 @@ npx wrangler@4 dev --env dev --ip 0.0.0.0  # 假 GitHub, 状态在内存里
 adb reverse tcp:8787 tcp:8787              # 电视上 127.0.0.1:8787 连到这台电脑
 ```
 
+本地调试工单请求需要在忽略文件 `.dev.vars` 中配置随机 `TICKET_SECRET`，不要把它写入 `wrangler.toml`：
+
+```text
+TICKET_SECRET=<随机长串>
+```
+
 电视 debug 包「开发者开关 → 工单服务」选「本机 (adb reverse)」. 假仓库的维护者动作:
 
 ```sh
