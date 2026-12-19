@@ -178,22 +178,6 @@ bash scripts/android6-ci.sh
 
 ---
 
-## 给接手的 AI / 开发者
-
-1. 先读本 README、[FORK.md](FORK.md)、[AGENTS.md](AGENTS.md) 以及
-   [docs/contributing](docs/contributing/README.md)。
-2. 本地仓库已经配置 `origin`（`AsukaYaka/animated-waddle`）和 Git 凭据，可以直接执行
-   `git fetch` / `git pull` / `git push`；换机器时请自行配置 GitHub PAT（至少 `repo`、`workflow`）。
-3. 不要提交 `local.properties`、OAuth secrets 或其他本地凭据。CI 通过 Actions secrets 注入 OAuth 配置。
-4. 多会话构建请统一走 `./scripts/gradle-lock.sh`，避免 Gradle 并发争用构建目录。
-5. 当前最优先的两件事：
-   - 用 Android 6 真机日志验证下一版是否仍闪退，重点看 `PublicDns`、`atomicMove`、WebView 回调；
-   - 重编 anitorrent / libtorrent 的 API 23 原生库，恢复磁力 / BT 播放。
-6. 新增 Android 代码时避免直接使用 API 24+ 类型或方法；先查 `Build.VERSION.SDK_INT`，再运行
-   lint 的 `NewApi` 检查。Android 6 兼容构建的入口始终是 `-Pani.android.legacy=true`。
-
----
-
 ## 上游与许可证
 
 - 本项目上游：[GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)
