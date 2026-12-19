@@ -20,7 +20,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 每次交给系统安装都记一笔 (方式、时间、版本、包大小、剩余空间), 结果回来了也记上. 装上了助手就被 Izuko TV 换掉,
+ * 每次交给系统安装都记一笔 (方式、时间、版本、包大小、剩余空间), 结果回来了也记上. 装上了助手就被 Animated 换掉,
  * 所以助手还能再打开、又有一笔记录, 就是上次没装上. 这时把那一次的情况写在界面与诊断信息里, 连同系统记的助手进程是怎么结束的
  * (Android 11 起): 结束原因写着 installPackageLI = 系统已经走到替换那一步; 是崩溃 = 问题在助手; 没有记录 = 安装界面在更早就没了.
  *
@@ -89,7 +89,7 @@ object InstallAttempts {
     /** 一行说清那一次: 方式、时间、版本、包大小与当时的剩余空间、系统的结果、助手进程怎么结束的. */
     fun describe(context: Context, attempt: Attempt): String {
         val method = context.getString(if (attempt.method == METHOD_SESSION) R.string.attempt_method_session else R.string.attempt_method_system)
-        val parts = mutableListOf(method, SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(attempt.time)), "Izuko ${attempt.version}")
+        val parts = mutableListOf(method, SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(attempt.time)), "Animated ${attempt.version}")
         if (attempt.apkBytes >= 0 && attempt.freeBytes >= 0) {
             parts += context.getString(R.string.attempt_sizes, megabytes(attempt.apkBytes), megabytes(attempt.freeBytes))
         }

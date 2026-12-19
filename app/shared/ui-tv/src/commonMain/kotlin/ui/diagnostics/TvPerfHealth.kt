@@ -75,7 +75,7 @@ internal object TvPerfHealth {
             }
         }
         if (mem.lowMemory || availMb < maxOf(300L, totalMb / 10)) {
-            findings += PerfFinding(PerfFinding.Level.WARN, tr("系统可用内存只剩 {0} MB（共 {1} MB）：后台的应用会被回收，Izuko 切到后台后也容易被关掉。", availMb, totalMb))
+            findings += PerfFinding(PerfFinding.Level.WARN, tr("系统可用内存只剩 {0} MB（共 {1} MB）：后台的应用会被回收，Animated 切到后台后也容易被关掉。", availMb, totalMb))
         }
         when (compiled.level) {
             0 -> findings += PerfFinding(PerfFinding.Level.WARN, tr("应用还没有编译成机器码（刚安装或刚更新时是这样），这时会慢好几倍；电视空闲一段时间后系统会自动编译。"))
@@ -106,7 +106,7 @@ internal object TvPerfHealth {
             findings += PerfFinding(PerfFinding.Level.WARN, tr("最近三天崩溃 {0} 次。", it))
         }
         if (findings.none { it.level == PerfFinding.Level.BAD || it.level == PerfFinding.Level.WARN }) {
-            findings += PerfFinding(PerfFinding.Level.OK, tr("设备状态正常，没有发现会拖慢 Izuko 的问题。"))
+            findings += PerfFinding(PerfFinding.Level.OK, tr("设备状态正常，没有发现会拖慢 Animated 的问题。"))
         }
 
         return buildJsonObject {

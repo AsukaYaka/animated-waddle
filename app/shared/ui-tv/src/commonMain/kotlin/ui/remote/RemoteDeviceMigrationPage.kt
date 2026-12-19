@@ -21,7 +21,7 @@ internal val DEVICE_MIGRATION_SCRIPT = """
   // 本页就是这台电视的控制台根地址 (http://IP:端口/token/), 去掉 #标签
   var own = location.origin + location.pathname;
   box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('换电视') + '</div>' +
-    '<p class="hint">' + T('把另一台电视上 Izuko 的用户、收藏与播放记录、设置、数据源和登录一次搬到这台。两台电视要连在同一个网络里，并且都更新到最新版。') + '</p>' +
+    '<p class="hint">' + T('把另一台电视上 Animated 的用户、收藏与播放记录、设置、数据源和登录一次搬到这台。两台电视要连在同一个网络里，并且都更新到最新版。') + '</p>' +
     '<p class="hint">' + T('1. 在旧电视的控制台里打开这一页，点「复制本机地址」。') + '<br>' + T('2. 回到新电视的控制台，把地址粘贴到下面，点「读取」。') + '</p>' +
     '<div class="row"><button type="button" class="ghost" data-mg="copy">' + T('复制本机地址') + '</button></div>' +
     '<label class="f"><span>' + T('旧电视控制台的地址') + '</span><input type="text" inputmode="url" name="mg-url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://"></label>' +

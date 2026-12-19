@@ -52,7 +52,7 @@ class SelectUsableReleaseTest {
         releases = releases,
         currentVersion = currentVersion,
         releaseClass = releaseClass,
-        assetPrefix = "izuko",
+        assetPrefix = "animated",
         abis = abis,
         legacy = legacy,
         isNewer = ::isNewer,
@@ -64,8 +64,8 @@ class SelectUsableReleaseTest {
     @Test
     fun `取最新的可用版本`() {
         val releases = listOf(
-            release("v1.0.2", "izuko-1.0.2-arm64-v8a.apk"),
-            release("v1.0.1", "izuko-1.0.1-arm64-v8a.apk"),
+            release("v1.0.2", "animated-1.0.2-arm64-v8a.apk"),
+            release("v1.0.1", "animated-1.0.1-arm64-v8a.apk"),
         )
         assertEquals("v1.0.2", select(releases)?.first?.tagName)
     }
@@ -75,19 +75,19 @@ class SelectUsableReleaseTest {
     fun `越过排在最上面的旧版本线 release`() {
         val releases = listOf(
             oldLineOnTop,
-            release("v1.0.1", "izuko-1.0.1-arm64-v8a.apk"),
+            release("v1.0.1", "animated-1.0.1-arm64-v8a.apk"),
         )
         val r = select(releases)
         assertEquals("v1.0.1", r?.first?.tagName)
-        assertEquals(listOf("izuko-1.0.1-arm64-v8a.apk"), r?.second?.map { it.name })
+        assertEquals(listOf("animated-1.0.1-arm64-v8a.apk"), r?.second?.map { it.name })
     }
 
     /** 旧版本线 (6.x) 上的 release 就算带着本应用前缀的文件, 也不是本应用该装的. */
     @Test
     fun `只认本版本线上的 release`() {
         val releases = listOf(
-            release("v6.0.8", "izuko-6.0.8-arm64-v8a.apk"),
-            release("v1.0.0", "izuko-1.0.0-arm64-v8a.apk"),
+            release("v6.0.8", "animated-6.0.8-arm64-v8a.apk"),
+            release("v1.0.0", "animated-1.0.0-arm64-v8a.apk"),
         )
         assertNull(select(releases, currentVersion = "1.0.0"))
     }
@@ -99,20 +99,20 @@ class SelectUsableReleaseTest {
     @Test
     fun `老设备越过不出兼容包的 release`() {
         val releases = listOf(
-            release("v1.0.2", "izuko-1.0.2-arm64-v8a.apk"),
-            release("v1.0.1", "izuko-1.0.1-legacy-arm64-v8a.apk", "izuko-1.0.1-arm64-v8a.apk"),
+            release("v1.0.2", "animated-1.0.2-arm64-v8a.apk"),
+            release("v1.0.1", "animated-1.0.1-legacy-arm64-v8a.apk", "animated-1.0.1-arm64-v8a.apk"),
         )
         val r = select(releases, legacy = true)
         assertEquals("v1.0.1", r?.first?.tagName)
-        assertEquals(listOf("izuko-1.0.1-legacy-arm64-v8a.apk"), r?.second?.map { it.name })
+        assertEquals(listOf("animated-1.0.1-legacy-arm64-v8a.apk"), r?.second?.map { it.name })
     }
 
     @Test
     fun `草稿与预发布按规则排除`() {
         val releases = listOf(
-            release("v1.0.3", "izuko-1.0.3-arm64-v8a.apk", draft = true),
-            release("v1.0.2-alpha01", "izuko-1.0.2-alpha01-arm64-v8a.apk", prerelease = true),
-            release("v1.0.1", "izuko-1.0.1-arm64-v8a.apk"),
+            release("v1.0.3", "animated-1.0.3-arm64-v8a.apk", draft = true),
+            release("v1.0.2-alpha01", "animated-1.0.2-alpha01-arm64-v8a.apk", prerelease = true),
+            release("v1.0.1", "animated-1.0.1-arm64-v8a.apk"),
         )
         assertEquals("v1.0.1", select(releases)?.first?.tagName)
         // 预发布频道能看到 1.0.2-alpha01, 草稿谁都看不到
@@ -121,7 +121,7 @@ class SelectUsableReleaseTest {
 
     @Test
     fun `一个都不比当前新时为 null`() {
-        val releases = listOf(release("v1.0.0", "izuko-1.0.0-arm64-v8a.apk"))
+        val releases = listOf(release("v1.0.0", "animated-1.0.0-arm64-v8a.apk"))
         assertNull(select(releases))
     }
 

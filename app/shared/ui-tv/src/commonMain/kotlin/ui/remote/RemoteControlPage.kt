@@ -27,7 +27,7 @@ import me.him188.ani.app.ui.lang.mediafetch_request_editor_title
 import org.jetbrains.compose.resources.StringResource
 
 /**
- * Web 控制台 (网页里标题叫「Izuko TV 控制台」; 手机、电脑的浏览器都能开, 原叫「手机遥控 / 控制中心」) 的网页: 底部五个标签 (搜索 / 播放器 / 缓存 / 数据源 / 设置) 的单页应用;
+ * Web 控制台 (网页里标题叫「Animated 控制台」; 手机、电脑的浏览器都能开, 原叫「手机遥控 / 控制中心」) 的网页: 底部五个标签 (搜索 / 播放器 / 缓存 / 数据源 / 设置) 的单页应用;
  * 搜索标签顶上再分「搜索 / 结果」两页; 数据源标签顶上分「列表 / 订阅 / 网盘 / 本地 / BT」五页 (见 [SOURCES_TAB_HTML]);
  * 设置标签第一屏是搜索框与分类列表, 点一类进去是那一组的卡片.
  *
@@ -61,7 +61,7 @@ internal fun renderRemoteControlPage(
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#f7f2fa">
     <meta name="referrer" content="no-referrer">
-    <title>Izuko TV 控制台</title>
+    <title>Animated 控制台</title>
     <script>
     """.trimIndent() + "\n" + "window.pageVersion = '" + pageVersion + "';\n" + "window.profileId = " + profileId + ";\n" + i18nScript + "\n" + LANG_SCRIPT + "\n" + THEME_HEAD_SCRIPT + "\n" + """
     </script>
@@ -70,7 +70,7 @@ internal fun renderRemoteControlPage(
     </style>
     </head>
     <body>
-    <header><span>Izuko TV 控制台</span><button type="button" id="help-btn" aria-label="使用说明" title="使用说明">?<span class="help-dot" hidden></span></button></header>
+    <header><span>Animated 控制台</span><button type="button" id="help-btn" aria-label="使用说明" title="使用说明">?<span class="help-dot" hidden></span></button></header>
     <div id="tv-state" class="tv-state" hidden></div>
     <div id="ld-bar" class="ld-bar" hidden><div class="ld-row"><span>电视上的二维码仍在显示</span><button type="button" class="ld-x" data-ld="hide" aria-label="收起" title="收起">×</button></div><div class="ld-row ld-acts"><button type="button" class="ld-close" data-ld="close">关闭电视上的二维码</button><label class="ld-mode">以后：<select data-ld-mode></select></label></div></div>
     <section class="tab" id="tab-search" hidden>
@@ -115,7 +115,7 @@ internal fun renderRemoteControlPage(
     <div class="card set-nav">
     <button type="button" class="set-nav-row" data-group="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12zm-5-6-7 4V7z"/></svg><span class="set-nav-txt"><b>播放与弹幕</b><small>字幕组偏好、弹幕屏蔽词</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
     <button type="button" class="set-nav-row" data-group="network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></svg><span class="set-nav-txt"><b>网络</b><small>代理、Bangumi 连接方式、TMDB 图片</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
-    <button type="button" class="set-nav-row" data-group="device"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg><span class="set-nav-txt"><b>这台手机</b><small>主题、音量控件、从手机打开 Izuko、后台保持连接</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
+    <button type="button" class="set-nav-row" data-group="device"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg><span class="set-nav-txt"><b>这台手机</b><small>主题、音量控件、从手机打开 Animated、后台保持连接</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
     </div>
     <div class="card set-nav">
     """.trimIndent() + "\n" + FEEDBACK_SET_ROW + "\n" + """
@@ -1554,8 +1554,8 @@ private val SCRIPT = """
   // 请求没回应: 分不清是电视休眠了 (没开「后台常驻」时 Shield 一休眠就把 Ani 收掉)、Ani 没在运行, 还是不在同一个网络, 都说上;
   // 上次连上时「后台常驻」没开 (lastKeep, 见 pollNotice) 就顺带说去哪开
   function fail() {
-    toast(T('无法连接电视。请确认电视已唤醒、Izuko 正在运行，并且手机和电视连接到同一网络。') +
-      (lastKeep === false ? T('想在电视休眠或离开 Izuko 后继续连接，请在网页的「设置」中开启「后台保持连接」。') : ''), 6000);
+    toast(T('无法连接电视。请确认电视已唤醒、Animated 正在运行，并且手机和电视连接到同一网络。') +
+      (lastKeep === false ? T('想在电视休眠或离开 Animated 后继续连接，请在网页的「设置」中开启「后台保持连接」。') : ''), 6000);
   }
   window.fail = fail;
   function failRead() { toast(T('读取失败，请确认手机与电视在同一网络')); }
@@ -1601,7 +1601,7 @@ private val SCRIPT = """
   // btn: 「不在前台」那一条里的入口 (切到电视前台, 见 TvRemoteControl.manualFront; 设置里有同一个开关, 可以提前开或撤销):
   // 'enable' = 还没开, 点了先确认再开 / 'how' = 开了还没授权, 点了说怎么授权 / 'go' = 开了且授了权, 点了直接切.
   // 内容没变不重画: 每 2 秒一轮, 重画会把正要点的按钮换掉
-  var FRONT_HOW = T('在电视上完成授权：打开「设置 → 应用 → 特殊应用权限 → 显示在其他应用的上层」，然后为 Izuko TV 开启权限。只需授权一次，仅用于从手机打开 Izuko TV。');
+  var FRONT_HOW = T('在电视上完成授权：打开「设置 → 应用 → 特殊应用权限 → 显示在其他应用的上层」，然后为 Animated 开启权限。只需授权一次，仅用于从手机打开 Animated。');
   function setTvState(kind, text, btn) {
     var key = (kind || '') + '|' + (text || '') + '|' + (btn || '');
     if (tvState._k === key) return;
@@ -1610,7 +1610,7 @@ private val SCRIPT = """
     tvState.className = 'tv-state' + (kind ? ' ' + kind : '');
     tvState.textContent = text || '';
     if (btn) tvState.insertAdjacentHTML('beforeend', '<button type="button" class="tv-front" data-tv-front="' + btn + '">' +
-      (btn === 'how' ? T('查看授权方法') : T('打开 Izuko')) + '</button>');
+      (btn === 'how' ? T('查看授权方法') : T('打开 Animated')) + '</button>');
   }
   function frontNow(b) {
     b.disabled = true;
@@ -1622,7 +1622,7 @@ private val SCRIPT = """
     var k = b.getAttribute('data-tv-front');
     if (k === 'go') { frontNow(b); return; }
     if (k === 'how') { alert(FRONT_HOW); return; }
-    if (!confirm(T('允许从手机打开电视上的 Izuko？开启后，在手机上搜索或点播时，电视会自动打开 Izuko。') +
+    if (!confirm(T('允许从手机打开电视上的 Animated？开启后，在手机上搜索或点播时，电视会自动打开 Animated。') +
       T('首次使用需要在电视上授权，可随时在设置中关闭。'))) return;
     b.disabled = true;
     post('api/settings/front', { on: '1' }).then(function (r) {
@@ -1653,11 +1653,11 @@ private val SCRIPT = """
         // BT 服务没在运行、又有没下完的缓存时补一句: 服务只在 Ani 前台时才起, 这会儿下载是停着的 (见 TvRemoteControl.noticeState);
         // 系统限制了 Ani 后台运行的话, 服务连着也只能再下 1 分钟左右, 把原因说出来
         var cacheHalted = !n.cachePending ? '' : n.bgRestricted
-          ? T('电视系统限制了 Izuko 在后台运行，缓存离开 Izuko 约 1 分钟后就会停下，要等电视上打开 Izuko 才会继续。')
-          : T('缓存也要等电视上打开 Izuko 才会继续。');
-        if (n.away && n.frontOn && n.frontGranted) setTvState('away', T('电视当前没有显示 Izuko。搜索或点播时会自动打开 Izuko。') + cacheHalted, 'go');
-        else if (n.away && n.frontOn) setTvState('away', T('电视当前没有显示 Izuko。完成一次授权后，就可以从手机打开 Izuko。') + cacheHalted, 'how');
-        else if (n.away) setTvState('away', T('电视当前没有显示 Izuko。搜索和点播仍会发送到电视，打开 Izuko 后即可看到。') + cacheHalted, 'enable');
+          ? T('电视系统限制了 Animated 在后台运行，缓存离开 Animated 约 1 分钟后就会停下，要等电视上打开 Animated 才会继续。')
+          : T('缓存也要等电视上打开 Animated 才会继续。');
+        if (n.away && n.frontOn && n.frontGranted) setTvState('away', T('电视当前没有显示 Animated。搜索或点播时会自动打开 Animated。') + cacheHalted, 'go');
+        else if (n.away && n.frontOn) setTvState('away', T('电视当前没有显示 Animated。完成一次授权后，就可以从手机打开 Animated。') + cacheHalted, 'how');
+        else if (n.away) setTvState('away', T('电视当前没有显示 Animated。搜索和点播仍会发送到电视，打开 Animated 后即可看到。') + cacheHalted, 'enable');
         else setTvState('');
         ldShow(!!n.launchDialog);
         lastKeep = !!n.keep;
@@ -1676,8 +1676,8 @@ private val SCRIPT = """
       .catch(function (e) {
         noticeBusy = false;
         if (e && e.message === 'gone') { setTvState('off', T('这个地址已失效（电视上重置过地址），请在电视上重新扫码')); return; }
-        if (++noticeFails >= 2) setTvState('off', T('电视已断开。请确认电视已唤醒、Izuko 正在运行，并且手机和电视连接到同一网络。') +
-          (lastKeep === false ? T('想在电视休眠或离开 Izuko 后继续连接，请先在电视上打开 Izuko，再到网页的「设置」中开启「后台保持连接」。') : ''));
+        if (++noticeFails >= 2) setTvState('off', T('电视已断开。请确认电视已唤醒、Animated 正在运行，并且手机和电视连接到同一网络。') +
+          (lastKeep === false ? T('想在电视休眠或离开 Animated 后继续连接，请先在电视上打开 Animated，再到网页的「设置」中开启「后台保持连接」。') : ''));
         noticeSkip = Math.min(noticeFails - 1, 4);
       });
   }
@@ -3917,7 +3917,7 @@ private val CONTROL_SCRIPT = """
     var metaKey = (mediaState.title || '') + '|' + (mediaState.episode || '') + '|' + list.join(',');
     if (metaKey === lastMetaKey) return;
     lastMetaKey = metaKey;
-    var title = mediaState.title || 'Izuko TV', artist = mediaState.episode || '';
+    var title = mediaState.title || 'Animated', artist = mediaState.episode || '';
     function apply(artwork) {
       // 探测期间换集了就作废, 别把上一集的图贴到这一集上
       if (lastMetaKey !== metaKey) return;
@@ -3927,7 +3927,7 @@ private val CONTROL_SCRIPT = """
       navigator.mediaSession.metadata = new MediaMetadata({
         title: title,
         artist: artist,
-        album: 'Izuko TV',
+        album: 'Animated',
         artwork: use
       });
     }
@@ -6299,9 +6299,9 @@ private val SETTINGS_SCRIPT = """
   function renderKeep(k) {
     if (!k) { keepBox.innerHTML = ''; return; }
     keepBox.innerHTML = '<div class="card set-card"><div class="set-title">' + T('后台保持连接') + '</div>' +
-      '<label class="toggle"><input type="checkbox" data-keep' + (k.enabled ? ' checked' : '') + '>' + T('电视休眠或离开 Izuko 后仍保持连接') + '</label>' +
-      '<p class="hint">' + T('开启后，Izuko 会继续在后台运行，并占用少量内存。配合「从手机打开 Izuko」，电视休眠或退出 Izuko 后，也可以从手机重新打开。') +
-      T('关闭后，电视休眠或退出 Izuko 就会断开，需要先在电视上打开 Izuko 才能连接。') + '</p></div>';
+      '<label class="toggle"><input type="checkbox" data-keep' + (k.enabled ? ' checked' : '') + '>' + T('电视休眠或离开 Animated 后仍保持连接') + '</label>' +
+      '<p class="hint">' + T('开启后，Animated 会继续在后台运行，并占用少量内存。配合「从手机打开 Animated」，电视休眠或退出 Animated 后，也可以从手机重新打开。') +
+      T('关闭后，电视休眠或退出 Animated 就会断开，需要先在电视上打开 Animated 才能连接。') + '</p></div>';
   }
   keepBox.addEventListener('change', function (e) {
     var i = e.target;
@@ -6472,13 +6472,13 @@ private val SETTINGS_SCRIPT = """
     // 授过权的 (以前开过又关了) 不再说「首次开启时需要授权」
     var st = !f.needsPermission ? T('无需额外授权')
       : f.granted ? T('已授权')
-      : !f.enabled ? T('首次开启时，需要在电视上允许 Izuko TV「显示在其他应用的上层」。')
-      : T('尚未授权。Izuko 显示在电视上时会直接打开授权页；否则请在 30 分钟内回到 Izuko。') +
-        T('也可在电视设置中为 Izuko TV 开启「显示在其他应用的上层」。');
-    frontBox.innerHTML = '<div class="card set-card"><div class="set-title">' + T('从手机打开 Izuko') + '</div>' +
-      '<label class="toggle"><input type="checkbox" data-front' + (f.enabled ? ' checked' : '') + '>' + T('允许从手机打开电视上的 Izuko') + '</label>' +
-      '<p class="hint">' + T('开启后，在手机上搜索或点播时，电视会自动打开 Izuko；同时开启「后台保持连接」时，电视休眠也会先唤醒。') +
-      T('关闭后，Izuko 仍在后台时，搜索和点播仍会发送到电视，但需要手动打开 Izuko 才能看到。') + '</p>' +
+      : !f.enabled ? T('首次开启时，需要在电视上允许 Animated「显示在其他应用的上层」。')
+      : T('尚未授权。Animated 显示在电视上时会直接打开授权页；否则请在 30 分钟内回到 Animated。') +
+        T('也可在电视设置中为 Animated 开启「显示在其他应用的上层」。');
+    frontBox.innerHTML = '<div class="card set-card"><div class="set-title">' + T('从手机打开 Animated') + '</div>' +
+      '<label class="toggle"><input type="checkbox" data-front' + (f.enabled ? ' checked' : '') + '>' + T('允许从手机打开电视上的 Animated') + '</label>' +
+      '<p class="hint">' + T('开启后，在手机上搜索或点播时，电视会自动打开 Animated；同时开启「后台保持连接」时，电视休眠也会先唤醒。') +
+      T('关闭后，Animated 仍在后台时，搜索和点播仍会发送到电视，但需要手动打开 Animated 才能看到。') + '</p>' +
       '<p class="hint">' + st + '</p></div>';
   }
   frontBox.addEventListener('change', function (e) {
@@ -7046,8 +7046,8 @@ private val CACHE_SCRIPT = """
     if (d.btStarting) h += '<div class="now-status busy"><b>' + T('正在启动 BT 服务') + '</b><span>' + T('第一次要十几秒，之后会自动开始下载') + '</span></div>';
     // 电视上没打开 Ani 时 BT 服务根本不会起 (上游的省电策略), 缓存会一直排队 —— 必须说明白, 否则就是"点了没反应"
     // 顶上那条「不在前台」被这个全屏面板盖住了, 所以这里再给一个入口 (同 api/tv/front, 没开 / 没授权时电视会在回话里说清楚)
-    else if (d.tvBackground) h += '<div class="now-status error"><b>' + T('电视上没有打开 Izuko') + '</b><span>' + T('已经记下了，要在电视上打开 Izuko 才会开始下载') + '</span></div>' +
-      '<button type="button" class="ghost wide cache-front">' + T('打开 Izuko') + '</button>';
+    else if (d.tvBackground) h += '<div class="now-status error"><b>' + T('电视上没有打开 Animated') + '</b><span>' + T('已经记下了，要在电视上打开 Animated 才会开始下载') + '</span></div>' +
+      '<button type="button" class="ghost wide cache-front">' + T('打开 Animated') + '</button>';
     if (running) {
       // 一集最长等两分钟挑资源: 第二行写这一集查完了几个数据源、等了多久 (服务端给, 列表每 2 秒刷新)
       h += '<div class="now-status busy"><b>' + T('自动缓存中') + '</b><span>' + b.done + ' / ' + b.total + (b.current ? T('：') + esc(b.current) : '') + '</span>' +
@@ -7399,9 +7399,9 @@ private val CACHE_LIST_SCRIPT = """
       if (d.pending) run.push(T('没下完的还差') + ' ' + esc(d.pending));
       if (run.length) s += '<div class="cl-line">' + run.join(' · ') + '</div>';
       if (d.btStarting) s += '<div class="cl-line">' + T('正在启动 BT 服务，第一次要十几秒…') + '</div>';
-      else if (d.tvBackground) s += '<div class="cl-warn">' + T('电视上没有打开 Izuko，要打开后才会开始下载') + '</div>';
+      else if (d.tvBackground) s += '<div class="cl-warn">' + T('电视上没有打开 Animated，要打开后才会开始下载') + '</div>';
       // 系统限制了后台运行: 切走 (屏保、别的应用) 约 1 分钟后 BT 缓存就停, 提前说并给出放开的地方 (见 isBackgroundRestricted)
-      if (d.bgRestricted) s += '<div class="cl-warn">' + T('电视系统限制了 Izuko 在后台运行：进屏保或切到别的应用约 1 分钟后，BT 缓存就会停下，回到 Izuko 才继续。可以在电视的应用设置（后台管理、省电或自启动）里允许 Izuko 在后台运行。') + '</div>';
+      if (d.bgRestricted) s += '<div class="cl-warn">' + T('电视系统限制了 Animated 在后台运行：进屏保或切到别的应用约 1 分钟后，BT 缓存就会停下，回到 Animated 才继续。可以在电视的应用设置（后台管理、省电或自启动）里允许 Animated 在后台运行。') + '</div>';
       if (d.lowSpace) s += '<div class="cl-warn">' + T('剩余空间不够把没下完的都下完') + '</div>';
       s += '</div>';
       if (!d.groups.length) {
@@ -7893,7 +7893,7 @@ private val PROFILES_SCRIPT = """
   }
   // 切换: 先问一句 (电视上的应用会重启, 正在播的停下); 电视答应了就挡住页面等它回来
   function startSwitch(u, b) {
-    if (!confirm(T('切换到「{0}」？\n\n电视上的 Izuko 会重新打开，正在播放的会停下。', u.name))) return;
+    if (!confirm(T('切换到「{0}」？\n\n电视上的 Animated 会重新打开，正在播放的会停下。', u.name))) return;
     b.disabled = true;
     post('api/profiles/switch', { id: u.id }).then(function (r) {
       b.disabled = false;
@@ -7907,13 +7907,13 @@ private val PROFILES_SCRIPT = """
     var dlg = document.createElement('div');
     dlg.id = 'pf-dlg';
     dlg.innerHTML = '<div class="link-dlg-box"><div class="link-dlg-t">' + esc(T('正在切换到「{0}」', name)) + '</div><p class="dlg-p">' +
-      T('电视上的 Izuko 正在重新打开，好了之后这个页面会自动刷新。') + '</p></div>';
+      T('电视上的 Animated 正在重新打开，好了之后这个页面会自动刷新。') + '</p></div>';
     document.body.appendChild(dlg);
     var started = Date.now();
     function next() {
       if (Date.now() - started < SWITCH_WAIT) { setTimeout(tick, 1000); return; }
       dlg.querySelector('.link-dlg-box').innerHTML = '<div class="link-dlg-t">' + T('电视还没有切换好') + '</div><p class="dlg-p">' +
-        T('看看电视上的 Izuko 有没有重新打开。打开了就刷新这个页面；没打开的话，在电视上打开 Izuko 再刷新。') + '</p><div class="row">' +
+        T('看看电视上的 Animated 有没有重新打开。打开了就刷新这个页面；没打开的话，在电视上打开 Animated 再刷新。') + '</p><div class="row">' +
         '<button type="button" class="ghost" data-pfd="close">' + T('知道了') + '</button><button type="button" class="primary" data-pfd="reload">' + T('刷新') + '</button></div>';
     }
     function tick() {
@@ -8106,9 +8106,9 @@ private val PROFILES_SCRIPT = """
   function openRestore(u, text) {
     var a = null;
     try { a = JSON.parse(text); } catch (e) { a = null; }
-    if (!a || a.format !== 'izuko-tv-profile') { toast(T('这不是 Izuko 导出的用户文件')); return; }
+    if (!a || a.format !== 'izuko-tv-profile') { toast(T('这不是 Animated 导出的用户文件')); return; }
     // 认到 ProfileArchive.VERSION 为止
-    if ((a.version || 0) > 2) { toast(T('这个文件是新版本的 Izuko 导出的，先把电视上的 Izuko 升级到新版再导入')); return; }
+    if ((a.version || 0) > 2) { toast(T('这个文件是新版本的 Animated 导出的，先把电视上的 Animated 升级到新版再导入')); return; }
     var items = (a.collections || []).filter(function (x) { return x && x.subjectId > 0 && x.type; });
     rst = { id: u.id, name: u.name, playback: (a.playback || []).filter(function (x) { return x && x.episodeId > 0; }) };
     var s = rst, ids = items.map(function (x) { return x.subjectId; }), collected = {}, at = 0;
@@ -8605,7 +8605,7 @@ private val ACCOUNT_SCRIPT = """
  * 「设置 → 维护」里的「应用更新」(见 RemoteAppUpdate): 检查新版本、下载并安装, 或用手机上的安装包更新 (分块上传, 块大小由服务端给,
  * 按顺序一块一块发). 安装由电视上的系统确认框确认, 结果 (失败原因) 回到这里; 上传的包没装成时可以直接用它再装一次.
  * 下载 / 等确认时每秒刷新一次, 其余只在切到设置时读.
- * 确认安装后 Izuko 会被系统关掉, 这期间连不上是正常的: 隔两秒再来, 重新打开后显示上次安装的结果.
+ * 确认安装后 Animated 会被系统关掉, 这期间连不上是正常的: 隔两秒再来, 重新打开后显示上次安装的结果.
  */
 private val UPDATE_SCRIPT = """
 (function () {
@@ -8620,9 +8620,9 @@ private val UPDATE_SCRIPT = """
   picker.hidden = true;
   document.body.appendChild(picker);
   // up: 正在上传 { size, sent, finishing }; err: 卡片上的操作 (检查、下载安装、上传、授权) 没成的原因, 不弹 toast,
-  // 像安装失败一样用红字留在状态 / 进度条那一行, 直到下一次操作; waitRestart: 等确认安装时电视上的 Izuko 关掉了 (点了「更新」会这样, 内存紧张时确认框一弹出系统也会回收它, 网页分不出是哪种), 等它重新打开.
-  // 安装前要先有「安装未知应用」的授权: permAsked = 已请电视打开授权页, 等授权 (Android 11 起授权会让 Izuko 重启;
-  // Izuko 在后台时授权页等它回到前台才打开, 期间 permPending); permSkip = 这台电视打不开授权页, 直接装 (anyway=1), 由系统询问
+  // 像安装失败一样用红字留在状态 / 进度条那一行, 直到下一次操作; waitRestart: 等确认安装时电视上的 Animated 关掉了 (点了「更新」会这样, 内存紧张时确认框一弹出系统也会回收它, 网页分不出是哪种), 等它重新打开.
+  // 安装前要先有「安装未知应用」的授权: permAsked = 已请电视打开授权页, 等授权 (Android 11 起授权会让 Animated 重启;
+  // Animated 在后台时授权页等它回到前台才打开, 期间 permPending); permSkip = 这台电视打不开授权页, 直接装 (anyway=1), 由系统询问
   // line: 挑的下载线路 (域名), 空 = 自动; 只在这个网页里记着, 下次打开还是自动
   var last = null, timer = null, up = null, err = null, waitRestart = false, permAsked = false, permSkip = false, line = '';
   function visible() { return !document.hidden && !!box.offsetParent; }
@@ -8656,7 +8656,7 @@ private val UPDATE_SCRIPT = """
     err = msg;
     render(last);
   }
-  function netErr() { return T('无法连接电视。请确认电视已唤醒、Izuko 正在运行，并且手机和电视连接到同一网络。'); }
+  function netErr() { return T('无法连接电视。请确认电视已唤醒、Animated 正在运行，并且手机和电视连接到同一网络。'); }
   function pct(p) { return Math.round(Math.max(0, Math.min(1, p)) * 100); }
   function render(d) {
     if (!d) return;
@@ -8683,8 +8683,8 @@ private val UPDATE_SCRIPT = """
     if (pk) {
       h += '<p class="upd-line">' + T('安装包：{0}（{1}）', esc(pk.name), window.fmtTransfer(pk.size, 0)) + '</p>';
       if (!up && pk.version) {
-        h += '<p class="hint">' + (pk.otherPkg ? T('版本 {0}，是另一个 Izuko TV：{1}', esc(pk.version), esc(pk.otherPkg))
-          : T('版本 {0}，装在这个 Izuko TV 上', esc(pk.version))) + '</p>';
+        h += '<p class="hint">' + (pk.otherPkg ? T('版本 {0}，是另一个 Animated：{1}', esc(pk.version), esc(pk.otherPkg))
+          : T('版本 {0}，装在这个 Animated 上', esc(pk.version))) + '</p>';
       }
     }
     // 故障工单回复里维护者给的测试包 (「反馈」页点「装到电视」交过来的)
@@ -8696,12 +8696,12 @@ private val UPDATE_SCRIPT = """
       }
     }
     var text, bad = false;
-    if (waitRestart) text = T('电视上的 Izuko TV 已关闭，重新打开后这里会显示结果。');
+    if (waitRestart) text = T('电视上的 Animated 已关闭，重新打开后这里会显示结果。');
     else if (up) text = up.finishing ? T('正在核对安装包…') : T('正在上传：{0}', window.fmtTransfer(up.sent, up.size, upRate()));
     else if (err) { text = err; bad = true; }
     else if (permAsked && needPerm) {
-      text = d.permPending ? T('回到电视上的 Izuko TV 后会打开授权页。')
-        : T('在电视上打开「允许」后，Izuko TV 可能会重启；重新打开后回到这里继续。');
+      text = d.permPending ? T('回到电视上的 Animated 后会打开授权页。')
+        : T('在电视上打开「允许」后，Animated 可能会重启；重新打开后回到这里继续。');
     } else { text = j.text; bad = j.phase === 'failed'; }
     // 进度条: 上传 (手机这边的已发字节)、下载与写入安装会话 (电视报的, 挑线路 / 校验 / 落盘这些看不出进度的步骤不给)
     var p = up ? (up.finishing ? null : up.sent / up.size)
@@ -8733,9 +8733,9 @@ private val UPDATE_SCRIPT = """
     }
     h += needPerm
       ? '<div class="row"><button type="button" class="primary" data-upd="perm"' + (busy ? ' disabled' : '') + '>' + T('在电视上允许安装应用') + '</button></div>' +
-        '<p class="hint">' + T('电视还没允许 Izuko TV 安装应用，要先允许一次：在电视上打开的授权页里，把 Izuko TV 的「允许」打开。') + '</p>'
+        '<p class="hint">' + T('电视还没允许 Animated 安装应用，要先允许一次：在电视上打开的授权页里，把 Animated 的「允许」打开。') + '</p>'
       : '<div class="row"><button type="button" class="ghost" data-upd="pick"' + (busy ? ' disabled' : '') + '>' + T('上传安装包') + '</button></div>';
-    h += '<p class="hint">' + T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Izuko TV 会关闭，在电视上重新打开即可。') + '</p></div>';
+    h += '<p class="hint">' + T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Animated 会关闭，在电视上重新打开即可。') + '</p></div>';
     setHtml(box, h);
   }
   box.addEventListener('click', function (e) {
@@ -8834,7 +8834,7 @@ private val UPDATE_SCRIPT = """
         throw { message: T('上传中断了，请确认手机与电视在同一网络后重试') };
       });
   }
-  // 装的是另一个 Izuko TV, 或者比电视上现在的版本旧: 服务端先回 ask, 问一句再带 force 装. 核对不过的原因交给上面留在卡片上
+  // 装的是另一个 Animated, 或者比电视上现在的版本旧: 服务端先回 ask, 问一句再带 force 装. 核对不过的原因交给上面留在卡片上
   function finish(id, force) {
     return post('api/update/upload/finish', { id: id, force: force ? '1' : '' }).then(function (r) {
       if (r.ok) return;
@@ -8892,7 +8892,7 @@ private val HELP_SCRIPT = """
   ]);
   var GENERAL = sec(T('用户'), [
     T('每个用户有自己的收藏、播放记录和 Bangumi 登录；设置、数据源和缓存的视频是这台电视上大家共用的。'),
-    T('「添加用户」只新建，不会切过去；要用时点那个人右边的「切换」，电视上的 Izuko 会重新打开，这个页面随后自动刷新。'),
+    T('「添加用户」只新建，不会切过去；要用时点那个人右边的「切换」，电视上的 Animated 会重新打开，这个页面随后自动刷新。'),
     T('点头像或名字：改名或删除。第一个用户和正在用的用户不能删除。'),
     T('添加时选「不登录」就是本地用户：收藏、看过和评分只记在这台电视上，不能登录 Bangumi。'),
     T('本地用户可以「导出收藏和播放进度」存成文件，换电视或重装后，在新的本地用户里「从文件导入」；已经收藏的不动。'),

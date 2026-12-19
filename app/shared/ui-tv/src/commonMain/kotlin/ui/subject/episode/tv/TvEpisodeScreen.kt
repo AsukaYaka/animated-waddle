@@ -1707,7 +1707,7 @@ fun TvEpisodeScreenContent(
             ) {
                 // 弹幕层: 单独的表面, 要在视频面之前组合 (见 DanmakuLayer).
                 // 拖动预览画在全屏上时藏起来: 弹幕停在开始拖的那一刻, 盖在预览位置的画面上对不上
-                TraceSection("Izuko:Player/Danmaku") {
+                TraceSection("Animated:Player/Danmaku") {
                     TvPlayerDanmaku(
                         vm.player, danmakuHostState, vm.uiDanmakuEventFlow,
                         enabled = page.danmakuEnabled,
@@ -1719,7 +1719,7 @@ fun TvEpisodeScreenContent(
                 // 视频面: 独立稳定槽位, 覆盖层任何变化不触碰. 控制层在场时底部字幕挪到它上面
                 val subtitleObstructionTop = remember(overlay) { { overlay.subtitleObstructionTopPx() } }
                 CompositionLocalProvider(LocalSubtitleObstructionTop provides subtitleObstructionTop) {
-                    TraceSection("Izuko:Player/VideoPlayer") {
+                    TraceSection("Animated:Player/VideoPlayer") {
                         VideoPlayer(
                             vm.player,
                             Modifier.matchParentSize(),
@@ -1750,7 +1750,7 @@ fun TvEpisodeScreenContent(
                 //
                 // 状态读在 graphicsLayer 的 lambda 里: 直接读会让整个播放器界面随反馈的出现/消失重组
                 // 主播放器解预览画面时 (见 PlayerSeekPreviewState) 每挪一步都要重新缓冲一下, 取消后跳回原处也要缓冲一下 (全屏停着的就是原处的画面), 都不报
-                TraceSection("Izuko:Player/LoadingLayer") {
+                TraceSection("Animated:Player/LoadingLayer") {
                     TvPlayerLoadingLayer(
                         vm,
                         hintEnabled = overlay.layer == TvPlayerLayer.HIDDEN,
@@ -1819,7 +1819,7 @@ fun TvEpisodeScreenContent(
                     visible = overlay.layer == TvPlayerLayer.CONTROLS || skipTipVisible || controlsRetained.value,
                     modifier = Modifier.matchParentSize(),
                 ) {
-                    TraceSection("Izuko:Player/Controls") {
+                    TraceSection("Animated:Player/Controls") {
                         TvPlayerControlsOverlay(
                             chromeVisible = overlay.layer == TvPlayerLayer.CONTROLS,
                             trailingVisible = skipTipVisible,
@@ -1898,7 +1898,7 @@ fun TvEpisodeScreenContent(
                         }
                     }
                     CompositionLocalProvider(LocalPageIsForeground provides detailsForeground) {
-                        TraceSection("Izuko:Player/Details") {
+                        TraceSection("Animated:Player/Details") {
                             TvPlayerDetailsOverlay(
                                 vm = vm,
                                 page = page,
@@ -1924,7 +1924,7 @@ fun TvEpisodeScreenContent(
                     enter = fadeIn(tween(TV_SOURCES_FADE_MS)) + slideInVertically(tween(TV_SOURCES_FADE_MS)) { -it / TV_SOURCES_SLIDE_DIVISOR },
                     exit = fadeOut(tween(TV_SOURCES_FADE_MS)) + slideOutVertically(tween(TV_SOURCES_FADE_MS)) { -it / TV_SOURCES_SLIDE_DIVISOR },
                 ) {
-                    TraceSection("Izuko:Player/SourcePanel") {
+                    TraceSection("Animated:Player/SourcePanel") {
                         TvPlayerSourcePanel(
                             vm = vm,
                             page = page,

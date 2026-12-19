@@ -17,7 +17,7 @@ import java.net.URL
 /** 助手的全部网络请求: 系统自带的 HttpURLConnection (走系统代理), 不引第三方库. */
 internal object Http {
     private val USER_AGENT =
-        "IzukoInstaller/${BuildConfig.VERSION_CODE} (Android ${Build.VERSION.RELEASE}; +https://github.com/${BuildConfig.REPOSITORY})"
+        "AnimatedInstaller/${BuildConfig.VERSION_CODE} (Android ${Build.VERSION.RELEASE}; +https://github.com/${BuildConfig.REPOSITORY})"
 
     fun open(
         url: String,

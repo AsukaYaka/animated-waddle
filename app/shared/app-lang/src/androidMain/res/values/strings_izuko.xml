@@ -356,7 +356,7 @@
     <string name="settings_theme_tv_long_press_panel">Open the action panel</string>
     <string name="settings_theme_tv_long_press_resume">Jump back to what is playing</string>
     <string name="settings_theme_tv_long_press_none">Nothing</string>
-    <string name="tv_exit_press_again">Press Back again to quit animated</string>
+    <string name="tv_exit_press_again">Press Back again to quit Animated</string>
     <string name="settings_network_bangumi_endpoint">Bangumi connection</string>
     <string name="settings_network_bangumi_endpoint_description">Bangumi is blocked in mainland China since May 2026, including its API. Setting up a proxy is recommended: the app then connects to Bangumi directly without any third party. The routes below are tried in order; when one can’t connect, the next one is used.</string>
     <string name="settings_network_bangumi_route_origin">Official site</string>
@@ -391,7 +391,7 @@
     <string name="settings_network_bangumi_custom_url">Mirror address</string>
     <string name="settings_network_bangumi_custom_url_description">Root domain of a reverse proxy that mirrors every Bangumi subdomain (api., next., lain., …). Signing in works here.</string>
     <string name="settings_network_bangumi_custom_url_invalid">Enter a root domain, e.g. bangumi.example.com</string>
-    <string name="tv_onboarding_welcome_title">Welcome to animated</string>
+    <string name="tv_onboarding_welcome_title">Welcome to Animated</string>
     <string name="tv_onboarding_welcome_intro">Ad-free: find, follow and watch anime all in one place, with anime info and watch progress synced to Bangumi, multiple video sources, danmaku and offline caching.</string>
     <string name="tv_onboarding_welcome_description">Four quick steps before you start:</string>
     <string name="tv_onboarding_welcome_step_network">Check the network and choose how to connect to Bangumi and load TMDB images</string>
@@ -525,15 +525,15 @@
     <string name="settings_account_choose_profile_on_launch">Choose user on startup</string>
     <string name="settings_account_choose_profile_on_launch_description">Ask who is watching each time the app starts. When off, the app opens as the last user; switch users from the avatar in the side bar.</string>
     <string name="profile_convert_local_title">Change to a local user?</string>
-    <string name="profile_convert_local_text">From now on, collections, watched episodes and ratings stay on this TV; you can switch back to Bangumi later. Izuko will restart.</string>
+    <string name="profile_convert_local_text">From now on, collections, watched episodes and ratings stay on this TV; you can switch back to Bangumi later. Animated will restart.</string>
     <string name="profile_convert_local_leftover">This TV has records from this user’s Bangumi sign-in: %1$d collections and %2$d watched episodes. Keep them as local collections?</string>
     <string name="profile_convert_local_logout">You will be signed out of Bangumi first.</string>
-    <string name="profile_convert_local_account">This account has %1$d collections. Keep them on this TV as local collections? If you keep them, Izuko first downloads the collections and watched episodes from Bangumi.</string>
-    <string name="profile_convert_local_account_unknown">Keep this account’s collections on this TV as local collections? If you keep them, Izuko first downloads the collections and watched episodes from Bangumi.</string>
+    <string name="profile_convert_local_account">This account has %1$d collections. Keep them on this TV as local collections? If you keep them, Animated first downloads the collections and watched episodes from Bangumi.</string>
+    <string name="profile_convert_local_account_unknown">Keep this account’s collections on this TV as local collections? If you keep them, Animated first downloads the collections and watched episodes from Bangumi.</string>
     <string name="profile_convert_local_cached_only">These are the records stored on this TV. If the account has other collections, sign in first and then change, so all of them are kept.</string>
     <string name="profile_convert_local_downloading_list">Downloading the collection list from Bangumi…</string>
     <string name="profile_convert_local_downloading">Downloading watched episodes from Bangumi… %1$d/%2$d</string>
-    <string name="profile_convert_local_downloading_hint">When done, Izuko signs out, changes to a local user and restarts.</string>
+    <string name="profile_convert_local_downloading_hint">When done, Animated signs out, changes to a local user and restarts.</string>
     <string name="profile_convert_local_failed">Could not download all collections from Bangumi: %1$s. Nothing was changed: still signed in and still a Bangumi user. Try again later.</string>
     <string name="profile_convert_local_keep">Keep records</string>
     <string name="profile_convert_local_clear">Clear records</string>
@@ -547,7 +547,7 @@
     <string name="settings_account_pending_local">Earlier local collections</string>
     <string name="settings_account_pending_local_value">%1$d</string>
     <string name="profile_convert_bangumi_title">Switch to a Bangumi user?</string>
-    <string name="profile_convert_bangumi_text">Collections, watched episodes and ratings will sync to this user’s Bangumi account. Izuko will restart and ask you to sign in to Bangumi; you can also skip and sign in later.</string>
+    <string name="profile_convert_bangumi_text">Collections, watched episodes and ratings will sync to this user’s Bangumi account. Animated will restart and ask you to sign in to Bangumi; you can also skip and sign in later.</string>
     <string name="profile_convert_bangumi_kept">The %1$d collections and %2$d watched episodes on this TV are kept: after signing in, you can merge them into the account or delete them. Until then the Collections page is empty.</string>
     <string name="profile_convert_bangumi_confirm">Switch to Bangumi user</string>
     <string name="profile_pending_hint">%1$d earlier local collections are kept. After signing in to Bangumi you can merge them into the account or delete them.</string>
@@ -1134,7 +1134,7 @@
     <string name="tv_settings_drive_qr_failed">Couldn’t get a QR code: %1$s. Press OK to retry</string>
     <string name="tv_settings_login_header">Sign in to Bangumi</string>
     <string name="tv_settings_profile_header">User</string>
-    <string name="tv_settings_switch_profile_description">Pick someone else or add a user. Izuko restarts when you switch to another user.</string>
+    <string name="tv_settings_switch_profile_description">Pick someone else or add a user. Animated restarts when you switch to another user.</string>
     <string name="tv_settings_bangumi_account_header">Bangumi account</string>
     <string name="tv_settings_login_qr">Sign in with your phone</string>
     <string name="tv_settings_login_qr_description">Scan the code on the right, sign in and authorize on the Bangumi page that opens, and the TV signs in by itself. Your phone must be on the same Wi-Fi as the TV. If the code stops working, press OK for a new one.</string>

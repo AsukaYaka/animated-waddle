@@ -73,7 +73,7 @@ interface AniBuildConfig {
 
     /** 本项目的 GitHub 仓库, `owner/repo` (见 gradle.properties 的 `ani.repository`): 项目链接、UA 与镜像清单都按它拼地址. */
     val projectRepository: String
-        get() = "GrahamZen/izuko-tv"
+        get() = "AsukaYaka/animated-waddle"
 
     /**
      * 更新时要装的 APK 在 release 里的文件名前缀 (`<前缀>-<版本>-<架构>.apk`, 见 gradle.properties).
@@ -156,4 +156,4 @@ fun getAniUserAgent(
     version: String = currentAniBuildConfig.versionName,
     platform: String = currentPlatform().toString(),
     repository: String = currentAniBuildConfig.projectRepository,
-): String = "GrahamZen/izuko-tv/$version ($platform) (https://github.com/$repository)"
+): String = "AsukaYaka/animated-waddle/$version ($platform) (https://github.com/$repository)"

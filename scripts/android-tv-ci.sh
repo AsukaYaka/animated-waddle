@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-# Android 6 (API 23) TV debug test build, used by .github/workflows/android6-test3.yml.
+# Animated Android TV test build (supports Android 6.0/API 23 and newer), used by .github/workflows/android-tv-ci.yml.
 # 单独放成脚本以便 workflow 保持短小, 并在同一个 job 内重试瞬态的仓库请求失败.
 
 cat > local.properties <<'LOCALPROPS'
@@ -23,7 +23,7 @@ sed -i "s|^sdk.dir=.*|sdk.dir=$sdk_dir|" local.properties
 # an encrypted repository secret; local builds without the secret keep using the
 # normal Android debug key.
 if [[ -n "${ANDROID6_TEST_KEYSTORE_BASE64:-}" ]]; then
-  test_keystore="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/izuko-android6-test-signing.p12"
+  test_keystore="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/animated-android-tv-test-signing.p12"
   printf '%s' "$ANDROID6_TEST_KEYSTORE_BASE64" | base64 --decode > "$test_keystore"
   chmod 600 "$test_keystore"
   {
@@ -35,11 +35,11 @@ if [[ -n "${ANDROID6_TEST_KEYSTORE_BASE64:-}" ]]; then
 fi
 
 version_args=()
-if [[ -n "${ANDROID6_VERSION_NAME:-}" ]]; then
-  version_args+=("-Pversion.name=${ANDROID6_VERSION_NAME}")
+if [[ -n "${ANDROID_TV_VERSION_NAME:-}" ]]; then
+  version_args+=("-Pversion.name=${ANDROID_TV_VERSION_NAME}")
 fi
-if [[ -n "${ANDROID6_VERSION_CODE:-}" ]]; then
-  version_args+=("-Pandroid.version.code=${ANDROID6_VERSION_CODE}")
+if [[ -n "${ANDROID_TV_VERSION_CODE:-}" ]]; then
+  version_args+=("-Pandroid.version.code=${ANDROID_TV_VERSION_CODE}")
 fi
 
 for attempt in 1 2 3; do

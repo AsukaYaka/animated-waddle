@@ -1,6 +1,6 @@
 # Fork 维护指南 (Android TV)
 
-本仓库 (Izuko TV) 是 [open-ani/animeko](https://github.com/open-ani/animeko) 的 Android TV fork, 依照 AGPL-3.0 发布。
+本仓库 (Animated) 是 [open-ani/animeko](https://github.com/open-ani/animeko) 的 Android TV fork, 依照 AGPL-3.0 发布。
 本文档记录 fork 与上游的全部差异及其原因,供 rebase 上游时逐条核对。**每次 rebase 或新增改动后请更新本文档。**
 
 ## 一、架构总览

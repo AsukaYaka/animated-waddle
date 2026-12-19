@@ -66,7 +66,7 @@ class ApkProvider : ContentProvider() {
             Uri.Builder().scheme("content").authority("${context.packageName}.installer.apk").appendPath(file.name).build()
 
         /**
-         * 打开系统 (或电视自带) 安装界面的 Intent. 7.0 以前的安装界面不认 content://, 那些系统本来也装不了 Izuko TV.
+         * 打开系统 (或电视自带) 安装界面的 Intent. 7.0 以前的安装界面不认 content://, 那些系统本来也装不了 Animated.
          * 不带 [Intent.EXTRA_RETURN_RESULT]: 带了的话装好后不显示「已安装 [打开]」那一页.
          */
         fun installIntent(context: Context, file: File): Intent = Intent(Intent.ACTION_VIEW)

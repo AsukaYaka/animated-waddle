@@ -15,7 +15,7 @@
     <!-- 12 起「换一种方式安装」更新自己时不弹系统确认 (见 SessionInstaller) -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
-    <!-- 11 起看别的应用装没装要先声明: 调试包 (包名带后缀) 据此判断 Izuko TV 装上了没有、打开它 -->
+    <!-- 11 起看别的应用装没装要先声明: 调试包 (包名带后缀) 据此判断 Animated 装上了没有、打开它 -->
     <queries>
         <package android:name="io.github.grahamzen.anime.tv" />
     </queries>

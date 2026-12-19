@@ -85,7 +85,7 @@ bangumi-mirrors.json updated from https://testingcf.jsdelivr.net/gh/GrahamZen/iz
 
 - `bangumi-mirrors.json`：`agm.lat` 放最前，`bangumi.lat`、`bangumi.vip` 保留在后（本地缓存里可能还有旧域名地址）。
 - `bangumi-ech-addresses.json`：按上游补齐到 12 个 Cloudflare 地址（新增 6 个 IPv4 与 2 个 IPv6）。
-- `scripts/android6-ci.sh`、`.github/workflows/android6-test.yml`：local.properties 增加
+- `scripts/android-tv-ci.sh`、`.github/workflows/android-tv-ci.yml`：local.properties 增加
   `ani.repository=AsukaYaka/animated-waddle`，让 Android 6 CI 构建的包拉取本 fork 的清单。
 - Kotlin（由 Codex 完成）：镜像线路开启短超时探测；ECH 配置并发查询 DoH 并按清单顺序采用；
   `BangumiEchAddressList.BUNDLED` 补齐 12 个地址；对应测试断言更新。

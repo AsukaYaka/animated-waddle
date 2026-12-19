@@ -158,7 +158,7 @@ internal object RemoteProfiles {
         // 切换会重启应用, 在跑的导入跟着断掉
         if (ProfileImportSession.isRunning) return result(false, tr("正在导入收藏，导完再切换用户"))
         if (!TvRemoteControl.bringToFrontForRestart()) {
-            return result(false, tr("电视上没有显示 Izuko，切换不了。先在电视上打开 Izuko 再试"))
+            return result(false, tr("电视上没有显示 Animated，切换不了。先在电视上打开 Animated 再试"))
         }
         logger.info { "Remote control switching user profile ${manager.currentId} -> ${target.id}" }
         scope.launch {

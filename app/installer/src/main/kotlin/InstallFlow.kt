@@ -59,7 +59,7 @@ object InstallFlow {
 
         /**
          * 交给了系统的安装界面 (默认的方式): 确认之后它自己显示「正在安装」, 装好后给「打开」.
-         * 装上的 Izuko TV 换掉助手, 这个进程随之结束; 所以安装界面关了而助手还在 ([closed]) 就是没装上: 取消了, 或者报了错.
+         * 装上的 Animated 换掉助手, 这个进程随之结束; 所以安装界面关了而助手还在 ([closed]) 就是没装上: 取消了, 或者报了错.
          */
         data class SystemInstaller(val version: String, val apk: File, val closed: Boolean) : State
 
@@ -98,7 +98,7 @@ object InstallFlow {
         data object InstallStart : Reason
     }
 
-    private const val TAG = "IzukoInstaller"
+    private const val TAG = "AnimatedInstaller"
     private const val PREFS = "installer"
     private const val KEY_CHANNEL = "channel"
 
@@ -211,7 +211,7 @@ object InstallFlow {
     }
 
     /**
-     * 下载目录. 放在缓存目录: 装好之后这个目录归 Izuko TV 所有 (同包名, 数据目录保留), 它启动时会删掉;
+     * 下载目录. 放在缓存目录: 装好之后这个目录归 Animated 所有 (同包名, 数据目录保留), 它启动时会删掉;
      * 系统空间紧张时也会清缓存.
      */
     fun downloadDir(context: Context): File = File(context.cacheDir, "install-izuko")
@@ -480,7 +480,7 @@ object InstallFlow {
         post(State.ReadyToInstall(version, apk))
     }
 
-    /** 用户点了「安装」: 交给系统的安装界面; 7.0 以前的安装界面不认 content://, 用安装会话 (那些系统本来也装不了 Izuko TV). */
+    /** 用户点了「安装」: 交给系统的安装界面; 7.0 以前的安装界面不认 content://, 用安装会话 (那些系统本来也装不了 Animated). */
     fun installDownloaded(context: Context) {
         if (Build.VERSION.SDK_INT >= 24) useSystemInstaller() else installWithSession(context)
     }
@@ -560,7 +560,7 @@ object InstallFlow {
     }
 
     /**
-     * 会话的最终结果. 成功时多半收不到: 装上的 Izuko TV 换掉了助手, 这个进程随之结束; 收到了就是助手还在, 转到 [State.Installed].
+     * 会话的最终结果. 成功时多半收不到: 装上的 Animated 换掉了助手, 这个进程随之结束; 收到了就是助手还在, 转到 [State.Installed].
      * 包坏了 (校验没过) 就删掉, 重试时重新下载.
      */
     fun onInstallResult(context: Context, status: Int, message: String?) {

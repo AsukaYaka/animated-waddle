@@ -89,7 +89,7 @@ internal val SHOT_STYLE = """
 /**
  * 播放卡「截图」(相机按钮, 见 RemoteScreenshot): 电视截下画面、字幕、弹幕三层, 这里按勾选叠加、加水印, 合成后下载.
  *
- * - 水印是一个列表, 可以加好几个 (「添加水印」子页: 番剧 logo、Izuko TV、文字、TMDB 上的全部 logo、自己上传的图). 每个一行, 点开调
+ * - 水印是一个列表, 可以加好几个 (「添加水印」子页: 番剧 logo、Animated、文字、TMDB 上的全部 logo、自己上传的图). 每个一行, 点开调
  *   位置 (九宫格预设, 右边并排 X / Y 精细调)、角度、大小; 文字水印再多勾显示哪几样 (番名一行, 集数与播放时间一行). 精细调整同弹幕时间
  *   偏移那套 (一下一档、按住数字左右拖、点数字输入): 位置是水印中心在图上的比例 (0–1), 角度就是度数 (−180°–180°, 「归零」恢复),
  *   大小 = logo 高占图高的比例 / 文字首行字高占图高的比例, 下面一排「小号 / 标准 / 大号」预设 (标准 = 这类水印加进来时的大小).
@@ -632,7 +632,7 @@ internal val SHOT_SCRIPT = """
   function renderCands() {
     var h = '';
     if (shot && shot.logo) h += candHtml('data-cand="title"', shot.logo, T('番剧 logo'));
-    h += candHtml('data-cand="app"', shot && shot.icon || 'api/player/screenshot/icon.png', 'Izuko TV');
+    h += candHtml('data-cand="app"', shot && shot.icon || 'api/player/screenshot/icon.png', 'Animated');
     h += candHtml('data-cand="text"', '', T('番名、集数、播放时间'), false, 'Aa');
     el('shot-cands').innerHTML = h;
   }
@@ -654,7 +654,7 @@ internal val SHOT_SCRIPT = """
   function addCandidate(btn) {
     var kind = btn.getAttribute('data-cand');
     if (kind === 'title') commit({ kind: 'title', name: T('番剧 logo'), size: DEFAULT_SIZE.title }, 'tl');
-    else if (kind === 'app') commit({ kind: 'app', name: 'Izuko TV', size: DEFAULT_SIZE.app }, 'tr');
+    else if (kind === 'app') commit({ kind: 'app', name: 'Animated', size: DEFAULT_SIZE.app }, 'tr');
     else if (kind === 'text') commit({ kind: 'text', name: T('文字'), title: true, ep: true, time: true, align: 'r', size: DEFAULT_SIZE.text }, 'br');
     else if (kind === 'tmdb') {
       var data = JSON.parse(btn.getAttribute('data-logo'));
@@ -750,11 +750,11 @@ internal val SHOT_SCRIPT = """
     }
     return attempt();
   }
-  // 「Izuko TV」: 应用图标 + 字, 先画成一张图, 之后与别的 logo 一样摆放
+  // 「Animated」: 应用图标 + 字, 先画成一张图, 之后与别的 logo 一样摆放
   function appMark(icon) {
     var s = 128, gap = 28, fs = 68, c = document.createElement('canvas'), g = c.getContext('2d');
     g.font = '700 ' + fs + 'px ' + FONT;
-    var tw = Math.ceil(g.measureText('Izuko TV').width);
+    var tw = Math.ceil(g.measureText('Animated').width);
     c.width = s + gap + tw + 4;
     c.height = s;
     g.save();
@@ -766,7 +766,7 @@ internal val SHOT_SCRIPT = """
     g.font = '700 ' + fs + 'px ' + FONT;
     g.fillStyle = '#fff';
     g.textBaseline = 'middle';
-    g.fillText('Izuko TV', s + gap, s / 2);
+    g.fillText('Animated', s + gap, s / 2);
     return c;
   }
   function ensureImg(e) {

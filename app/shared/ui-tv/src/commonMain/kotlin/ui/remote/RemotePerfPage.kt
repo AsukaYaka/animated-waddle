@@ -90,7 +90,7 @@ internal val PERF_SCRIPT = """
       rows.push([T('系统'), d.android]);
       rows.push([T('CPU / GPU'), T('{0} 核', d.cores) + ' · ' + d.gpu]);
       rows.push([T('内存'), T('可用 {0} / 共 {1} MB', m.availMb, m.totalMb)]);
-      if (m.processMb) rows.push([T('Izuko 占用'), T('{0} MB（Java {1} · Native {2} · 显存 {3} · 其它 {4}）', m.processMb.pss, m.processMb.java, m.processMb.native, m.processMb.graphics, m.processMb.other)]);
+      if (m.processMb) rows.push([T('Animated 占用'), T('{0} MB（Java {1} · Native {2} · 显存 {3} · 其它 {4}）', m.processMb.pss, m.processMb.java, m.processMb.native, m.processMb.graphics, m.processMb.other)]);
       rows.push([T('存储'), T('剩余 {0} / 共 {1} MB', s.freeMb, s.totalMb)]);
       rows.push([T('界面'), dp.window + (dp.mode ? ' · ' + T('屏幕 {0}', dp.mode) : '')]);
       rows.push([T('编译'), a.compiled + (a.odexMb ? ' · odex ' + a.odexMb + ' MB' : '')]);

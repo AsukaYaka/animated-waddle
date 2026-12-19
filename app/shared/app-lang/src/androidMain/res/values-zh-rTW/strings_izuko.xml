@@ -93,7 +93,7 @@
     <string name="settings_theme_tv_long_press_panel">開啟動作面板</string>
     <string name="settings_theme_tv_long_press_resume">直接回到正在播放</string>
     <string name="settings_theme_tv_long_press_none">不做任何事</string>
-    <string name="tv_exit_press_again">再按一次返回鍵退出 animated</string>
+    <string name="tv_exit_press_again">再按一次返回鍵退出 Animated</string>
     <string name="settings_player_notice_sound">後台播放提示音</string>
     <string name="settings_player_notice_sound_description">後台播放狀態變化時的提示音，選取可試聽</string>
     <string name="settings_player_notice_sound_none">無聲音</string>
@@ -206,7 +206,7 @@
     <string name="settings_network_bangumi_custom_url">鏡像位址</string>
     <string name="settings_network_bangumi_custom_url_description">填反代的根網域, 要求它把 Bangumi 的各個子網域 (api. / next. / lain. …) 一起鏡像。這一檔可以登入。</string>
     <string name="settings_network_bangumi_custom_url_invalid">請填根網域, 例如 bangumi.example.com</string>
-    <string name="tv_onboarding_welcome_title">歡迎使用 animated</string>
+    <string name="tv_onboarding_welcome_title">歡迎使用 Animated</string>
     <string name="tv_onboarding_welcome_intro">純淨無廣告，找番、追番、看番都在這裡：番劇資訊和觀看進度同步 Bangumi，聚合多個影片資料來源和彈幕，還能離線快取。</string>
     <string name="tv_onboarding_welcome_description">開始之前需要做四步設定：</string>
     <string name="tv_onboarding_welcome_step_network">偵測網路，選擇怎麼連線 Bangumi、怎麼載入 TMDB 圖片</string>
@@ -340,7 +340,7 @@
     <string name="settings_account_choose_profile_on_launch">開啟應用時選擇使用者</string>
     <string name="settings_account_choose_profile_on_launch_description">每次開啟應用先選擇是誰在看；關閉後直接進入上次使用的使用者，要換人請用側邊欄頭像裡的「切換使用者」</string>
     <string name="profile_convert_local_title">改成本地使用者？</string>
-    <string name="profile_convert_local_text">之後收藏、看過和評分只記在這台電視上；想用 Bangumi 時可以再改回來。Izuko 會重新開啟。</string>
+    <string name="profile_convert_local_text">之後收藏、看過和評分只記在這台電視上；想用 Bangumi 時可以再改回來。Animated 會重新開啟。</string>
     <string name="profile_convert_local_leftover">這台電視上留著這位使用者登入 Bangumi 時的記錄：%1$d 部收藏、%2$d 集看過。要保留當作本地收藏嗎？</string>
     <string name="profile_convert_local_logout">會先登出 Bangumi。</string>
     <string name="profile_convert_local_account">這個帳號有 %1$d 部收藏。要保留在這台電視上當作本地收藏嗎？保留的話會先從 Bangumi 把收藏和看過的集數都取下來。</string>
@@ -348,7 +348,7 @@
     <string name="profile_convert_local_cached_only">這些是這台電視上存著的記錄；帳號裡還有其他收藏的話，先登入再改才能全部保留。</string>
     <string name="profile_convert_local_downloading_list">正在從 Bangumi 取得收藏清單…</string>
     <string name="profile_convert_local_downloading">正在從 Bangumi 取得看過的集數… %1$d/%2$d</string>
-    <string name="profile_convert_local_downloading_hint">取完就登出、改成本地使用者，Izuko 會重新開啟。</string>
+    <string name="profile_convert_local_downloading_hint">取完就登出、改成本地使用者，Animated 會重新開啟。</string>
     <string name="profile_convert_local_failed">無法從 Bangumi 取得全部收藏：%1$s。什麼都沒改：仍然登入著，還是 Bangumi 使用者，可以稍後再試。</string>
     <string name="profile_convert_local_keep">保留記錄</string>
     <string name="profile_convert_local_clear">清除記錄</string>
@@ -362,7 +362,7 @@
     <string name="settings_account_pending_local">先前的本機收藏</string>
     <string name="settings_account_pending_local_value">%1$d 部</string>
     <string name="profile_convert_bangumi_title">改成 Bangumi 使用者？</string>
-    <string name="profile_convert_bangumi_text">之後收藏、看過和評分同步到這位使用者的 Bangumi 帳號。Izuko 會重新開啟，先登入 Bangumi，也可以略過之後再登入。</string>
+    <string name="profile_convert_bangumi_text">之後收藏、看過和評分同步到這位使用者的 Bangumi 帳號。Animated 會重新開啟，先登入 Bangumi，也可以略過之後再登入。</string>
     <string name="profile_convert_bangumi_kept">這台電視上的 %1$d 部收藏、%2$d 集看過會保留：登入之後可以合併到帳號，也可以刪除。登入之前收藏頁是空的。</string>
     <string name="profile_convert_bangumi_confirm">改成 Bangumi 使用者</string>
     <string name="profile_pending_hint">先前的 %1$d 部本機收藏還保留著，登入 Bangumi 後可以合併到帳號，也可以刪除。</string>
@@ -1086,7 +1086,7 @@
     <string name="tv_settings_drive_qr_failed">沒拿到 QR Code：%1$s。按確定重試</string>
     <string name="tv_settings_login_header">登入 Bangumi</string>
     <string name="tv_settings_profile_header">使用者</string>
-    <string name="tv_settings_switch_profile_description">選擇其他使用者或新增使用者；換成別人時 Izuko 會重新開啟。</string>
+    <string name="tv_settings_switch_profile_description">選擇其他使用者或新增使用者；換成別人時 Animated 會重新開啟。</string>
     <string name="tv_settings_bangumi_account_header">Bangumi 帳號</string>
     <string name="tv_settings_login_qr">用手機掃碼登入</string>
     <string name="tv_settings_login_qr_description">用手機掃右邊的碼，在開啟的 Bangumi 頁面上登入並授權，電視就登入好了。手機要和電視連同一個 Wi-Fi。QR Code 用不了時按確定換一個。</string>

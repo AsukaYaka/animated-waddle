@@ -8,9 +8,9 @@
 
 ## 视频从哪里来？
 
-全部视频数据都来自网络，Izuko TV 本身不存储、也不提供任何视频资源。BT 源来自公共 BitTorrent 网络，每个人都可以分享自己拥有的资源；在线源来自其他视频网站，默认只带几个，更多的可以自行添加订阅，例如 [creamycake ani-subs](https://github.com/creamycake-anime/ani-subs)；也可以接入自己的网盘、NAS（WebDAV）和 Jellyfin / Emby 媒体库。
+全部视频数据都来自网络，Animated 本身不存储、也不提供任何视频资源。BT 源来自公共 BitTorrent 网络，每个人都可以分享自己拥有的资源；在线源来自其他视频网站，默认只带几个，更多的可以自行添加订阅，例如 [creamycake ani-subs](https://github.com/creamycake-anime/ani-subs)；也可以接入自己的网盘、NAS（WebDAV）和 Jellyfin / Emby 媒体库。
 
-本着互助精神，使用 BT 源时 Izuko TV 会自动做种（分享数据）。
+本着互助精神，使用 BT 源时 Animated 会自动做种（分享数据）。
 
 ## 连不上 Bangumi 怎么办？
 
@@ -24,4 +24,4 @@
 
 ## 弹幕从哪里来？
 
-弹幕来自[弹弹play](https://www.dandanplay.com/)，其中包括它从哔哩哔哩港澳台、巴哈姆特等平台获取的弹幕。在 Izuko TV 里发送的弹幕也发到弹弹play。
+弹幕来自[弹弹play](https://www.dandanplay.com/)，其中包括它从哔哩哔哩港澳台、巴哈姆特等平台获取的弹幕。在 Animated 里发送的弹幕也发到弹弹play。

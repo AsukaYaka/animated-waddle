@@ -4,18 +4,18 @@
 
 ## 下载哪个包
 
-- **第一次装**：下载[安装助手](https://github.com/GrahamZen/izuko-tv/releases/download/installer/install-izuko.apk)（`install-izuko.apk`，约 200 KB，Android 4.4 及以上都能装），装到电视或电视盒子上打开，先选装正式版还是测试版。它按电视的系统版本和架构挑安装包，挑最快的线路下载（慢了自动换，也能手动换）、校验后装上 Izuko TV；装不上时说明原因，并列出反馈问题要用的设备信息。电视下载慢或连不上时，点「用手机传安装包」，手机连同一个 Wi-Fi 扫码，由手机下载后直接传给电视。
-- **更新**：有新版本时首页会提示，在「设置 → 软件更新」里可以直接更新；也可以在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载新版覆盖安装。
-- **自己选安装包**：在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载 APK（手机、平板也能装）。默认下 `universal`（包含全部架构）；确切知道设备系统架构的，可以直接下对应的分架构包，体积更小。
+- **第一次装**：下载[安装助手](https://github.com/AsukaYaka/animated-waddle/releases/download/installer/install-izuko.apk)（`install-izuko.apk`，约 200 KB，Android 4.4 及以上都能装），装到电视或电视盒子上打开，先选装正式版还是测试版。它按电视的系统版本和架构挑安装包，挑最快的线路下载（慢了自动换，也能手动换）、校验后装上 Animated；装不上时说明原因，并列出反馈问题要用的设备信息。电视下载慢或连不上时，点「用手机传安装包」，手机连同一个 Wi-Fi 扫码，由手机下载后直接传给电视。
+- **更新**：有新版本时首页会提示，在「设置 → 软件更新」里可以直接更新；也可以在 [Releases](https://github.com/AsukaYaka/animated-waddle/releases/latest) 下载新版覆盖安装。
+- **自己选安装包**：在 [Releases](https://github.com/AsukaYaka/animated-waddle/releases/latest) 下载 APK（手机、平板也能装）。默认下 `universal`（包含全部架构）；确切知道设备系统架构的，可以直接下对应的分架构包，体积更小。
 - **装不上**：个别盒子会拒装 `universal`（如腾讯极光盒子 7S），这时改下 `armeabi-v7a`，还不行再试 `arm64-v8a`。设备信息里显示 64 位，不代表能装 64 位的包：不少电视和盒子的系统是 32 位的，装 `arm64-v8a` 会失败。
-- **系统要求**：Android 8.1 及以上。Android 6.0–8.0 请下文件名带 `legacy` 的兼容包（同样优先选 `legacy-universal`）；Android 6、7 上应用退到后台后 BT 下载可能被系统停掉。Android 10 及以下测试得较少，遇到问题欢迎反馈。
+- **系统要求**：支持 Android 6.0（API 23）及以上的 Android TV。Android 6.0–8.0 请下文件名带 `legacy` 的兼容包（同样优先选 `legacy-universal`）；Android 6、7 上应用退到后台后 BT 下载可能被系统停掉。
 
 Windows、macOS、Linux 和 iOS 请使用[上游 Animeko](https://github.com/open-ani/animeko)。
 
 ## 装不上怎么办
 
 - **提示「解析软件包时出现问题」**：多半是电视系统低于安装包的要求（正式包要 Android 8.1，兼容包要 6.0），或者文件没下完整、U 盘里的文件读不出来。先装安装助手，它会挑对安装包并自己下载
-- **提示「软件包与现有软件包存在冲突」或签名不一致**：电视上已经装了签名不同的 Izuko TV（比如从第三方网站或市场下载的），先卸载它再装。卸载会清掉本地数据
+- **提示「软件包与现有软件包存在冲突」或签名不一致**：电视上已经装了签名不同的 Animated（比如从第三方网站或市场下载的），先卸载它再装。卸载会清掉本地数据
 - **提示「软件包似乎无效」**：文件下坏了，重新下载，或改用安装助手
 - **安装界面装到一半就没了、没装上**：在安装助手里改用「换一种方式安装」，Android 12 及以上这种方式不经过系统安装界面。再打开助手时会显示上次没装上的原因
 - **文件管理器里看不到安装包**：部分电视把 APK 藏起来了，康佳在文件管理里连按 5 次菜单键，飞利浦按隐藏键，海信 / Vidda 要先打开「商场模式」

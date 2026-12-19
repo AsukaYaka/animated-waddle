@@ -80,14 +80,14 @@ import java.util.UUID
  * 安装走系统的会话安装 ([PackageInstaller]), 不走电视更新提示那条 (把安装包交给系统安装界面, 结果拿不回来):
  * 会话装完回传结果, 失败带系统给的原因, 网页上显示、日志里也记. 电视上要用遥控器在系统的确认框里点一下 (按钮叫「安装」或「更新」, 看系统).
  *
- * 授权页与安装确认界面都只能在 Izuko 在前台时打开: 在后台时系统不报错、只是不打开 (日志 `Abort background activity starts`).
+ * 授权页与安装确认界面都只能在 Animated 在前台时打开: 在后台时系统不报错、只是不打开 (日志 `Abort background activity starts`).
  * 不在前台就先叫回来 ([TvRemoteControl.bringToFrontForInstall]), 叫不回来 (没开「叫到前台」) 就等它回到前台再开 ([onTvForeground]).
  *
  * 故障工单的回复里维护者给的测试包, 在「反馈」页点「装到电视」后交到这里 ([offer]), 同样在这张卡片里下载、安装 ([startOfferInstall]).
  *
  * 只装本项目的包 (包名以 [PROJECT_PACKAGE_PREFIX] 开头: 正式包、测试包、加后缀的对比包), 用户有时会装测试版.
  * 装自己是更新, 签名要与已装的一致; 装成功时进程会被系统结束: 提交前记下时刻, 下次启动 ([attach]) 按应用的
- * 最后更新时间核对装没装上. 装另一个包 (另一个 Izuko TV) 先在网页上问一句; Android 11 起本应用看不到别的应用装没装
+ * 最后更新时间核对装没装上. 装另一个包 (另一个 Animated) 先在网页上问一句; Android 11 起本应用看不到别的应用装没装
  * (包可见性), 它的签名由系统核对, 对不上时系统拒装、原因照常回传. 下载只装本应用自己的更新.
  */
 internal object RemoteAppUpdate {
@@ -127,11 +127,11 @@ internal object RemoteAppUpdate {
     @Volatile
     private var sessionId = -1
 
-    /** 等 Izuko 回到前台再拉起的安装确认界面 */
+    /** 等 Animated 回到前台再拉起的安装确认界面 */
     @Volatile
     private var pendingConfirm: Intent? = null
 
-    /** 等 Izuko 回到前台再打开授权页 */
+    /** 等 Animated 回到前台再打开授权页 */
     @Volatile
     private var pendingPermission = false
 
@@ -255,7 +255,7 @@ internal object RemoteAppUpdate {
         }
     }
 
-    /** Izuko 回到前台 (见 [TvRemoteControl.setTvForeground]): 有等着打开的授权页 / 安装确认就打开. */
+    /** Animated 回到前台 (见 [TvRemoteControl.setTvForeground]): 有等着打开的授权页 / 安装确认就打开. */
     fun onTvForeground() {
         val ctx = context ?: return
         if (pendingPermission) {
@@ -358,10 +358,10 @@ internal object RemoteAppUpdate {
         Phase.CONFIRM -> if (s.pkg != null) {
             tr("请在电视上确认安装 {0}。", s.pkg)
         } else {
-            tr("请在电视上确认安装。确认后 Izuko TV 会关闭并完成更新，之后在电视上重新打开。")
+            tr("请在电视上确认安装。确认后 Animated 会关闭并完成更新，之后在电视上重新打开。")
         }
 
-        Phase.WAITING_FRONT -> tr("回到电视上的 Izuko TV 后会弹出安装确认。")
+        Phase.WAITING_FRONT -> tr("回到电视上的 Animated 后会弹出安装确认。")
         Phase.FAILED -> s.error.orEmpty()
         Phase.SUCCESS -> if (s.pkg != null) tr("已安装 {0}（{1}）", s.pkg, s.version.orEmpty()) else tr("已安装 {0}", s.version.orEmpty())
     }
@@ -648,7 +648,7 @@ internal object RemoteAppUpdate {
             val current = installedVersion(ctx)
             val question = when {
                 other != null -> tr(
-                    "这个安装包是另一个 Izuko TV：{0}（{1}）。电视上已经装着它的话会更新它，没装的话会另外装一个；现在这个不受影响。确定要装吗？",
+                    "这个安装包是另一个 Animated：{0}（{1}）。电视上已经装着它的话会更新它，没装的话会另外装一个；现在这个不受影响。确定要装吗？",
                     other, verified.versionName.orEmpty(),
                 )
 
@@ -719,13 +719,13 @@ internal object RemoteAppUpdate {
         return buildJsonObject {
             put("ok", false)
             put("needPermission", true)
-            put("message", tr("要先在电视上允许 Izuko TV 安装应用"))
+            put("message", tr("要先在电视上允许 Animated 安装应用"))
         }
     }
 
     /**
      * 在电视上打开本应用的「安装未知应用」授权页 (同电视更新提示的「去设置」; Shield 上打开的是所有应用的列表).
-     * Izuko 不在前台又叫不回来时等它回到前台再开 ([onTvForeground]); 打不开的电视回 ok=false.
+     * Animated 不在前台又叫不回来时等它回到前台再开 ([onTvForeground]); 打不开的电视回 ok=false.
      */
     private fun openPermission(): JsonObject {
         val ctx = context ?: return result(false, NOT_READY)
@@ -733,12 +733,12 @@ internal object RemoteAppUpdate {
         if (!TvRemoteControl.bringToFrontForInstall()) {
             pendingPermission = true
             logger.info { "Remote update: install permission settings deferred until the TV app is in front" }
-            return result(true, tr("回到电视上的 Izuko TV 后会打开授权页。"))
+            return result(true, tr("回到电视上的 Animated 后会打开授权页。"))
         }
         val opened = launchPermission(ctx)
         return result(
             opened,
-            if (opened) tr("已在电视上打开授权页：把 Izuko TV 的「允许」打开。") else tr("这台电视打不开授权页，可以直接安装，由系统询问。"),
+            if (opened) tr("已在电视上打开授权页：把 Animated 的「允许」打开。") else tr("这台电视打不开授权页，可以直接安装，由系统询问。"),
         )
     }
 
@@ -774,11 +774,11 @@ internal object RemoteAppUpdate {
         val pkg = archive.packageName
         if (sameAppOnly && pkg != ctx.packageName) {
             logger.warn { "Remote update: rejected package $pkg (expected ${ctx.packageName})" }
-            return Checked(error = tr("这个安装包是别的应用（{0}），这里只能装 Izuko TV 自己的更新", pkg))
+            return Checked(error = tr("这个安装包是别的应用（{0}），这里只能装 Animated 自己的更新", pkg))
         }
         if (!pkg.startsWith(PROJECT_PACKAGE_PREFIX)) {
-            logger.warn { "Remote update: rejected package $pkg (not an Izuko TV package)" }
-            return Checked(error = tr("这个安装包不是 Izuko TV 的（{0}），装不了", pkg))
+            logger.warn { "Remote update: rejected package $pkg (not an Animated package)" }
+            return Checked(error = tr("这个安装包不是 Animated 的（{0}），装不了", pkg))
         }
         val theirs = signersOf(archive)
         if (theirs.isNullOrEmpty()) {
@@ -787,7 +787,7 @@ internal object RemoteAppUpdate {
         }
         if (pkg == ctx.packageName && theirs != signersOf(pm.getPackageInfo(pkg, SIGNATURE_FLAGS))) {
             logger.warn { "Remote update: rejected ${archive.versionName}, signature differs from the installed app" }
-            return Checked(error = tr("安装包的签名与已安装的 Izuko TV 不一致，装不上"))
+            return Checked(error = tr("安装包的签名与已安装的 Animated 不一致，装不上"))
         }
         return Checked(pkg, archive.versionName)
     }
@@ -1041,7 +1041,7 @@ internal object RemoteAppUpdate {
         put("message", message)
     }
 
-    private val NOT_READY get() = tr("电视上的 Izuko TV 还没准备好，稍后再试")
+    private val NOT_READY get() = tr("电视上的 Animated 还没准备好，稍后再试")
 
     /** 本项目各个包的包名开头 (见 app/android/build.gradle.kts 的 applicationId): 正式包、测试包 (.debug2)、加后缀的对比包都以它开头 */
     private const val PROJECT_PACKAGE_PREFIX = "io.github.grahamzen.anime"

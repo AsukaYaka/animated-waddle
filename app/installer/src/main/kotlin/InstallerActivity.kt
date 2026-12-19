@@ -416,7 +416,7 @@ class InstallerActivity : Activity() {
             .show()
     }
 
-    /** 打开刚装上的 Izuko TV (电视桌面的入口优先). */
+    /** 打开刚装上的 Animated (电视桌面的入口优先). */
     private fun openInstalledApp() {
         val intent = (if (Build.VERSION.SDK_INT >= 21) packageManager.getLeanbackLaunchIntentForPackage(BuildConfig.TARGET_PACKAGE) else null)
             ?: packageManager.getLaunchIntentForPackage(BuildConfig.TARGET_PACKAGE)

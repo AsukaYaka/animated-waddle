@@ -1080,7 +1080,7 @@ class LibassExoPlayerMediampPlayerFactory(
             ExoPlayerAudioTimeStretch.Media3Default
         }
         // 进播放页时在主线程上建 (ExoPlayer、渲染器、解码器能力), Perfetto 里看得到这一段
-        Trace.beginSection("Izuko:CreatePlayer")
+        Trace.beginSection("Animated:CreatePlayer")
         try {
             return LibassExoPlayerMediampPlayer(
                 context,

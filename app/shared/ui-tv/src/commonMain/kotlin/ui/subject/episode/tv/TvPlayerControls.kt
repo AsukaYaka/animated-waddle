@@ -444,7 +444,7 @@ internal fun TvPlayerControlsOverlay(
 
         // 顶部信息: 左上标题 + 右上时钟
         val tmdbEpisodeName = rememberTvPlayerTmdbEpisodeName(vm, page.episodePresentation.episodeId)
-        TraceSection("Izuko:Controls/TopInfo") {
+        TraceSection("Animated:Controls/TopInfo") {
             TvPlayerTopInfo(
                 page,
                 tmdbEpisodeName,
@@ -646,7 +646,7 @@ internal fun TvPlayerControlsOverlay(
                         LocalTvPlayerLayerExit provides layerExit,
                     ) {
                         Box(contentAlignment = Alignment.BottomStart) {
-                            TraceSection("Izuko:Controls/PanelHost") {
+                            TraceSection("Animated:Controls/PanelHost") {
                                 TvPlayerPanelHost(
                                     // 卡片底色/图片/阴影相叠, 走整层合成 (见 chrome 处的分档)
                                     modifier = chromeLayered.hiddenUnderDetailLayers(overlay),
@@ -693,7 +693,7 @@ internal fun TvPlayerControlsOverlay(
                     // 两层叠着看不清. 只按 alpha 不移出组合 —— 节点还在, 上键的落点请求器
                     // 保持附着, 而按上键会让焦点离开进度条, 预览随即提交, 这一行同帧就回来了.
                     // 状态读在 graphicsLayer 的 lambda 里, 圆点每走一步只失效图层不重组整层
-                    TraceSection("Izuko:Controls/PillsRow") {
+                    TraceSection("Animated:Controls/PillsRow") {
                         TvPlayerPillsRow(
                             overlay = overlay,
                             danmakuEditorState = danmakuEditorState,
@@ -724,7 +724,7 @@ internal fun TvPlayerControlsOverlay(
                     // 进度条行.
                     // 控制层不可见时**不能从组合里摘掉**, 只淡到透明: 它撑着胶囊行到屏幕底缘的距离,
                     // 摘掉的话那颗提示按钮会当场往下掉一截 (下面的图标行同理)
-                    TraceSection("Izuko:Controls/ProgressRow") {
+                    TraceSection("Animated:Controls/ProgressRow") {
                         TvPlayerProgressRow(
                             live = chromeVisible,
                             focusable = { !dormantState.value },
@@ -770,7 +770,7 @@ internal fun TvPlayerControlsOverlay(
                                 ),
                         ) {
                             Spacer(Modifier.height(TV_PLAYER_PROGRESS_ROW_GAP))
-                            TraceSection("Izuko:Controls/BottomRow") {
+                            TraceSection("Animated:Controls/BottomRow") {
                                 TvPlayerBottomRow(
                                     overlay = overlay,
                                     vm = vm,
@@ -792,7 +792,7 @@ internal fun TvPlayerControlsOverlay(
             }
 
             // 选集条: 仅展开态渲染 (无 peek), 图标行按下键唤出, 与控制行同位淡切
-            TraceSection("Izuko:Controls/EpisodeStrip") {
+            TraceSection("Animated:Controls/EpisodeStrip") {
                 TvPlayerEpisodeStrip(
                     vm = vm,
                     overlay = overlay,

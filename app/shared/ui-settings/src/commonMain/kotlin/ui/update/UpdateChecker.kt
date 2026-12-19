@@ -313,7 +313,7 @@ class UpdateChecker(
         val (latest, packages) = selectUsableRelease(
             releases = releases,
             currentVersion = currentVersion,
-            // Test builds must see Android 6 prereleases through GitHub as well as mirror fallback.
+            // Test builds must see Android TV test releases through GitHub as well as mirror fallback.
             // Production stable builds continue to ignore prereleases.
             releaseClass = if (currentAniBuildConfig.isDebug) ReleaseClass.ALPHA else releaseClass,
             assetPrefix = currentAniBuildConfig.updateAssetPrefix,

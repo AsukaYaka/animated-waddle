@@ -21,8 +21,8 @@ class AniUserAgentTest {
     @Test
     fun `UA 是本 fork 的身份`() {
         assertEquals(
-            "GrahamZen/izuko-tv/1.0.3 (Android arm64-v8a) (https://github.com/GrahamZen/izuko-tv)",
-            getAniUserAgent(version = "1.0.3", platform = "Android arm64-v8a", repository = "GrahamZen/izuko-tv"),
+            "AsukaYaka/animated-waddle/1.0.3 (Android arm64-v8a) (https://github.com/AsukaYaka/animated-waddle)",
+            getAniUserAgent(version = "1.0.3", platform = "Android arm64-v8a", repository = "AsukaYaka/animated-waddle"),
         )
     }
 

@@ -69,7 +69,7 @@ class PackageChoiceTest {
 
     @Test
     fun `安装包文件名`() {
-        assertEquals("izuko-1.0.5-legacy-armeabi-v7a.apk", PackageChoice.assetName("izuko", "1.0.5", "legacy-armeabi-v7a"))
+        assertEquals("animated-1.0.5-legacy-armeabi-v7a.apk", PackageChoice.assetName("animated", "1.0.5", "legacy-armeabi-v7a"))
     }
 
     @Test

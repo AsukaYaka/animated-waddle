@@ -59,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
  *   `logo.png` 是这部番的标题 logo, 截图时就拉下来 (见 [fetchLogo]);
  * - `GET api/player/screenshot/logos`: 这部番在 TMDB 上各种语言的全部 logo (手机上「添加水印 → 查看 TMDB 上的全部 logo」);
  * - `api/player/screenshot/presets…`: 水印预设, 见 [RemoteScreenshotPresets];
- * - `GET api/player/screenshot/icon.png`: 应用图标 (水印选「Izuko TV」时用).
+ * - `GET api/player/screenshot/icon.png`: 应用图标 (水印选「Animated」时用).
  *
  * 只留最近一张: 再截一张或过了 [KEEP] 就丢掉.
  */

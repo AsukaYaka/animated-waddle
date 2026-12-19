@@ -77,7 +77,7 @@ class BangumiWebLogin(
     private val routing: suspend () -> BangumiRouting,
     /** 某条线路连接失败时有没有补救 (加密直连的配置过期了就换新的), 与 `BangumiRoutingFeatureHandler` 的同名参数一样. */
     private val recover: suspend (route: BangumiRoute, cause: Throwable) -> Boolean = { _, _ -> false },
-    /** 生成的令牌在 Bangumi「个人令牌」列表里的名字, 每台电视一个 (`Izuko TV · 型号 设备号`). */
+    /** 生成的令牌在 Bangumi「个人令牌」列表里的名字, 每台电视一个 (`Animated · 型号 设备号`). */
     val tokenName: String = TOKEN_NAME,
     /** 当前会话的令牌 (退出登录时用它撤掉自己的令牌); 没登录为 `null`. */
     private val currentToken: suspend () -> String? = { null },
@@ -342,7 +342,7 @@ class BangumiWebLogin(
 
     companion object {
         /** 生成的令牌在 Bangumi「个人令牌」列表里的名字, 后面接这台电视的标识 (见 [tokenName]). */
-        const val TOKEN_NAME = "Izuko TV"
+        const val TOKEN_NAME = "Animated"
 
         /** 生成的令牌的有效期 (天). */
         const val TOKEN_DAYS = 365

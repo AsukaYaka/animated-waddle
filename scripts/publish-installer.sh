@@ -52,12 +52,12 @@ if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
   # 不标成 Latest: 老版本的更新检查经 ghfast 读 releases/latest 的跳转;
   # tag 不是版本号, 应用内更新 (只认主版本号 < 6 的 tag) 与 jsDelivr 的版本范围都会跳过它
   gh release create "$TAG" --repo "$REPO" --target main --latest=false \
-    --title "Izuko TV 安装助手" \
-    --notes "第一次在电视上装 Izuko TV、不知道下哪个安装包，或者装的时候提示「解析错误」时，先装这里的 \`$NAME\`（Android 4.4 及以上都能装）。它按电视的系统版本和架构挑选安装包，从 GitHub 或加速线路下载、校验后装上 Izuko TV（装上后替换掉助手本身）；装不上时说明原因。
+    --title "Animated 安装助手" \
+    --notes "第一次在电视上装 Animated、不知道下哪个安装包，或者装的时候提示「解析错误」时，先装这里的 \`$NAME\`（Android 4.4 及以上都能装）。它按电视的系统版本和架构挑选安装包，从 GitHub 或加速线路下载、校验后装上 Animated（装上后替换掉助手本身）；装不上时说明原因。
 
-已经装了 Izuko TV 的电视请用应用内更新，装助手会被系统当成降级拒绝。
+已经装了 Animated 的电视请用应用内更新，装助手会被系统当成降级拒绝。
 
-If Izuko TV fails to install on your TV (for example with a parse error), install \`$NAME\` first: it picks the right package for the device, downloads it and installs Izuko TV over itself."
+If Animated fails to install on your TV (for example with a parse error), install \`$NAME\` first: it picks the right package for the device, downloads it and installs Animated over itself."
 fi
 gh release upload "$TAG" "$out" --repo "$REPO" --clobber
 echo "Published: https://github.com/$REPO/releases/download/$TAG/$NAME"

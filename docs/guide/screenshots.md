@@ -48,4 +48,4 @@ https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec
 
 | <img src="../../.readme/images/features/tv_preview_channels.png" alt="主屏幕频道" width="380"/> | <img src="../../.readme/images/features/tv_screen_saver.png" alt="屏保" width="380"/> |
 |:---:|:---:|
-| 主屏幕上的「热门动画」频道和「继续观看」行，点卡片直达详情页（首次启动时按系统提示允许添加频道） | 屏保轮播在看和热门动画的剧照，按确认键进入详情页（在系统设置 → 屏保中选择 Izuko TV） |
+| 主屏幕上的「热门动画」频道和「继续观看」行，点卡片直达详情页（首次启动时按系统提示允许添加频道） | 屏保轮播在看和热门动画的剧照，按确认键进入详情页（在系统设置 → 屏保中选择 Animated） |

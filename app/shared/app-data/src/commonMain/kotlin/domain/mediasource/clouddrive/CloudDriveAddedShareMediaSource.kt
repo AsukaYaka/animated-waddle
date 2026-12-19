@@ -119,7 +119,7 @@ class DriveShareReadStatus(val videos: Int, val error: String?, val savedCopies:
  * 用户给条目添加的一个网盘 ([drive]) 的分享: 记在整机设置里 ([CloudDriveAddedShares]), 播放这个条目时由 [CloudDriveAddedShareMediaSource] 打开找剧集.
  *
  * 每次打开分享时记下对上的剧集 ([DriveAddedShare.files]). 分享后来被分享者清空、被网盘屏蔽或打不开时, 记下的剧集里已经转存到
- * 自己网盘 ([savedCopies], 即「Izuko 转存」) 的照常给出: 播放时转存那一步会直接用同名同大小的副本, 不再碰分享.
+ * 自己网盘 ([savedCopies], 即「Animated 转存」) 的照常给出: 播放时转存那一步会直接用同名同大小的副本, 不再碰分享.
  */
 class CloudDriveAddedShareService internal constructor(
     private val settings: Settings<CloudDriveAddedShares>,

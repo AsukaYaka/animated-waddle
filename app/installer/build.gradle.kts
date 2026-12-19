@@ -8,7 +8,7 @@
  */
 
 /*
- * 安装助手: 与 Izuko TV 正式版同包名、同签名、versionCode 1 的小应用. 用户先装它, 它按设备挑对安装包
+ * 安装助手: 与 Animated 正式版同包名、同签名、versionCode 1 的小应用. 用户先装它, 它按设备挑对安装包
  * (系统版本决定正式包 / 6.0 兼容包, ABI 决定架构), 从 GitHub 或加速镜像下载、校验, 再用 PackageInstaller 装上 ——
  * 装上的正式版是同包名的升级, 直接把助手换掉.
  *
@@ -30,7 +30,7 @@ android {
         buildConfigField("String", "TARGET_PACKAGE", "\"io.github.grahamzen.anime.tv\"")
         // 正式版签名证书的 SHA-256 (同 scripts/publish-installer.sh 的 EXPECTED_CERT): 手机传来的安装包按它认是不是正式发布的
         buildConfigField("String", "RELEASE_CERT_SHA256", "\"937ac7ade352f6d423d472d21bd5424d26633d7cad04d6f6c639d6c97213200d\"")
-        // 4.4: 低于 6.0 的设备装不了 Izuko, 但助手要能装上把原因说清楚 —— 不少运营商盒子与老电视还是 4.4,
+        // 4.4: 低于 6.0 的设备装不了 Animated, 但助手要能装上把原因说清楚 —— 不少运营商盒子与老电视还是 4.4,
         // minSdk 再高, 那些设备上助手自己就报「解析软件包时出现问题」. 4.4 以下的设备只剩极少数, 不再往下降
         minSdk = 19
         targetSdk = getIntProperty("android.compile.sdk")
