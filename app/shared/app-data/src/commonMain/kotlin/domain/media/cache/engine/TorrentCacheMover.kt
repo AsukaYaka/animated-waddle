@@ -27,6 +27,7 @@ import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.absolutePath
 import me.him188.ani.utils.io.actualSize
 import me.him188.ani.utils.io.deleteRecursively
+import me.him188.ani.utils.io.moveTo
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.inSystem
 
@@ -86,7 +87,7 @@ internal class TorrentCacheMover(
             SystemFileSystem.deleteRecursively(temp)
             copyTree(source, temp, skip = { !complete && it.name == TORRENT_FAST_RESUME_FILENAME }, onCopied = onCopied)
             SystemFileSystem.deleteRecursively(dest) // 上次没搬完留下的
-            SystemFileSystem.atomicMove(temp, dest)
+            temp.inSystem.moveTo(dest.inSystem)
             // 搬的期间记录被删了 (占位上按了删除) 就不搬了
             val current = rowsOf(unit)
             if (current.isEmpty()) throw MediaCacheMoveAbortedException("The records of $relativeDir were deleted while moving")
