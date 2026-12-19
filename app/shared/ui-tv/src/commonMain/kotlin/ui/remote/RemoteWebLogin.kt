@@ -30,7 +30,8 @@ import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import org.koin.mp.KoinPlatform
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -173,9 +174,11 @@ internal object RemoteWebLogin {
     }
 
     /** 验证码图片直接放进 `<img src>`: 手机连不上 bgm, 不能让它自己去取. 类型只认图片, 别的一律按 gif. */
+    @OptIn(ExperimentalEncodingApi::class)
     private fun dataUrl(captcha: BangumiWebLogin.Captcha): String {
         val type = captcha.contentType.substringBefore(';').trim().takeIf { IMAGE_TYPE.matches(it) } ?: "image/gif"
-        return "data:$type;base64," + Base64.getEncoder().encodeToString(captcha.bytes)
+        // Kotlin 标准库的 Base64, 不用 API 26 才有的 java.util.Base64 (Android 6 上会 ClassNotFoundException).
+        return "data:$type;base64," + Base64.encode(captcha.bytes)
     }
 
     private fun result(ok: Boolean, message: String): JsonObject = buildJsonObject {
