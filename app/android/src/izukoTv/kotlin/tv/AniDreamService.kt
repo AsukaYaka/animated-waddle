@@ -102,7 +102,6 @@ import org.koin.core.context.GlobalContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
-import java.lang.Math.floorMod
 
 /**
  * TV 系统屏保 (DreamService): 轮播在看 + 热门动画的 TMDB 横版剧照.
@@ -457,4 +456,14 @@ class AniDreamService : DreamService() {
         private const val CROSSFADE_MILLIS = 800
         private const val SUBJECT_FETCH_TIMEOUT_MILLIS = 15_000L
     }
+}
+
+/**
+ * `Math.floorMod` was added to Android's java.lang.Math in API 24. Keep the
+ * screen saver usable on the API 23 legacy build without loading that method.
+ */
+private fun floorMod(value: Int, modulus: Int): Int {
+    require(modulus > 0) { "modulus must be positive" }
+    val remainder = value % modulus
+    return if (remainder >= 0) remainder else remainder + modulus
 }

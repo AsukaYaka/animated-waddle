@@ -9,7 +9,6 @@
 
 package me.him188.ani.app.domain.torrent.service
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,6 +21,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Parcelable
+import androidx.annotation.DoNotInline
 import androidx.annotation.RequiresApi
 import kotlinx.parcelize.Parcelize
 import me.him188.ani.datasources.api.topic.FileSize
@@ -35,8 +35,6 @@ import me.him188.ani.utils.logging.warn
  * @param buildStopServiceIntent a factory rather than a ready [PendingIntent] because a [Service]
  * creates this helper in a field initializer, before its base context is attached.
  */
-// 只在 :torrent_service 进程里使用, 而该进程只在 API 27+ 上启动 (见 AndroidModules.supportsTorrentServiceProcess).
-@RequiresApi(Build.VERSION_CODES.O)
 class ServiceNotification(
     private val context: Context,
     private val notificationId: Int = TORRENT_NOTIFICATION_ID,
@@ -57,17 +55,6 @@ class ServiceNotification(
             buildStopServiceIntent(context),
             PendingIntent.FLAG_IMMUTABLE,
         )
-    }
-
-    private val notificationChannel by lazy {
-        notificationService.getNotificationChannel(channelId)
-            ?: NotificationChannel(
-                channelId,
-                notificationAppearance.name,
-                NotificationManager.IMPORTANCE_LOW,
-            )
-                .apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC }
-                .also { notificationService.createNotificationChannel(it) }
     }
 
     /**
@@ -130,13 +117,11 @@ class ServiceNotification(
                 NotificationDisplayStrategy.Idle(0.bytes, 0.bytes),
             )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                service.startForeground(notificationId, notification)
-                return true
-            } catch (e: ForegroundServiceStartNotAllowedException) {
-                // Android 15 limitation: https://developer.android.com/about/versions/15/behavior-changes-15#datasync-timeout
-                logger.warn { "Foreground service start not allowed (possibly due to system limitations): $e" } // we intend to only log exception messages without stacktrace
-                return false
+            // Keep the API 31 exception type out of this class' verifier path on Android 6/7.
+            return Api31.startForeground(service, notificationId, notification).also { started ->
+                if (!started) {
+                    logger.warn { "Foreground service start not allowed (possibly due to system limitations)" }
+                }
             }
         } else {
             service.startForeground(notificationId, notification)
@@ -174,7 +159,14 @@ class ServiceNotification(
                 PendingIntent.FLAG_IMMUTABLE,
             )
 
-        return Notification.Builder(context, notificationChannel.id).apply {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Api26.ensureChannel(notificationService, channelId, notificationAppearance.name)
+            Api26.builder(context, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context).setPriority(Notification.PRIORITY_LOW)
+        }
+        return builder.apply {
             setContentTitle(
                 when (displayStrategy) {
                     is NotificationDisplayStrategy.Idle -> appearance.titleIdle
@@ -232,6 +224,42 @@ class ServiceNotification(
             stopActionText = "停止",
             icon = Icon.createWithBitmap(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)),
         )
+    }
+}
+
+/** Notification channels and the channel-aware Builder were added in API 26. */
+@RequiresApi(Build.VERSION_CODES.O)
+private object Api26 {
+    @JvmStatic
+    @DoNotInline
+    fun ensureChannel(manager: NotificationManager, id: String, name: String) {
+        if (manager.getNotificationChannel(id) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(id, name, NotificationManager.IMPORTANCE_LOW).apply {
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                },
+            )
+        }
+    }
+
+    @JvmStatic
+    @DoNotInline
+    fun builder(context: Context, channelId: String): Notification.Builder =
+        Notification.Builder(context, channelId)
+}
+
+/** The API 31 foreground-start exception must only be resolved on API 31+. */
+@RequiresApi(Build.VERSION_CODES.S)
+private object Api31 {
+    @JvmStatic
+    @DoNotInline
+    fun startForeground(service: Service, notificationId: Int, notification: Notification): Boolean {
+        return try {
+            service.startForeground(notificationId, notification)
+            true
+        } catch (_: android.app.ForegroundServiceStartNotAllowedException) {
+            false
+        }
     }
 }
 

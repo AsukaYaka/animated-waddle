@@ -20,6 +20,8 @@ import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.util.Rational
+import androidx.annotation.DoNotInline
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -81,15 +83,18 @@ fun interface PIPModeChangedListener {
 
 @Composable
 actual fun rememberPictureInPictureController(player: MediampPlayer): PictureInPictureController {
+    // Android 6/7 没有 PictureInPictureParams / RemoteAction / Activity.isInPictureInPictureMode,
+    // 不要触碰 Api26 类, 否则低版本类验证就会失败.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return NoOpPictureInPictureController
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val playLabel = stringResource(Lang.video_player_pip_action_play)
     val pauseLabel = stringResource(Lang.video_player_pip_action_pause)
     val controller = remember(activity, player, playLabel, pauseLabel) {
-        AndroidPictureInPictureController(activity, player, playLabel, pauseLabel)
+        Api26.createController(activity, player, playLabel, pauseLabel)
     }
     DisposableEffect(controller) {
-        onDispose { controller.dispose() }
+        onDispose { Api26.dispose(controller) }
     }
     return controller
 }
@@ -103,6 +108,7 @@ actual fun rememberPictureInPictureController(player: MediampPlayer): PictureInP
  *   [android.app.Activity.onUserLeaveHint] 手动调用 [Activity.enterPictureInPictureMode]
  * - 小窗播控: 单个播放/暂停切换 [RemoteAction], broadcast 到本应用动态注册的 receiver
  */
+@RequiresApi(Build.VERSION_CODES.O)
 internal class AndroidPictureInPictureController(
     private val activity: Activity?,
     private val player: MediampPlayer,
@@ -273,4 +279,25 @@ internal class AndroidPictureInPictureController(
         val aspect: Pair<Int, Int>?,
         val playing: Boolean,
     )
+}
+
+/**
+ * API 26+ 才加载: Android 6/7 上不能碰 [AndroidPictureInPictureController] 里 API 26 的类型.
+ */
+@RequiresApi(Build.VERSION_CODES.O)
+private object Api26 {
+    @JvmStatic
+    @DoNotInline
+    fun createController(
+        activity: Activity?,
+        player: MediampPlayer,
+        playLabel: String,
+        pauseLabel: String,
+    ): PictureInPictureController = AndroidPictureInPictureController(activity, player, playLabel, pauseLabel)
+
+    @JvmStatic
+    @DoNotInline
+    fun dispose(controller: PictureInPictureController) {
+        if (controller is AndroidPictureInPictureController) controller.dispose()
+    }
 }
