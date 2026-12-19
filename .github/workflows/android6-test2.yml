@@ -15,17 +15,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Build
-        run: |
-          echo '{"project_info":{"project_number":"0","project_id":"mock-project","storage_bucket":"mock-bucket"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000000","android_client_info":{"package_name":"io.github.grahamzen.anime.tv.debug2"}},"api_key":[{"current_key":"mock_key"}]}]}' > app/android/google-services.json
-          cat > local.properties <<'EOF'
-          ani.android.abis=all
-          ani.enable.firebase=false
-          kotlin.native.ignoreDisabledTargets=true
-          jvm.toolchain.version=21
-          jvm.toolchain.vendor=Eclipse Adoptium
-          ani.update.repository=AsukaYaka/animated-waddle
-          EOF
-          ./gradlew :app:android:assembleDefaultTvDebug -Pani.android.legacy=true --stacktrace --console=plain -Dorg.gradle.jvmargs=-Xmx8g
+        env:
+          BANGUMI_OAUTH_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}
+          BANGUMI_OAUTH_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}
+          BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
+          BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
+        run: bash scripts/android6-ci.sh
       - uses: actions/upload-artifact@v4
         with:
           name: izuko-android6-debug-apks
