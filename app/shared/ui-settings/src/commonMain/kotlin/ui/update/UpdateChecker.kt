@@ -270,8 +270,7 @@ class UpdateChecker(
             }
         }
 
-        val isAndroidTestBuild = currentAniBuildConfig.isDebug
-        if (releaseClass == ReleaseClass.ALPHA || isAndroidTestBuild) {
+        if (releaseClass == ReleaseClass.ALPHA) {
             val testBuild = latestPreReleaseOnJsDelivr(currentVersion, onProgress)
             if (testBuild != null) {
                 val version = offered(testBuild)
@@ -313,9 +312,8 @@ class UpdateChecker(
         val (latest, packages) = selectUsableRelease(
             releases = releases,
             currentVersion = currentVersion,
-            // Test builds must see Android TV test releases through GitHub as well as mirror fallback.
-            // Production stable builds continue to ignore prereleases.
-            releaseClass = if (currentAniBuildConfig.isDebug) ReleaseClass.ALPHA else releaseClass,
+            // 测试包不再通过 GitHub Release 发布；更新检查按用户选择的通道（默认正式版）进行。
+            releaseClass = releaseClass,
             assetPrefix = currentAniBuildConfig.updateAssetPrefix,
             abis = android?.supportedAbis,
             legacy = android?.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false,
@@ -372,8 +370,8 @@ class UpdateChecker(
     }
 
     /**
-     * 测试构建以 Alpha 预发布 tag 发布. jsDelivr 的语义版本范围只返回正式版, 因此从它的版本目录选最新 tag,
-     * 再按固定 tag 读取更新说明; APK 仍由 [isPublished] 经下载镜像确认确实发布.
+     * Alpha 通道从 jsDelivr 的版本目录选最新预发布 tag，再按固定 tag 读取更新说明；
+     * APK 仍由 [isPublished] 经下载镜像确认确实发布。
      */
     private suspend fun latestPreReleaseOnJsDelivr(
         currentVersion: String,

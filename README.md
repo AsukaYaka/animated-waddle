@@ -14,16 +14,24 @@
 - **正式版 Release**：只发布正式版本，下载 `animated-<版本>-<abi>.apk` 或 `animated-<版本>-legacy-<abi>.apk`。
   - 支持 Android 6.0 及以上 Android TV；Android 6.0–8.0 使用带 `legacy` 的兼容包。
   - 按设备架构选择 `arm64-v8a`、`armeabi-v7a`、`x86_64` 或 `universal`（不确定时选 `universal`）。
-- **测试包**：不创建 GitHub Release，由 `.github/workflows/android-tv-ci.yml` 构建后直接上传为 Actions artifact（`animated-android-tv-<版本>`，保留 30 天）。测试包使用固定测试签名，需要从 Actions artifact 下载安装。应用内检查更新只用于正式版 Release。
+- **测试包**：不创建 GitHub Release，由 `.github/workflows/android-tv-ci.yml` 构建后直接上传为 Actions artifact（`animated-android-tv-<版本>`，保留 30 天）。测试包使用固定测试签名，需要从 Actions artifact 下载安装；应用内「检查更新」按设置的更新通道检查正式 Release，不用于获取测试 artifact。
 
 ---
 
 ## 主要功能
 
 - Bangumi 条目同步、追番、观看进度与弹幕播放
-- 多视频源聚合、BT / 磁力、网盘 / WebDAV / 本地文件夹
+- 多视频源聚合、网盘 / WebDAV / 本地文件夹（Android 6/7 的 BT / 磁力播放受原生库限制）
 - 手机扫码 Web 控制台、安装助手、自动更新与下载镜像
 - Android 6.0（API 23）兼容：TLS 根证书、WebView 回调、DNS 与文件操作兼容
+
+---
+
+## 已知限制
+
+- Android 6.0（API 23）上磁力 / BT 播放仍不可用：`libanitorrent.so`、`libtorrent-rasterbar.so` 按 API 24 目标构建，Android 6 缺少 `__pwrite_chk`、`__pread_chk`、`getifaddrs`、`if_nameindex`、`if_nametoindex` 等符号，加载时会报 `UnsatisfiedLinkError`；在线源与网盘等其他功能不受这一条限制。
+- Android 6 上 BT 引擎运行在应用进程内，退到后台更容易被系统回收；部分旧 WebView 页面与证书链也可能不兼容。
+- 当前 CI 构建的是 Android TV debug 测试包；正式版 Release 由 `vX.Y.Z` 正式 tag 触发构建。
 
 ---
 
