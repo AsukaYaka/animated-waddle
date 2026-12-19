@@ -183,7 +183,8 @@ class ServiceNotification(
             )
             setSmallIcon(notificationAppearance.icon)
             setContentIntent(openActivityAction)
-            setActions(
+            // setActions 是 API 24 才有的; addAction(Action) 从 API 20 就有, Android 6 也能用.
+            addAction(
                 Notification.Action.Builder(
                     notificationAppearance.icon,
                     notificationAppearance.stopActionText,
