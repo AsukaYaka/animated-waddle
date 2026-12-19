@@ -406,71 +406,89 @@ class WebViewCaptchaBrowser private constructor(
     }
 
     private fun setup() {
-        webView.webViewClient = object : WebViewClient() {
-            /**
-             * 不处理的话, 渲染进程一没 (系统为腾内存把它杀掉, 或它自己崩溃) WebView 会把整个应用一起结束.
-             * 这个 WebView 已经不能再用: 从界面上摘掉并销毁, 标记失效, 由持有方关掉或重建.
-             */
-            @RequiresApi(Build.VERSION_CODES.O)
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                logger.warn { "WebView render process gone (crashed=${detail.didCrash()}), dropping this browser" }
-                _isLoading.value = false
-                _isDead.value = true
-                (view.parent as? ViewGroup)?.removeView(view)
-                view.destroy()
-                return true
-            }
+        webView.webViewClient = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Api26BrowserWebViewClient()
+        } else {
+            BrowserWebViewClient()
+        }
+    }
 
-            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                _isLoading.value = true
-                super.onPageStarted(view, url, favicon)
-            }
+    private open inner class BrowserWebViewClient : WebViewClient() {
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            _isLoading.value = true
+            super.onPageStarted(view, url, favicon)
+        }
 
-            override fun onPageFinished(view: WebView, url: String?) {
-                _isLoading.value = false
-                // 只在焦点遍历那一档自动聚焦: 光标档下它没用, 反而会在登录页直接把输入法顶出来
-                if (autoFocusOnLoad) view.evaluateJavascript(AUTO_FOCUS_SCRIPT, null)
-                val finalUrl = view.url?.takeIf { it.isNotEmpty() } ?: return
-                view.evaluateJavascript(OUTER_HTML_SCRIPT) { rawHtml ->
-                    _pageLoads.tryEmit(
-                        LoadedPage(finalUrl = finalUrl, html = decodeJavascriptString(rawHtml)),
-                    )
-                }
+        override fun onPageFinished(view: WebView, url: String?) {
+            _isLoading.value = false
+            // 只在焦点遍历那一档自动聚焦: 光标档下它没用, 反而会在登录页直接把输入法顶出来
+            if (autoFocusOnLoad) view.evaluateJavascript(AUTO_FOCUS_SCRIPT, null)
+            val finalUrl = view.url?.takeIf { it.isNotEmpty() } ?: return
+            view.evaluateJavascript(OUTER_HTML_SCRIPT) { rawHtml ->
+                _pageLoads.tryEmit(
+                    LoadedPage(finalUrl = finalUrl, html = decodeJavascriptString(rawHtml)),
+                )
             }
+        }
 
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val url = request.url?.toString()
-                val handler = navigationInterceptor.value
-                if (url != null && handler != null && handler(url)) {
-                    return true // 调用方接管 (OAuth 回调), 不要加载
-                }
-                return super.shouldOverrideUrlLoading(view, request)
-            }
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url?.toString()
+            if (handleNavigation(url)) return true
+            return super.shouldOverrideUrlLoading(view, request)
+        }
 
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest,
-            ): WebResourceResponse? {
-                val url = request.url?.toString() ?: return super.shouldInterceptRequest(view, request)
-                val handler = interceptor.value
-                if (handler != null && handler(url) == InterceptDecision.Block) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "UTF-8",
-                        500,
-                        "Internal Server Error",
-                        emptyMap(),
-                        ByteArrayInputStream(ByteArray(0)),
-                    )
-                }
-                return super.shouldInterceptRequest(view, request)
-            }
+        // Android 6/7 只调用这个旧签名; 只覆盖 WebResourceRequest 版本的话回调不会被拦住.
+        @Deprecated("Deprecated in Java")
+        override fun shouldOverrideUrlLoading(view: WebView, url: String?): Boolean {
+            if (handleNavigation(url)) return true
+            @Suppress("DEPRECATION")
+            return super.shouldOverrideUrlLoading(view, url)
+        }
 
-            override fun onLoadResource(view: WebView, url: String) {
-                // shouldInterceptRequest 覆盖不到的资源 (如 media) 由这里兜底通知
-                interceptor.value?.invoke(url)
-                super.onLoadResource(view, url)
+        private fun handleNavigation(url: String?): Boolean {
+            val handler = navigationInterceptor.value
+            return url != null && handler != null && handler(url)
+        }
+
+        override fun shouldInterceptRequest(
+            view: WebView,
+            request: WebResourceRequest,
+        ): WebResourceResponse? {
+            val url = request.url?.toString() ?: return super.shouldInterceptRequest(view, request)
+            val handler = interceptor.value
+            if (handler != null && handler(url) == InterceptDecision.Block) {
+                return WebResourceResponse(
+                    "text/plain",
+                    "UTF-8",
+                    500,
+                    "Internal Server Error",
+                    emptyMap(),
+                    ByteArrayInputStream(ByteArray(0)),
+                )
             }
+            return super.shouldInterceptRequest(view, request)
+        }
+
+        override fun onLoadResource(view: WebView, url: String) {
+            // shouldInterceptRequest 覆盖不到的资源 (如 media) 由这里兜底通知
+            interceptor.value?.invoke(url)
+            super.onLoadResource(view, url)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private inner class Api26BrowserWebViewClient : BrowserWebViewClient() {
+        /**
+         * 不处理的话, 渲染进程一没 (系统为腾内存把它杀掉, 或它自己崩溃) WebView 会把整个应用一起结束.
+         * 这个 WebView 已经不能再用: 从界面上摘掉并销毁, 标记失效, 由持有方关掉或重建.
+         */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            logger.warn { "WebView render process gone (crashed=${detail.didCrash()}), dropping this browser" }
+            _isLoading.value = false
+            _isDead.value = true
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+            return true
         }
     }
 
