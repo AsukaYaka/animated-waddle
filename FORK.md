@@ -204,7 +204,7 @@ ambiguous),CI 与文档都必须写全变体名。
   WebView 用系统 WebView 自己的根证书库, 不在覆盖范围内。
 - **ONNX Runtime**: Android 依赖锁在 1.20.0 (1.21 起 AAR minSdk 24), 桌面仍用 1.22.0.
 - **BT**: API 27 以下继续走进程内引擎 (见 `supportsTorrentServiceProcess`), 后台保活较弱。
-- **安装助手**: `LEGACY_ANDROID_MIN_SDK` 同时决定安装助手的兼容包下限与自动更新选包规则。
+- **兼容包**: `LEGACY_ANDROID_MIN_SDK` 决定兼容包下限与自动更新选包规则。
 - **API 24/25 调用**: 兼容包 minSdk 降到 23 后, 新增代码要避免直接用 24/25 才有的 API, 或在
   `Build.VERSION.SDK_INT` 判断后再用; lint 的 NewApi 会指出不安全的调用。
 

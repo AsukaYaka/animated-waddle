@@ -12,8 +12,6 @@
 
 [github-android]: https://github.com/AsukaYaka/animated-waddle/releases/download/$GIT_TAG/$ASSET_PREFIX-$TAG_VERSION-universal.apk
 
-[github-installer]: https://github.com/AsukaYaka/animated-waddle/releases/download/installer/install-izuko.apk
-
 [github-android-arm64-v8a]: https://github.com/AsukaYaka/animated-waddle/releases/download/$GIT_TAG/$ASSET_PREFIX-$TAG_VERSION-arm64-v8a.apk
 
 [github-android-armeabi-v7a]: https://github.com/AsukaYaka/animated-waddle/releases/download/$GIT_TAG/$ASSET_PREFIX-$TAG_VERSION-armeabi-v7a.apk
@@ -77,7 +75,7 @@
 
 [//]: # (@formatter:off  因为"版本"前面不能换行)
 
-**第一次装、不知道下哪个，或者装的时候提示「解析错误」：** 先装[安装助手][github-installer]（`install-izuko.apk`，约 200 KB，Android 4.4 及以上都能装）。它按电视的系统版本和架构挑安装包，挑最快的线路下载、校验后装上 Animated，电视下载慢时也能用手机传过去；装不上时说明原因并列出诊断信息。已经装了 Animated 的电视用应用内更新。其他装不上的情况见[安装指南的「装不上怎么办」](https://github.com/$REPO_OWNER/animated-waddle/blob/main/docs/guide/install.md#装不上怎么办)。
+**第一次装或提示「解析错误」：** 从下表选择适合电视 Android 版本与系统架构的 APK，下载后用电视的文件管理器打开安装。Android 6.0–8.0 选择文件名带 `legacy` 的兼容包；架构不确定时选 `universal`。其他装不上的情况见[安装指南的「装不上怎么办」](https://github.com/$REPO_OWNER/animated-waddle/blob/main/docs/guide/install.md#装不上怎么办)。已经装了 Animated 的电视可使用应用内更新。
 
 默认下载 `universal`（包含全部架构，体积最大）。个别盒子会拒装 `universal`（如腾讯极光盒子 7S），装不上时改下 `armeabi-v7a`，还不行再试 `arm64-v8a`。只有确切知道设备系统支持的架构时，才直接下对应的分架构包，体积更小、更省存储。注意芯片或设备信息里显示 64 位，不代表能装 64 位的包：不少电视和盒子的系统是 32 位的，装 `arm64-v8a` 会失败。
 
@@ -85,7 +83,6 @@
 
 | 安装包                | 适用于               | 下载                                                                                                      |
 |---------------------|-------------------|---------------------------------------------------------------------------------------------------------|
-| 安装助手（install-izuko.apk） | 新用户第一次安装用这个（推荐）：自动挑适合本机的安装包并装上，Android 4.4 及以上都能装 | [GitHub][github-installer] |
 | universal           | 所有设备（自己选安装包时默认选它；装不上时换 armeabi-v7a）   | [GitHub][github-android]                |
 | arm64-v8a | 确定系统是 64 位的设备       | [GitHub][github-android-arm64-v8a]       |
 | armeabi-v7a   | 确定系统是 32 位的设备             | [GitHub][github-android-armeabi-v7a] |
@@ -98,7 +95,7 @@
 
 ### Android 7.1 兼容包
 
-表格里不带 `legacy` 的四个包要求 Android 8.1 及以上。装不上并提示 `INSTALL_FAILED_OLDER_SDK` 的话，改用带 `legacy` 的三个包（同样默认选 `legacy universal`），它们支持 Android 6.0 及以上 Android TV。用安装助手的话，它会自己挑。
+表格里不带 `legacy` 的四个包要求 Android 8.1 及以上。装不上并提示 `INSTALL_FAILED_OLDER_SDK` 的话，改用带 `legacy` 的三个包（同样优先选 `legacy universal`），它们支持 Android 6.0 及以上 Android TV。
 
 兼容包和正式包功能一致，但只在少量设备上验证过；能装正式包就别用它。另外 Android 7.1 ~ 8.0 上 BT 引擎跑在应用进程内，退到后台被系统回收后下载不会保活。
 

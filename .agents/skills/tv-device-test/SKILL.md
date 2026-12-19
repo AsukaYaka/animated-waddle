@@ -50,11 +50,11 @@ ABI check rejects it — use the Android 16 images.
 Build with `./scripts/gradle-lock.sh <task> [args…]` like every build in this repository (see AGENTS.md).
 
 - Functional tests: `./scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug -Pani.android.abis=<abi>` → package
-  `io.github.grahamzen.anime.tv.debug2` (Shield `arm64-v8a`, Sony `armeabi-v7a`, emulator `x86` or `armeabi-v7a`).
+  `io.github.asukayaka.animated.tv.debug2` (Shield `arm64-v8a`, Sony `armeabi-v7a`, emulator `x86` or `armeabi-v7a`).
 - Performance: release + AOT (`adb shell cmd package compile -m speed -f <pkg>`; minutes on the Sony, so run it in the background
   right after the install and do other work meanwhile). A freshly installed package compiles to `verify`
   until its baseline profile is installed: `adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n <pkg>/androidx.profileinstaller.ProfileInstallReceiver` first.
-- A/B or a package next to someone else's: `-Pani.android.appIdSuffix=<name>` (package `io.github.grahamzen.anime<name>.tv`).
+- A/B or a package next to someone else's: `-Pani.android.appIdSuffix=<name>` (package `io.github.asukayaka.animated<name>.tv`).
 - Install only after the build succeeded (`… | tee log; grep -q "BUILD SUCCESSFUL" log && adb install -r …`): otherwise you install
   whatever APK the output folder still holds, possibly another session's.
 - Debug builds from different trees all say `4.9.0-dev`; tell them apart by `dumpsys package <pkg> | grep lastUpdateTime` and
@@ -66,7 +66,7 @@ Build with `./scripts/gradle-lock.sh <task> [args…]` like every build in this 
 
 ```bash
 D=.agents/skills/tv-device-test/scripts
-ANDROID_SERIAL=10.0.0.250:5555 PKG=io.github.grahamzen.anime.tv.debug2 source $D/tv.sh
+ANDROID_SERIAL=10.0.0.250:5555 PKG=io.github.asukayaka.animated.tv.debug2 source $D/tv.sh
 tv_cold_start                  # Sony-safe cold start: HOME → am kill → am start, waits for the foreground
 tv_user_keys 60                # physical-remote presses in the last 60 s → someone is using the TV, do not inject keys
 tv_measure scroll "$D/hid.sh keys 'HOLD_D:1500'" 2   # framestats around an action

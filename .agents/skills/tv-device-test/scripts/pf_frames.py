@@ -11,7 +11,7 @@ q = lambda s: list(tp.query(s))
 t0 = q("select start_ts from trace_bounds")[0].start_ts
 T_FROM = t0 + int(float(sys.argv[4]) * 1e9) if len(sys.argv) > 4 else 0
 T_TO = t0 + int(float(sys.argv[5]) * 1e9) if len(sys.argv) > 5 else 1 << 62
-pid = [x.pid for x in q("select pid, name from process where name = 'io.github.grahamzen.anime.tv'")][0]
+pid = [x.pid for x in q("select pid, name from process where name = 'io.github.asukayaka.animated.tv'")][0]
 main = q(f"select utid from thread join process using(upid) where pid={pid} and tid={pid}")[0].utid
 frames = q(f"""select s.id, s.ts, s.dur, s.name from slice s join thread_track tt on s.track_id = tt.id
                where tt.utid={main} and s.depth = 0 and s.dur > {MIN * 1e6} and s.ts >= {T_FROM} and s.ts <= {T_TO} order by s.ts""")

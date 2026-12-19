@@ -39,8 +39,8 @@ android {
         // 默认空 = 正式包不受影响.
         // **分发包名与 Kotlin 的 namespace 是两回事**: namespace 仍是 me.him188.ani.android
         // (它只决定 R 类与类的全限定名, 用户看不到). 这里换掉的是装到设备上、应用商店认的那个标识.
-        // 取的是中性词而不是产品名: 显示名 (app_name) 随时能改, applicationId 一旦发布就改不动了.
-        applicationId = "io.github.grahamzen.anime" + (getPropertyOrNull("ani.android.appIdSuffix") ?: "")
+        // 显示名 (app_name) 可独立调整; applicationId 是安装身份的一部分, 发布后更换会被 Android 视为另一款应用.
+        applicationId = "io.github.asukayaka.animated" + (getPropertyOrNull("ani.android.appIdSuffix") ?: "")
         minSdk = androidMinSdk
         targetSdk = getIntProperty("android.compile.sdk")
         versionCode = getIntProperty("android.version.code")

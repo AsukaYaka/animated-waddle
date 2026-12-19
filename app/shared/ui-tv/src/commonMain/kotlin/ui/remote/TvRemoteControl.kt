@@ -1655,7 +1655,7 @@ object TvRemoteControl {
     /** 手机打开网页后, 启动弹窗留着显示「手机已连接」多久再自动关. */
     private val LAUNCH_DIALOG_CLOSE_DELAY = 1500.milliseconds
 
-    private const val RELEASE_PACKAGE = "io.github.grahamzen.anime.tv"
+    private const val RELEASE_PACKAGE = "io.github.asukayaka.animated.tv"
     private const val RELEASE_PORT = 41892
     private const val DEBUG_PORT = 41893
     private const val OTHER_PORT_BASE = 41894

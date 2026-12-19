@@ -22,7 +22,7 @@ val dandanplayAppId = getPropertyOrNull("ani.dandanplay.app.id") ?: ""
 val dandanplayAppSecret = getPropertyOrNull("ani.dandanplay.app.secret") ?: ""
 val tmdbApiToken = getPropertyOrNull("ani.tmdb.api.token") ?: ""
 
-// 直连 bangumi 的 OAuth 应用 (fork 自己注册的). 回调地址 `ani://bangumi-oauth-callback`.
+// 直连 bangumi 的 OAuth 应用 (fork 自己注册的). 回调地址 `http://127.0.0.1:41890/callback`.
 // 没配置时为空串 —— 登录页会直接告诉用户"这个构建没带凭据", 而不是跳到一个必然报错的授权页.
 val bangumiOauthClientId = getPropertyOrNull("ani.bangumi.oauth.client.id") ?: ""
 val bangumiOauthClientSecret = getPropertyOrNull("ani.bangumi.oauth.client.secret") ?: ""

@@ -1,56 +1,95 @@
-# Animated
+<div align="center">
 
-**Animated**（原 [Izuko TV](https://github.com/GrahamZen/izuko-tv)）是面向 **Android 6.0（API 23）及以上 Android TV** 的动漫播放客户端。支持番剧检索与追番、多视频源聚合、弹幕、离线缓存、Bangumi 同步、网盘 / WebDAV 数据源、手机 Web 控制台和安装助手。
+# 🍿 Animated
 
-本仓库的直接上游是 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，最终上游是
-[open-ani/animeko](https://github.com/open-ani/animeko)。本仓库与 OpenAni、GrahamZen 均无隶属关系，
-问题请反馈到本仓库，不要打扰上游。项目使用 [GNU Affero General Public License v3.0](LICENSE.txt) 发布，
-完整源代码即本仓库。
+### 把番剧海报墙搬上电视，拿起遥控器就能逛、就能看。
 
----
+**基于 Izuko TV 构建的 Android TV 动漫客户端** · Android 6.0 及以上
 
-## 下载与发布
+[立即下载](https://github.com/AsukaYaka/animated-waddle/releases/latest) ·
+[界面预览](docs/guide/screenshots.md) ·
+[使用指南](docs/guide/usage.md) ·
+[常见问题](docs/guide/faq.md)
 
-- **正式版 Release**：只发布正式版本，下载 `animated-<版本>-<abi>.apk` 或 `animated-<版本>-legacy-<abi>.apk`。
-  - 支持 Android 6.0 及以上 Android TV；Android 6.0–8.0 使用带 `legacy` 的兼容包。
-  - 按设备架构选择 `arm64-v8a`、`armeabi-v7a`、`x86_64` 或 `universal`（不确定时选 `universal`）。
-- **测试包**：不创建 GitHub Release，由 `.github/workflows/android-tv-ci.yml` 构建后直接上传为 Actions artifact（`animated-android-tv-<版本>`，保留 30 天）。测试包使用固定测试签名，需要从 Actions artifact 下载安装；应用内「检查更新」按设置的更新通道检查正式 Release，不用于获取测试 artifact。
+[![Latest Release](https://img.shields.io/github/v/release/AsukaYaka/animated-waddle?display_name=tag&style=flat-square&color=7c3aed)](https://github.com/AsukaYaka/animated-waddle/releases/latest)
+[![Android](https://img.shields.io/badge/Android_TV-6.0%2B-3ddc84?logo=android&logoColor=white&style=flat-square)](docs/guide/install.md)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue?style=flat-square)](LICENSE.txt)
 
----
+</div>
 
-## 主要功能
+> 📺 **周末开播仪式：** 在海报墙挑一部，按下确认，窝进沙发——剩下的交给 Animated 和遥控器。
 
-- Bangumi 条目同步、追番、观看进度与弹幕播放
-- 多视频源聚合、网盘 / WebDAV / 本地文件夹（Android 6/7 的 BT / 磁力播放受原生库限制）
-- 手机扫码 Web 控制台、安装助手、自动更新与下载镜像
-- Android 6.0（API 23）兼容：TLS 根证书、WebView 回调、DNS 与文件操作兼容
+## 认识 Animated
 
----
+Animated 是基于 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 构建的动漫播放客户端，面向 **Android 6.0（API 23）及以上设备**。它把搜索、收藏、播放和日常管理都围绕电视与遥控器设计；手机还能扫码打开 Web 控制台，打字、登录和管理数据源更轻松。
 
-## 已知限制
+海报与条目信息来自 [Bangumi](https://bgm.tv/)，视频则由你配置或选择的数据源提供。Animated **不存储、不提供视频资源**。
 
-- Android 6.0（API 23）上磁力 / BT 播放仍不可用：`libanitorrent.so`、`libtorrent-rasterbar.so` 按 API 24 目标构建，Android 6 缺少 `__pwrite_chk`、`__pread_chk`、`getifaddrs`、`if_nameindex`、`if_nametoindex` 等符号，加载时会报 `UnsatisfiedLinkError`；在线源与网盘等其他功能不受这一条限制。
-- Android 6 上 BT 引擎运行在应用进程内，退到后台更容易被系统回收；部分旧 WebView 页面与证书链也可能不兼容。
-- 当前 CI 构建的是 Android TV debug 测试包；正式版 Release 由 `vX.Y.Z` 正式 tag 触发构建。
+<div align="center">
 
----
+| 🧭 逛番与发现 | 🎞️ 播放与弹幕 | 📱 手机小帮手 |
+|:---:|:---:|:---:|
+| 搜索、分类、看新番时间表，发现下一部想看的作品 | 聚合在线源、网盘、WebDAV 与本地媒体；弹幕一起热闹 | 扫码打开 Web 控制台，搜索、控制播放、管理设置 |
 
-## 构建方法
+</div>
 
-### 环境要求
+## 看看长什么样
 
-- JDK 21
-- Android SDK：`compileSdk 37`、`build-tools 36.0.0`、`platform-tools`
-- 仓库使用 Gradle Wrapper（`./gradlew`），首次构建需要能访问 Maven / Google / JetBrains 仓库
+| 海报墙：按遥控器方向键自在浏览 | 播放器：常用操作都在手边 |
+|:---:|:---:|
+| <img src=".readme/images/features/tv-explore-hero.png" alt="Animated 电视端的探索页与海报墙" width="440" /> | <img src="docs/guide/images/remote-player.svg" alt="Animated 播放器的遥控器操作说明" width="440" /> |
 
-### 1. 克隆与配置
+更多探索、追番、搜索、详情页和 Web 控制台画面见[完整界面预览](docs/guide/screenshots.md)。
+
+## 好用的小地方
+
+- **遥控器优先**：从海报墙到播放器，方向键、确认键和返回键串起常用操作；海报可以先看简介，也能设置为直接播放或打开详情。
+- **追番跟着 Bangumi 走**：浏览条目、管理收藏、同步观看进度；电视登录不方便时，拿手机扫二维码。
+- **播放来源自己选**：可用在线数据源、网盘、WebDAV、本地文件夹，以及 Jellyfin / Emby 媒体库。BT / 磁力播放取决于设备与系统版本。
+- **弹幕不冷场**：播放时匹配弹幕，也可以发送弹幕；来源是[弹弹play](https://www.dandanplay.com/)。
+- **电视之外也能帮忙**：扫码打开手机 Web 控制台，方便输入文字、控制播放、管理缓存、登录和配置数据源。
+- **坐下来就接着看**：支持离线缓存、继续观看、应用内更新，以及主屏幕频道和屏保。
+
+## 安装
+
+到 [最新 Release](https://github.com/AsukaYaka/animated-waddle/releases/latest) 下载 APK，用电视文件管理器打开安装。挑包时记住这几件事：
+
+| 电视系统 | 安装包建议 |
+|:---|:---|
+| Android 6.0–8.0 | 下载文件名带 `legacy` 的兼容 APK；架构不确定时选择 `legacy-universal` |
+| Android 8.1 及以上 | 下载常规 APK；架构不确定时选择 `universal` |
+
+更新时可以在应用的「设置 → 软件更新」里检查，也可以从 Releases 下载新版覆盖安装。分架构 APK 体积更小；电视系统是 32 位时，即使硬件是 64 位，也要选择兼容的包。
+
+正式版的应用 ID 为 `io.github.asukayaka.animated.tv`。使用旧 ID `io.github.grahamzen.anime.tv` 的版本需要单独安装新版，本地设置和登录数据不会自动迁移。
+
+👉 **第一次安装？** [完整安装指南与品牌排障](docs/guide/install.md)
+
+## 开始使用
+
+1. 打开应用，用遥控器在探索、搜索和新番时间表里挑选作品。
+2. 登录 Bangumi，同步收藏和观看进度；或者先逛逛再登录。
+3. 在播放器里选可用来源。想添加数据源、输入文字或管理缓存时，长按返回键打开动作面板，再扫二维码进入手机 Web 控制台。
+
+按键操作可以在[使用说明](docs/guide/usage.md)查看，常见连接和播放问题见[FAQ](docs/guide/faq.md)。
+
+## 兼容性说明
+
+- 支持 Android 6.0（API 23）及以上 Android TV。Android 6.0–8.0 使用 `legacy` 兼容 APK。
+- Android 6 上 BT / 磁力播放目前不可用，这是原生 BT 库缺少系统符号导致的；在线源、网盘等其他功能不受影响。
+- Android 6 / 7 设备上的 BT 引擎在应用退到后台后更容易被系统回收。
+- 本项目是电视端客户端。与 Animeko 服务端绑定的弹幕池、一起看和跨设备播放进度同步等功能不提供；详见[与 Animeko 的区别](docs/guide/faq.md)。
+
+## 从源码构建
+
+需要 **JDK 21** 和 Android SDK（`compileSdk 37`、`build-tools 36.0.0`）。项目使用 Gradle Wrapper，首次构建需要访问 Maven、Google 与 JetBrains 仓库。
 
 ```bash
 git clone https://github.com/AsukaYaka/animated-waddle.git
 cd animated-waddle
 ```
 
-`local.properties` 示例：
+在 `local.properties` 中设置 Android SDK 路径及应用内更新仓库：
 
 ```properties
 sdk.dir=/path/to/android-sdk
@@ -59,7 +98,7 @@ ani.update.repository=AsukaYaka/animated-waddle
 ani.update.asset.prefix=animated
 ```
 
-### 2. 本地构建 TV debug 包
+构建 Android TV debug 包：
 
 ```bash
 ./scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug \
@@ -67,55 +106,12 @@ ani.update.asset.prefix=animated
   -Dorg.gradle.jvmargs=-Xmx8g
 ```
 
-产物位置：
+APK 位于 `app/android/build/outputs/apk/defaultTv/debug/`。本地 CI 脚本为 `bash scripts/android-tv-ci.sh`；GitHub Actions 测试构建会上传 artifact，正式 Release 由 `v主版本.次版本.修订号` 标签触发。
 
-```text
-app/android/build/outputs/apk/defaultTv/debug/android-default-tv-<abi>-debug.apk
-```
+## 关于这个仓库
 
-本地 CI 脚本：
+本仓库由 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv) 延续而来，最终上游是 [open-ani/animeko](https://github.com/open-ani/animeko)。Animated 与 OpenAni、GrahamZen 均无隶属关系；项目问题请在本仓库反馈。
 
-```bash
-export ANDROID_HOME=/path/to/android-sdk
-bash scripts/android-tv-ci.sh
-```
+项目按 [GNU Affero General Public License v3.0](LICENSE.txt) 发布。完整源代码即本仓库，原始版权声明均予保留。
 
-### 3. GitHub Actions
-
-`.github/workflows/android-tv-ci.yml` 在 `main` 分支推送或手动 `workflow_dispatch` 时运行：
-
-- 构建任务：`bash scripts/android-tv-ci.sh`
-- 产物：`app/android/build/outputs/apk/defaultTv/debug/*.apk`
-- artifact 名称：`animated-android-tv-<versionName>`，包含重命名后的 `animated-<versionName>-legacy-<abi>.apk`
-- 需要的 Actions secrets：固定测试签名
-  `ANDROID6_TEST_KEYSTORE_BASE64`、`ANDROID6_TEST_KEYSTORE_PASSWORD`、`ANDROID6_TEST_KEY_ALIAS`、
-  `ANDROID6_TEST_KEY_PASSWORD`（未配置时退回 Android 默认 debug 签名）
-
-每次构建的版本号随 run 变化：
-
-- `versionName = 1.0.1-alpha<UTC yyyyMMdd>.<GITHUB_RUN_ID 补零 12 位>`
-- `versionCode = UTC 纪元分钟数`
-
-测试包只上传到 [Actions CI](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml) 的 artifact；下载需要登录 GitHub。正式版 Release 的 tag 使用 `v主版本.次版本.修订号`，例如 `v1.0.0`、`v2.3.4`；带 `alpha`、`beta` 或 `rc` 后缀的预发布版本仅用于测试，不发布到 Release。
-
----
-
-## 关键文件
-
-| 路径 | 作用 |
-|---|---|
-| `scripts/android-tv-ci.sh` | CI / 本地 Android TV 构建脚本 |
-| `.github/workflows/android-tv-ci.yml` | Android TV 测试包 CI（artifact only） |
-| `app/shared/ui-settings/.../UpdateChecker.kt` | 应用内更新检查与包选择 |
-| `app/shared/app-platform/.../AniBuildConfig.kt` | 构建配置、仓库与更新前缀 |
-| `scripts/publish-installer.sh` | 安装助手构建脚本 |
-| `FORK.md` | 与上游 Izuko / Animeko 的差异说明 |
-
----
-
-## 上游与许可证
-
-- 本项目上游：[GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)
-- 最终上游：[open-ani/animeko](https://github.com/open-ani/animeko)
-- 许可证：[GNU Affero General Public License v3.0](LICENSE.txt)
-- 原始版权声明（Copyright (C) OpenAni and contributors）均予保留
+✨ 如果 Animated 让电视上的追番体验更顺手，欢迎点亮 ⭐，也欢迎通过 Issue 分享建议。

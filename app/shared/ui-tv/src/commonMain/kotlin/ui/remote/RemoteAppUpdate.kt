@@ -1044,7 +1044,7 @@ internal object RemoteAppUpdate {
     private val NOT_READY get() = tr("电视上的 Animated 还没准备好，稍后再试")
 
     /** 本项目各个包的包名开头 (见 app/android/build.gradle.kts 的 applicationId): 正式包、测试包 (.debug2)、加后缀的对比包都以它开头 */
-    private const val PROJECT_PACKAGE_PREFIX = "io.github.grahamzen.anime"
+    private const val PROJECT_PACKAGE_PREFIX = "io.github.asukayaka.animated"
 
     private const val UPLOAD_DIR = "remote-update-upload"
     private const val PREFS_NAME = "tv_remote_update"

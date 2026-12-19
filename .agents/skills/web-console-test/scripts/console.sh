@@ -17,7 +17,7 @@ base() { [ -s "$URL_FILE" ] || die "no console URL yet, run: console.sh url <pac
 py() { uv run python - "$@"; }
 
 cmd_url() {
-  local pkg="${1:?package name, e.g. io.github.grahamzen.anime.tv.debug2}" pid line
+  local pkg="${1:?package name, e.g. io.github.asukayaka.animated.tv.debug2}" pid line
   pid=$(adb -s "$SERIAL" shell pidof "$pkg" | tr -d '\r')
   [ -n "$pid" ] || die "$pkg is not running on $SERIAL"
   # Every Izuko package runs its own console on its own port: take the line logged by this pid.

@@ -8,7 +8,7 @@ MIN = float(sys.argv[2]) if len(sys.argv) > 2 else 80
 tp = TraceProcessor(trace=path)
 q = lambda s: list(tp.query(s))
 t0 = q("select start_ts from trace_bounds")[0].start_ts
-pid = [x.pid for x in q("select pid, name from process where name = 'io.github.grahamzen.anime.tv'")][0]
+pid = [x.pid for x in q("select pid, name from process where name = 'io.github.asukayaka.animated.tv'")][0]
 main = q(f"select utid from thread join process using(upid) where pid={pid} and tid={pid}")[0].utid
 rt = q(f"select utid from thread join process using(upid) where pid={pid} and thread.name = 'RenderThread'")[0].utid
 frames = q(f"""select s.id, s.ts, s.dur from slice s join thread_track tt on s.track_id = tt.id

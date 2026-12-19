@@ -22,7 +22,7 @@ Helper: `.agents/skills/web-console-test/scripts/console.sh` (Git Bash on Window
 
 ```bash
 C=.agents/skills/web-console-test/scripts/console.sh
-$C url io.github.grahamzen.anime.tv.debug2      # prints http://IP:PORT/<token>/ (token masked), stores it for later calls
+$C url io.github.asukayaka.animated.tv.debug2      # prints http://IP:PORT/<token>/ (token masked), stores it for later calls
 ```
 
 - The address is logged at startup: `Remote control reachable at http://IP:PORT/TOKEN/`. The token belongs to the package (it stays

@@ -10,7 +10,7 @@ WINDOW = float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 tp = TraceProcessor(trace=path)
 q = lambda s: list(tp.query(s))
 t0 = q("select start_ts from trace_bounds")[0].start_ts
-pid = [x.pid for x in q("select pid, name from process where name = 'io.github.grahamzen.anime.tv'")][0]
+pid = [x.pid for x in q("select pid, name from process where name = 'io.github.asukayaka.animated.tv'")][0]
 main = q(f"select utid from thread join process using(upid) where pid={pid} and tid={pid}")[0].utid
 upid = q(f"select upid from process where pid={pid}")[0].upid
 rel = lambda ts: (ts - t0) / 1e9

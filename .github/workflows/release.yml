@@ -3,7 +3,7 @@ name: Animated Release
 on:
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]*.[0-9]*.[0-9]*'
 
 permissions:
   contents: write
@@ -43,6 +43,14 @@ jobs:
           SIGNING_RELEASE_STOREPASSWORD: ${{ secrets.SIGNING_RELEASE_STOREPASSWORD }}
           SIGNING_RELEASE_KEYALIAS: ${{ secrets.SIGNING_RELEASE_KEYALIAS }}
           SIGNING_RELEASE_KEYPASSWORD: ${{ secrets.SIGNING_RELEASE_KEYPASSWORD }}
+          ANDROID6_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID6_TEST_KEYSTORE_BASE64 }}
+          ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID6_TEST_KEYSTORE_PASSWORD }}
+          ANDROID6_TEST_KEY_ALIAS: ${{ secrets.ANDROID6_TEST_KEY_ALIAS }}
+          ANDROID6_TEST_KEY_PASSWORD: ${{ secrets.ANDROID6_TEST_KEY_PASSWORD }}
+          BANGUMI_OAUTH_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}
+          BANGUMI_OAUTH_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}
+          BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
+          BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           cat > local.properties <<EOF
@@ -55,22 +63,30 @@ jobs:
           ani.repository=AsukaYaka/animated-waddle
           ani.update.repository=AsukaYaka/animated-waddle
           EOF
-          if [ -n "${SIGNING_RELEASE_STOREFILE:-}" ]; then
-            printf '%s' "$SIGNING_RELEASE_STOREFILE" | base64 --decode > "$RUNNER_TEMP/release.p12"
-            chmod 600 "$RUNNER_TEMP/release.p12"
-            {
-              echo "signing_release_storeFile=$RUNNER_TEMP/release.p12"
-              echo "signing_release_storePassword=${SIGNING_RELEASE_STOREPASSWORD:-}"
-              echo "signing_release_keyAlias=${SIGNING_RELEASE_KEYALIAS:-}"
-              echo "signing_release_keyPassword=${SIGNING_RELEASE_KEYPASSWORD:-}"
-            } >> local.properties
+          if [ -z "${SIGNING_RELEASE_STOREFILE:-}" ]; then
+            SIGNING_RELEASE_STOREFILE="${ANDROID6_TEST_KEYSTORE_BASE64:?A fixed signing keystore is required}"
+            SIGNING_RELEASE_STOREPASSWORD="${ANDROID6_TEST_KEYSTORE_PASSWORD:?Keystore password is required}"
+            SIGNING_RELEASE_KEYALIAS="${ANDROID6_TEST_KEY_ALIAS:?Signing key alias is required}"
+            SIGNING_RELEASE_KEYPASSWORD="${ANDROID6_TEST_KEY_PASSWORD:-$SIGNING_RELEASE_STOREPASSWORD}"
           fi
+          printf '%s' "$SIGNING_RELEASE_STOREFILE" | base64 --decode > "$RUNNER_TEMP/release.p12"
+          chmod 600 "$RUNNER_TEMP/release.p12"
+          {
+            echo "signing_release_storeFile=$RUNNER_TEMP/release.p12"
+            echo "signing_release_storePassword=${SIGNING_RELEASE_STOREPASSWORD:?Keystore password is required}"
+            echo "signing_release_keyAlias=${SIGNING_RELEASE_KEYALIAS:?Signing key alias is required}"
+            echo "signing_release_keyPassword=${SIGNING_RELEASE_KEYPASSWORD:?Signing key password is required}"
+            echo "ani.bangumi.oauth.client.id=${BANGUMI_OAUTH_CLIENT_ID:?Bangumi OAuth client ID is required}"
+            echo "ani.bangumi.oauth.client.secret=${BANGUMI_OAUTH_CLIENT_SECRET:?Bangumi OAuth client secret is required}"
+            echo "ani.bangumi.oauth.relay.client.id=${BANGUMI_OAUTH_RELAY_CLIENT_ID:-}"
+            echo "ani.bangumi.oauth.relay.client.secret=${BANGUMI_OAUTH_RELAY_CLIENT_SECRET:-}"
+          } >> local.properties
           cat > app/android/google-services.json <<'JSON'
-          {"project_info":{"project_number":"0","project_id":"mock-project","storage_bucket":"mock-bucket"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000000","android_client_info":{"package_name":"io.github.grahamzen.anime"}},"api_key":[{"current_key":"mock_key"}]},{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000001","android_client_info":{"package_name":"io.github.grahamzen.anime.tv"}},"api_key":[{"current_key":"mock_key"}]}]}
+          {"project_info":{"project_number":"0","project_id":"mock-project","storage_bucket":"mock-bucket"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000000","android_client_info":{"package_name":"io.github.asukayaka.animated"}},"api_key":[{"current_key":"mock_key"}]},{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000001","android_client_info":{"package_name":"io.github.asukayaka.animated.tv"}},"api_key":[{"current_key":"mock_key"}]}]}
           JSON
       - name: Build release APKs
         run: |
-          ./scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
+          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
       - name: Prepare release assets
         run: |
           set -euo pipefail
@@ -85,7 +101,7 @@ jobs:
           ls -l release-assets
       - name: Build Android 6 legacy release APKs
         run: |
-          ./scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pani.android.legacy=true -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
+          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pani.android.legacy=true -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
       - name: Add legacy release assets
         run: |
           set -euo pipefail
