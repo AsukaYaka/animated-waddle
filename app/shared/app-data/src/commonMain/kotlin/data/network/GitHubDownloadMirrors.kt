@@ -59,11 +59,12 @@ class GitHubDownloadMirrors(
         private val SPEC = RepoHostedList.Spec(
             fileName = "github-download-mirrors.json",
             field = "mirrors",
-            // 2026-09-26 大陆测试者实测能用的三个 (从快到慢), 加上之前另一位测试者那里通的 ghfast
+            // 2026-12-19 电视实测 gh-proxy.org / gh-proxy.com 可用, gh.xxooo.cf 与 ghfast.top 不通;
+            // 清单文件由应用每天远程刷新, 这里只是没拉到清单时的兜底.
             bundled = listOf(
-                "https://gh.xxooo.cf",
-                "https://gh-proxy.com",
                 "https://gh-proxy.org",
+                "https://gh-proxy.com",
+                "https://gh.xxooo.cf",
                 "https://ghfast.top",
             ),
             normalize = ::normalize,

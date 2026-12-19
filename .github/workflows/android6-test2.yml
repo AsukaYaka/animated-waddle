@@ -4,6 +4,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: android-actions/setup-android@v3
@@ -14,13 +16,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Compute build version
+        id: version
+        run: |
+          version="1.0.1-alpha$(date -u +%Y%m%d).$(printf '%012d' "${GITHUB_RUN_ID}")"
+          code=$(( $(date -u +%s) / 60 ))
+          echo "ANDROID6_VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "ANDROID6_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
+          ANDROID6_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID6_TEST_KEYSTORE_BASE64 }}
+          ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID6_TEST_KEYSTORE_PASSWORD }}
+          ANDROID6_TEST_KEY_ALIAS: ${{ secrets.ANDROID6_TEST_KEY_ALIAS }}
+          ANDROID6_TEST_KEY_PASSWORD: ${{ secrets.ANDROID6_TEST_KEY_PASSWORD }}
           BANGUMI_OAUTH_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}
           BANGUMI_OAUTH_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}
           BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
           BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
         run: bash scripts/android6-ci.sh
+      - name: Publish test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: bash scripts/android6-publish-release.sh
       - uses: actions/upload-artifact@v4
         with:
           name: izuko-android6-debug-apks

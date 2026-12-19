@@ -217,8 +217,8 @@ private fun List<GitHubAsset>.pickByAbi(abis: List<String>): List<GitHubAsset>? 
  * 检查更新. 首选 GitHub API; 它连不上 (国内常见, 另有未认证 60 次/小时/IP 的限流, 移动网络共用出口 IP 会撞上)
  * 时回落到国内大多可达的镜像, 见 [latestOnJsDelivr] 与 [latestOnGhfast]. 镜像回落**只查正式版**.
  *
- * 镜像只回答"最新版是哪个", 回答的版本要确认确实发布了 ([isPublished]) 才提示: jsDelivr 按 tag 解析版本,
- * 推了 tag 还没发布的草稿、发布后又删掉的 release 都会被它当成最新版, 而它们的安装包在原地址与各个下载镜像上都是 404.
+ * 镜像只回答"最新版是哪个", 回答的版本要确认确实发布了 ([isPublished]) 才提示: stable 从 jsDelivr 语义版本范围取版本,
+ * Alpha 测试包从 jsDelivr tag 列表取预发布版本. 推了 tag 但未发布 APK 的版本仍会被过滤掉.
  *
  * 走应用的统一客户端: 应用内设置的代理对更新检查同样生效, 每个请求也都进日志 (以前自建客户端, 两样都没有).
  *
@@ -262,6 +262,15 @@ class UpdateChecker(
             logger.info {
                 "Got latest version from mirror (${release.source}): latest=${release.version}, " +
                     "new=${version?.name}, packages=${version?.packageNames()}"
+            }
+        }
+
+        val isAndroidTestBuild = currentAniBuildConfig.isDebug
+        if (releaseClass == ReleaseClass.ALPHA || isAndroidTestBuild) {
+            val testBuild = latestPreReleaseOnJsDelivr(currentVersion, onProgress)
+            if (testBuild != null) {
+                val version = offered(testBuild)
+                if (version != null && isPublished(version)) return version
             }
         }
 
@@ -346,6 +355,52 @@ class UpdateChecker(
                         MirrorRelease(version, response.bodyAsText(), "jsDelivr $host")
                     } else {
                         logger.info { "Mirror jsDelivr $host: status=${response.status.value}, x-jsd-version=$version" }
+                        null
+                    }
+                }
+            }
+            if (release != null) return release
+        }
+        return null
+    }
+
+    /**
+     * 测试构建以 Alpha 预发布 tag 发布. jsDelivr 的语义版本范围只返回正式版, 因此从它的版本目录选最新 tag,
+     * 再按固定 tag 读取更新说明; APK 仍由 [isPublished] 经下载镜像确认确实发布.
+     */
+    private suspend fun latestPreReleaseOnJsDelivr(
+        currentVersion: String,
+        onProgress: (UpdateCheckProgress) -> Unit,
+    ): MirrorRelease? {
+        onProgress(UpdateCheckProgress.Mirror(1, UPDATE_CHECK_MIRROR_COUNT))
+        val versions = tryMirror("jsDelivr version list") {
+            client.use {
+                get("https://data.jsdelivr.com/v1/package/gh/$FORK_OWNER/$FORK_REPO") {
+                    expectSuccess = false
+                    mirrorTimeout()
+                }.let { response ->
+                    if (!response.status.isSuccess()) return@use null
+                    json.decodeFromString<GitHubPackageVersions>(response.bodyAsText()).versions
+                }
+            }
+        }.orEmpty()
+
+        val version = versions.firstOrNull { candidate ->
+            candidate.substringAfter('-', "").startsWith("alpha", ignoreCase = true) &&
+                    isUpdateCandidate(candidate, currentVersion, ::isNewerThan)
+        } ?: return null
+
+        for (host in JSDELIVR_HOSTS) {
+            val release = tryMirror("jsDelivr $host@$version") {
+                client.use {
+                    val response = get("https://$host/gh/$FORK_OWNER/$FORK_REPO@$version/$RELEASE_TEMPLATE_PATH") {
+                        expectSuccess = false
+                        mirrorTimeout()
+                    }
+                    if (response.status.isSuccess()) {
+                        MirrorRelease(version, response.bodyAsText(), "jsDelivr $host")
+                    } else {
+                        logger.info { "Mirror jsDelivr $host: status=${response.status.value} for $version" }
                         null
                     }
                 }
@@ -561,6 +616,11 @@ class UpdateChecker(
         private val APK_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
     }
 }
+
+@Serializable
+private data class GitHubPackageVersions(
+    val versions: List<String> = emptyList(),
+)
 
 @Serializable
 internal data class GitHubRelease(

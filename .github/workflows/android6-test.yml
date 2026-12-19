@@ -4,6 +4,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: android-actions/setup-android@v3
@@ -14,7 +16,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Compute build version
+        id: version
+        run: |
+          version="1.0.1-alpha$(date -u +%Y%m%d).$(printf '%012d' "${GITHUB_RUN_ID}")"
+          code=$(( $(date -u +%s) / 60 ))
+          echo "ANDROID6_VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "ANDROID6_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
+        env:
+          ANDROID6_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID6_TEST_KEYSTORE_BASE64 }}
+          ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID6_TEST_KEYSTORE_PASSWORD }}
+          ANDROID6_TEST_KEY_ALIAS: ${{ secrets.ANDROID6_TEST_KEY_ALIAS }}
+          ANDROID6_TEST_KEY_PASSWORD: ${{ secrets.ANDROID6_TEST_KEY_PASSWORD }}
         run: |
           echo '{"project_info":{"project_number":"0","project_id":"mock-project","storage_bucket":"mock-bucket"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000000","android_client_info":{"package_name":"io.github.grahamzen.anime"}},"api_key":[{"current_key":"mock_key"}]},{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000001","android_client_info":{"package_name":"io.github.grahamzen.anime.tv"}},"api_key":[{"current_key":"mock_key"}]}]}' > app/android/google-services.json
           cat > local.properties <<'EOF'
@@ -26,7 +42,24 @@ jobs:
           ani.repository=AsukaYaka/animated-waddle
           ani.update.repository=AsukaYaka/animated-waddle
           EOF
-          ./gradlew :app:android:assembleDefaultTvDebug -Pani.android.legacy=true --stacktrace --console=plain -Dorg.gradle.jvmargs=-Xmx8g
+          if [ -n "${ANDROID6_TEST_KEYSTORE_BASE64:-}" ]; then
+            test_keystore="${RUNNER_TEMP:-/tmp}/izuko-android6-test-signing.p12"
+            printf '%s' "$ANDROID6_TEST_KEYSTORE_BASE64" | base64 --decode > "$test_keystore"
+            chmod 600 "$test_keystore"
+            {
+              echo "signing_test_storeFile=$test_keystore"
+              echo "signing_test_storePassword=${ANDROID6_TEST_KEYSTORE_PASSWORD:-}"
+              echo "signing_test_keyAlias=${ANDROID6_TEST_KEY_ALIAS:-android6test}"
+              echo "signing_test_keyPassword=${ANDROID6_TEST_KEY_PASSWORD:-${ANDROID6_TEST_KEYSTORE_PASSWORD:-}}"
+            } >> local.properties
+          fi
+          ./gradlew :app:android:assembleDefaultTvDebug -Pani.android.legacy=true "-Pversion.name=${ANDROID6_VERSION_NAME}" "-Pandroid.version.code=${ANDROID6_VERSION_CODE}" --stacktrace --console=plain -Dorg.gradle.jvmargs=-Xmx8g
+      - name: Publish test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: bash scripts/android6-publish-release.sh
       - uses: actions/upload-artifact@v4
         with:
           name: izuko-android6-debug-apks

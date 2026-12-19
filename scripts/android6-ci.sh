@@ -27,9 +27,33 @@ sed -i "s|^sdk.dir=.*|sdk.dir=$sdk_dir|" local.properties
   echo "ani.bangumi.oauth.relay.client.secret=${BANGUMI_OAUTH_RELAY_CLIENT_SECRET:-}"
 } >> local.properties
 
+# Keep the debug package upgradeable across Actions runs. The keystore is passed as
+# an encrypted repository secret; local builds without the secret keep using the
+# normal Android debug key.
+if [[ -n "${ANDROID6_TEST_KEYSTORE_BASE64:-}" ]]; then
+  test_keystore="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/izuko-android6-test-signing.p12"
+  printf '%s' "$ANDROID6_TEST_KEYSTORE_BASE64" | base64 --decode > "$test_keystore"
+  chmod 600 "$test_keystore"
+  {
+    echo "signing_test_storeFile=$test_keystore"
+    echo "signing_test_storePassword=${ANDROID6_TEST_KEYSTORE_PASSWORD:-}"
+    echo "signing_test_keyAlias=${ANDROID6_TEST_KEY_ALIAS:-android6test}"
+    echo "signing_test_keyPassword=${ANDROID6_TEST_KEY_PASSWORD:-${ANDROID6_TEST_KEYSTORE_PASSWORD:-}}"
+  } >> local.properties
+fi
+
+version_args=()
+if [[ -n "${ANDROID6_VERSION_NAME:-}" ]]; then
+  version_args+=("-Pversion.name=${ANDROID6_VERSION_NAME}")
+fi
+if [[ -n "${ANDROID6_VERSION_CODE:-}" ]]; then
+  version_args+=("-Pandroid.version.code=${ANDROID6_VERSION_CODE}")
+fi
+
 for attempt in 1 2 3; do
   if ./gradlew :app:android:assembleDefaultTvDebug \
       -Pani.android.legacy=true \
+      "${version_args[@]}" \
       --stacktrace \
       --console=plain \
       "-Dfile.encoding=UTF-8" \

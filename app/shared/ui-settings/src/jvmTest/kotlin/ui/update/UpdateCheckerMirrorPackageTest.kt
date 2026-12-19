@@ -64,7 +64,39 @@ class UpdateCheckerMirrorPackageTest {
         )
     }
 
+    private fun alphaChecker(): UpdateChecker {
+        val engine = MockEngine { request: HttpRequestData ->
+            val url = request.url.toString()
+            val packageVersion = PACKAGE_VERSION.find(url)?.groupValues?.get(1)
+            when {
+                request.url.host == "api.github.com" -> respondError(HttpStatusCode.ServiceUnavailable)
+                url.endsWith("/v1/package/gh/$FORK_OWNER/$FORK_REPO") ->
+                    respond("""{"versions":["1.0.0-alpha20261220.001","1.0.0-alpha20261219.001"]}""")
+
+                request.url.host in JSDELIVR_HOSTS -> respond("notes")
+                packageVersion == "1.0.0-alpha20261220.001" && url.startsWith(mirror) ->
+                    respond(apkHead, HttpStatusCode.PartialContent)
+
+                packageVersion != null -> respondError(HttpStatusCode.ServiceUnavailable)
+                else -> respondError(HttpStatusCode.NotFound)
+            }
+        }
+        return UpdateChecker(
+            HttpClient(engine) { install(HttpTimeout) }.asScopedHttpClient(),
+            downloadSources = { listOf("$mirror/$it", it) },
+        )
+    }
+
     private suspend fun UpdateChecker.check() = checkLatestVersion(ReleaseClass.STABLE, currentVersion = "1.0.0")
+
+    @Test
+    fun `alpha channel finds and verifies the newest prerelease through jsDelivr`() = runTest {
+        val version = alphaChecker().checkLatestVersion(
+            ReleaseClass.ALPHA,
+            currentVersion = "1.0.0-alpha20261219.001",
+        )
+        assertEquals("1.0.0-alpha20261220.001", version?.name)
+    }
 
     @Test
     fun `a version whose packages are not found is not offered`() = runTest {

@@ -156,9 +156,22 @@ bash scripts/android6-ci.sh
 - 产物：`app/android/build/outputs/apk/defaultTv/debug/*.apk`
 - artifact 名称：`izuko-android6-debug-apks`，保留 14 天
 - 需要的 Actions secrets：`BANGUMI_OAUTH_CLIENT_ID`、`BANGUMI_OAUTH_CLIENT_SECRET`、
-  `BANGUMI_OAUTH_RELAY_CLIENT_ID`、`BANGUMI_OAUTH_RELAY_CLIENT_SECRET`
+  `BANGUMI_OAUTH_RELAY_CLIENT_ID`、`BANGUMI_OAUTH_RELAY_CLIENT_SECRET`，以及固定测试签名
+  `ANDROID6_TEST_KEYSTORE_BASE64`、`ANDROID6_TEST_KEYSTORE_PASSWORD`、`ANDROID6_TEST_KEY_ALIAS`、
+  `ANDROID6_TEST_KEY_PASSWORD`（未配置时退回 Android 默认 debug 签名，不同构建的证书会变）
 
-旧版 `.github/workflows/android6-test.yml` 是早期测试流程，已不再用于正式构建。
+每次构建的版本号随 run 变化：
+
+- `versionName = 1.0.1-alpha<UTC yyyyMMdd>.<GITHUB_RUN_ID 补零 12 位>`，如 `1.0.1-alpha20261219.050489726917`
+- `versionCode = UTC 纪元分钟数`（单调递增，覆盖安装不会被系统当成降级）
+
+构建成功后 `scripts/android6-publish-release.sh` 会把 legacy 包发布到 tag `v<versionName>` 的 GitHub Release
+（`prerelease=false`、不设为 latest），资产名 `izuko-<versionName>-legacy-<abi>.apk` 与同名 `.sha1`，
+与应用内更新的资产选择规则一致。电视端在设置里检查更新即可通过 GitHub API / jsDelivr / ghfast 及
+`github-download-mirrors.json` 的下载镜像（电视上实测 `gh-proxy.org`、`gh-proxy.com` 可用）下载并安装；
+旧测试包（`1.0.0-dev`）与正式 release 的 stable 通道不会被这个测试 tag 影响。
+
+旧版 `.github/workflows/android6-test.yml` 是早期测试流程，现在也带相同的版本号与发布步骤，正式构建以 `android6-test2.yml` 为准。
 
 ---
 

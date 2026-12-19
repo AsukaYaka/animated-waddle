@@ -63,6 +63,25 @@ android {
         }
     }
     signingConfigs {
+        // Android 6 test builds use a stable key so an APK from a later Actions run can
+        // update the package installed by an earlier run. The key material is supplied
+        // through CI secrets and is never checked into the repository.
+        kotlin.runCatching { getProperty("signing_test_storeFileFromRoot") }.getOrNull()?.let {
+            create("test") {
+                storeFile = rootProject.file(it)
+                storePassword = getProperty("signing_test_storePassword")
+                keyAlias = getProperty("signing_test_keyAlias")
+                keyPassword = getProperty("signing_test_keyPassword")
+            }
+        }
+        kotlin.runCatching { getProperty("signing_test_storeFile") }.getOrNull()?.let {
+            create("test") {
+                storeFile = file(it)
+                storePassword = getProperty("signing_test_storePassword")
+                keyAlias = getProperty("signing_test_keyAlias")
+                keyPassword = getProperty("signing_test_keyPassword")
+            }
+        }
         kotlin.runCatching { getProperty("signing_release_storeFileFromRoot") }.getOrNull()?.let {
             create("release") {
                 storeFile = rootProject.file(it)
@@ -108,7 +127,7 @@ android {
         debug {
             applicationIdSuffix = getLocalProperty("ani.android.debug.applicationIdSuffix") ?: ".debug2"
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("test") ?: signingConfigs.getByName("debug")
         }
     }
     flavorDimensions += AniAndroidFlavors.DIMENSION
