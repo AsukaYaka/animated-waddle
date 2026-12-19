@@ -29,6 +29,7 @@ import me.him188.ani.utils.httpdownloader.finalOutputRelativePath
 import me.him188.ani.utils.io.absolutePath
 import me.him188.ani.utils.io.actualSize
 import me.him188.ani.utils.io.deleteRecursively
+import me.him188.ani.utils.io.moveTo
 import me.him188.ani.utils.io.inSystem
 
 /** 在线源任务在 [MediaCacheLocations.moving] 里的键 */
@@ -80,7 +81,7 @@ internal class HttpCacheMover(
                 copied += temp
                 copyTree(Path(sourceDir, relative), temp, onCopied = onCopied)
                 SystemFileSystem.deleteRecursively(dest) // 上次没搬完留下的
-                SystemFileSystem.atomicMove(temp, dest)
+                temp.inSystem.moveTo(dest.inSystem)
                 copied += dest
             }
             // 搬的期间任务被删了 (占位上按了删除) 就不搬了
