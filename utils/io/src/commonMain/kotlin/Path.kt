@@ -10,6 +10,7 @@
 package me.him188.ani.utils.io
 
 import kotlinx.io.Sink
+import kotlinx.io.IOException
 import kotlinx.io.Source
 import kotlinx.io.buffered
 import kotlinx.io.files.FileSystem
@@ -175,7 +176,32 @@ fun SystemPath.createDirectories(mustCreate: Boolean = false): Unit =
 /**
  * @see FileSystem.atomicMove
  */
-fun SystemPath.moveTo(target: Path): Unit = SystemFileSystem.atomicMove(path, target)
+fun SystemPath.moveTo(target: Path) {
+    try {
+        SystemFileSystem.atomicMove(path, target)
+    } catch (_: UnsupportedOperationException) {
+        // Android 6/7 没有 java.nio.file, kotlinx-io 的 JVM mover 退化成永远抛 UnsupportedOperationException.
+        // 这里按普通文件/目录复制后再删源, 语义上仍是移动.
+        moveFallback(target)
+    } catch (_: IOException) {
+        // 跨文件系统等情况下原子移动不被支持, 同样退回复制后删除.
+        moveFallback(target)
+    }
+}
+
+private fun SystemPath.moveFallback(target: Path) {
+    val metadata = SystemFileSystem.metadataOrNull(path)
+    if (metadata?.isDirectory == true) {
+        SystemFileSystem.createDirectories(target)
+        SystemFileSystem.list(path).forEach { child ->
+            SystemPath(child).moveFallback(target.resolve(child.name))
+        }
+        SystemFileSystem.delete(path, mustExist = true)
+    } else {
+        this.copyTo(SystemPath(target))
+        SystemFileSystem.delete(path, mustExist = true)
+    }
+}
 
 /**
  * @see FileSystem.atomicMove
@@ -307,4 +333,3 @@ expect fun SystemPaths.createTempFile(prefix: String = "tmp", suffix: String = "
 //private fun SystemPath.toOkioPath(): okio.Path {
 //    return this.toString().toPath()
 //}
-
