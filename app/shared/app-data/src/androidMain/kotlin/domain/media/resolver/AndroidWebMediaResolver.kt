@@ -287,43 +287,64 @@ class AndroidWebViewVideoExtractor(
         webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         webView.settings.domStorageEnabled = true
         userAgent?.let { webView.settings.userAgentString = it }
-        webView.webViewClient = object : WebViewClient() {
-            /**
-             * 不处理的话, 渲染进程一没 (系统为腾内存把它杀掉, 或它自己崩溃) WebView 会把整个应用一起结束.
-             * 这次解析按没找到资源收场, 由 [deferred] 的收尾把 WebView 销毁.
-             */
-            @RequiresApi(Build.VERSION_CODES.O)
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                logger.warn { "WebView render process gone (crashed=${detail.didCrash()}), giving up this resolution" }
-                deferred.completeExceptionally(MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE))
-                return true
-            }
-
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest
-            ): WebResourceResponse? {
-                val url = request.url ?: return super.shouldInterceptRequest(view, request)
-                if (handleUrl(view, url.toString())) {
-                    logger.info { "Found video resource via shouldInterceptRequest: $url" }
-                    // 拦截, 以防资源只能加载一次
-                    return WebResourceResponse(
-                        "text/plain",
-                        "UTF-8", 500,
-                        "Internal Server Error",
-                        mapOf(),
-                        ByteArrayInputStream(ByteArray(0)),
-                    )
-                }
-                return super.shouldInterceptRequest(view, request)
-            }
-
-            override fun onLoadResource(view: WebView, url: String) {
-                if (handleUrl(view, url)) {
-                    logger.info { "Found video resource via onLoadResource: $url" }
-                }
-                super.onLoadResource(view, url)
-            }
+        webView.webViewClient = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Api26ResolverWebViewClient(deferred, handleUrl)
+        } else {
+            ResolverWebViewClient(deferred, handleUrl)
         }
+    }
+}
+
+/**
+ * Android 6/7 用的 WebViewClient: 只覆盖 API 21 就有的方法.
+ * API 26 的 onRenderProcessGone 单独放在 [Api26ResolverWebViewClient] 里, 低版本加载这个类时不会因为
+ * 方法签名里的 RenderProcessGoneDetail 不存在而验证失败.
+ */
+private open class ResolverWebViewClient(
+    protected val deferred: CompletableDeferred<WebResource>,
+    private val handleUrl: (WebView, String) -> Boolean,
+) : WebViewClient() {
+    protected val logger = logger<ResolverWebViewClient>()
+
+    override fun shouldInterceptRequest(
+        view: WebView,
+        request: WebResourceRequest,
+    ): WebResourceResponse? {
+        val url = request.url ?: return super.shouldInterceptRequest(view, request)
+        if (handleUrl(view, url.toString())) {
+            logger.info { "Found video resource via shouldInterceptRequest: $url" }
+            // 拦截, 以防资源只能加载一次
+            return WebResourceResponse(
+                "text/plain",
+                "UTF-8", 500,
+                "Internal Server Error",
+                mapOf(),
+                ByteArrayInputStream(ByteArray(0)),
+            )
+        }
+        return super.shouldInterceptRequest(view, request)
+    }
+
+    override fun onLoadResource(view: WebView, url: String) {
+        if (handleUrl(view, url)) {
+            logger.info { "Found video resource via onLoadResource: $url" }
+        }
+        super.onLoadResource(view, url)
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.O)
+private class Api26ResolverWebViewClient(
+    deferred: CompletableDeferred<WebResource>,
+    handleUrl: (WebView, String) -> Boolean,
+) : ResolverWebViewClient(deferred, handleUrl) {
+    /**
+     * 不处理的话, 渲染进程一没 (系统为腾内存把它杀掉, 或它自己崩溃) WebView 会把整个应用一起结束.
+     * 这次解析按没找到资源收场, 由 [deferred] 的收尾把 WebView 销毁.
+     */
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        logger.warn { "WebView render process gone (crashed=${detail.didCrash()}), giving up this resolution" }
+        deferred.completeExceptionally(MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE))
+        return true
     }
 }
