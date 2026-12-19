@@ -53,19 +53,19 @@ for apk in "${apks[@]}"; do
 done
 
 notes="Android 6 测试包 ${VERSION_NAME} (versionCode ${VERSION_CODE})。
-由 GitHub Actions 自动构建，应用内「检查更新」选择测试版或稳定版均可发现。"
+由 GitHub Actions 自动构建，debug 测试包可在应用内「检查更新」中获取。"
 
 if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
   gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
     --title "Izuko TV Android 6 Test ${VERSION_NAME}" \
     --notes "$notes" \
-    --prerelease=false --latest=false
+    --prerelease=true --latest=false
 else
   gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
     --target "${GITHUB_SHA:-main}" \
     --title "Izuko TV Android 6 Test ${VERSION_NAME}" \
     --notes "$notes" \
-    --prerelease=false --latest=false
+    --prerelease=true --latest=false
 fi
 gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
 

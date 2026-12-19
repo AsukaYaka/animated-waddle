@@ -356,7 +356,7 @@
     <string name="settings_theme_tv_long_press_panel">打开动作面板</string>
     <string name="settings_theme_tv_long_press_resume">直接回到正在播放</string>
     <string name="settings_theme_tv_long_press_none">不做任何事</string>
-    <string name="tv_exit_press_again">再按一次返回键退出 Izuko TV</string>
+    <string name="tv_exit_press_again">再按一次返回键退出 animated</string>
     <string name="settings_network_bangumi_endpoint">Bangumi 连接方式</string>
     <string name="settings_network_bangumi_endpoint_description">2026 年 5 月起 Bangumi 在中国大陆被阻断，API 也一样不通。推荐优先设置「代理」：应用直连 Bangumi 官方，不经过任何第三方。下面几条线路按顺序尝试，前一条连不上用下一条。</string>
     <string name="settings_network_bangumi_route_origin">官方直连</string>
@@ -391,7 +391,7 @@
     <string name="settings_network_bangumi_custom_url">镜像地址</string>
     <string name="settings_network_bangumi_custom_url_description">填反代的根域名, 要求它把 Bangumi 的各个子域 (api. / next. / lain. …) 一起镜像。这一档可以登录。</string>
     <string name="settings_network_bangumi_custom_url_invalid">请填根域名, 例如 bangumi.example.com</string>
-    <string name="tv_onboarding_welcome_title">欢迎使用 Izuko TV</string>
+    <string name="tv_onboarding_welcome_title">欢迎使用 animated</string>
     <string name="tv_onboarding_welcome_intro">纯净无广告，找番、追番、看番都在这里：番剧信息和观看进度同步 Bangumi，聚合多个视频数据源和弹幕，还能离线缓存。</string>
     <string name="tv_onboarding_welcome_description">开始之前需要做四步设置：</string>
     <string name="tv_onboarding_welcome_step_network">检测网络，选择怎么连接 Bangumi、怎么加载 TMDB 图片</string>

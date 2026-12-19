@@ -1,6 +1,6 @@
-# animated-waddle
+# animated
 
-[Izuko TV](https://github.com/GrahamZen/izuko-tv) 的 **Android 6.0（API 23）TV 兼容分支**。
+**animated**（原 [Izuko TV](https://github.com/GrahamZen/izuko-tv)）的 **Android 6.0（API 23）TV 兼容分支**。
 
 本仓库的直接上游是 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，最终上游是
 [open-ani/animeko](https://github.com/open-ani/animeko)。本仓库与 OpenAni、GrahamZen 均无隶属关系，
@@ -13,7 +13,7 @@
 
 ## 当前状态
 
-当前目标是把 Izuko TV 跑到 Android 6.0（API 23）的电视和电视盒子上。现已能通过 CI 生成
+当前目标是把 animated 跑到 Android 6.0（API 23）的电视和电视盒子上。现已能通过 CI 生成
 `minSdk 23` 的 TV debug APK，但这是**兼容性测试包**，不是完整可日常使用的发行版。
 
 已经完成的兼容改动：
@@ -166,10 +166,10 @@ bash scripts/android6-ci.sh
 - `versionCode = UTC 纪元分钟数`（单调递增，覆盖安装不会被系统当成降级）
 
 构建成功后 `scripts/android6-publish-release.sh` 会把 legacy 包发布到 tag `v<versionName>` 的 GitHub Release
-（`prerelease=false`、不设为 latest），资产名 `izuko-<versionName>-legacy-<abi>.apk` 与同名 `.sha1`，
-与应用内更新的资产选择规则一致。电视端在设置里检查更新即可通过 GitHub API / jsDelivr / ghfast 及
+（`prerelease=true`、不设为 latest），资产名 `izuko-<versionName>-legacy-<abi>.apk` 与同名 `.sha1`，
+与应用内更新的资产选择规则一致。debug 测试版在设置里检查更新即可通过 GitHub API / jsDelivr / ghfast 及
 `github-download-mirrors.json` 的下载镜像（电视上实测 `gh-proxy.org`、`gh-proxy.com` 可用）下载并安装；
-旧测试包（`1.0.0-dev`）与正式 release 的 stable 通道不会被这个测试 tag 影响。
+正式版 stable 通道会忽略此测试 tag，不会提示安装 Android 6 专用测试包。
 
 旧版 `.github/workflows/android6-test.yml` 是早期测试流程，现在也带相同的版本号与发布步骤，正式构建以 `android6-test2.yml` 为准。
 

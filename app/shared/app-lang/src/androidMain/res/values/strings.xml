@@ -186,8 +186,8 @@
     <string name="settings_about_feedback">Feedback &amp; suggestions</string>
     <string name="settings_about_source_code">Source code</string>
     <string name="settings_about_chat_groups">Chat groups</string>
-    <string name="settings_about_icon_description">Izuko TV Icon</string>
-    <string name="settings_about_app_name">Izuko TV</string>
+    <string name="settings_about_icon_description">animated Icon</string>
+    <string name="settings_about_app_name">animated</string>
     <string name="settings_about_app_description">A one-stop platform for searching, following, and watching anime with bullet comments</string>
     <string name="settings_about_build_info">Build info</string>
     <string name="settings_build_info_branch">Branch</string>

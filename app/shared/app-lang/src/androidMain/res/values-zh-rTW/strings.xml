@@ -162,8 +162,8 @@
     <string name="settings_about_feedback">回饋建議</string>
     <string name="settings_about_source_code">原始碼</string>
     <string name="settings_about_chat_groups">交流群</string>
-    <string name="settings_about_icon_description">Izuko TV Icon</string>
-    <string name="settings_about_app_name">Izuko TV</string>
+    <string name="settings_about_icon_description">animated Icon</string>
+    <string name="settings_about_app_name">animated</string>
     <string name="settings_about_app_description">集找番、追番、看番的一站式彈幕追番平台</string>
     <string name="settings_about_build_info">建置資訊</string>
     <string name="settings_build_info_branch">分支</string>

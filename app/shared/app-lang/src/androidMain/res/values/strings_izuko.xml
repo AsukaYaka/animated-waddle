@@ -356,7 +356,7 @@
     <string name="settings_theme_tv_long_press_panel">Open the action panel</string>
     <string name="settings_theme_tv_long_press_resume">Jump back to what is playing</string>
     <string name="settings_theme_tv_long_press_none">Nothing</string>
-    <string name="tv_exit_press_again">Press Back again to quit Izuko TV</string>
+    <string name="tv_exit_press_again">Press Back again to quit animated</string>
     <string name="settings_network_bangumi_endpoint">Bangumi connection</string>
     <string name="settings_network_bangumi_endpoint_description">Bangumi is blocked in mainland China since May 2026, including its API. Setting up a proxy is recommended: the app then connects to Bangumi directly without any third party. The routes below are tried in order; when one can’t connect, the next one is used.</string>
     <string name="settings_network_bangumi_route_origin">Official site</string>
@@ -391,7 +391,7 @@
     <string name="settings_network_bangumi_custom_url">Mirror address</string>
     <string name="settings_network_bangumi_custom_url_description">Root domain of a reverse proxy that mirrors every Bangumi subdomain (api., next., lain., …). Signing in works here.</string>
     <string name="settings_network_bangumi_custom_url_invalid">Enter a root domain, e.g. bangumi.example.com</string>
-    <string name="tv_onboarding_welcome_title">Welcome to Izuko TV</string>
+    <string name="tv_onboarding_welcome_title">Welcome to animated</string>
     <string name="tv_onboarding_welcome_intro">Ad-free: find, follow and watch anime all in one place, with anime info and watch progress synced to Bangumi, multiple video sources, danmaku and offline caching.</string>
     <string name="tv_onboarding_welcome_description">Four quick steps before you start:</string>
     <string name="tv_onboarding_welcome_step_network">Check the network and choose how to connect to Bangumi and load TMDB images</string>

@@ -93,7 +93,7 @@
     <string name="settings_theme_tv_long_press_panel">開啟動作面板</string>
     <string name="settings_theme_tv_long_press_resume">直接回到正在播放</string>
     <string name="settings_theme_tv_long_press_none">不做任何事</string>
-    <string name="tv_exit_press_again">再按一次返回鍵退出 Izuko TV</string>
+    <string name="tv_exit_press_again">再按一次返回鍵退出 animated</string>
     <string name="settings_player_notice_sound">後台播放提示音</string>
     <string name="settings_player_notice_sound_description">後台播放狀態變化時的提示音，選取可試聽</string>
     <string name="settings_player_notice_sound_none">無聲音</string>
@@ -206,7 +206,7 @@
     <string name="settings_network_bangumi_custom_url">鏡像位址</string>
     <string name="settings_network_bangumi_custom_url_description">填反代的根網域, 要求它把 Bangumi 的各個子網域 (api. / next. / lain. …) 一起鏡像。這一檔可以登入。</string>
     <string name="settings_network_bangumi_custom_url_invalid">請填根網域, 例如 bangumi.example.com</string>
-    <string name="tv_onboarding_welcome_title">歡迎使用 Izuko TV</string>
+    <string name="tv_onboarding_welcome_title">歡迎使用 animated</string>
     <string name="tv_onboarding_welcome_intro">純淨無廣告，找番、追番、看番都在這裡：番劇資訊和觀看進度同步 Bangumi，聚合多個視頻數據源和彈幕，還能離線緩存。</string>
     <string name="tv_onboarding_welcome_description">開始之前需要做四步設置：</string>
     <string name="tv_onboarding_welcome_step_network">檢測網絡，選擇怎麼連線 Bangumi、怎麼載入 TMDB 圖片</string>

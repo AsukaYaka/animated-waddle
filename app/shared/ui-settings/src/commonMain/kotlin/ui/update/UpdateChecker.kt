@@ -200,8 +200,13 @@ internal fun List<GitHubAsset>.pickInstallableApks(abis: List<String>, legacy: B
     // 老设备: 只在兼容包里挑; 一个都没有 (旧 release 不出兼容包) 就是没有可装的, 交空列表让调用方不提示,
     // 绝不能退回正式包 —— 那只会换来 INSTALL_FAILED_OLDER_SDK.
     if (legacy) return legacyApks.pickByAbi(abis) ?: emptyList()
-    // 正常设备: 兼容包一律不看. 命名规则变了 (匹配不到任何东西) 时宁可退回旧行为也不要空列表.
-    return normalApks.pickByAbi(abis) ?: normalApks.ifEmpty { this }
+    // 正常设备: 兼容包一律不看. Keep the old fallback for releases without legacy assets,
+    // but do not offer an Android 6-only test release to modern devices.
+    return normalApks.pickByAbi(abis) ?: when {
+        normalApks.isNotEmpty() -> normalApks
+        legacyApks.isEmpty() -> this
+        else -> emptyList()
+    }
 }
 
 /** 本机架构的专包在前, universal 兜底在后; 两个都没有返回 `null`. */
@@ -308,7 +313,9 @@ class UpdateChecker(
         val (latest, packages) = selectUsableRelease(
             releases = releases,
             currentVersion = currentVersion,
-            releaseClass = releaseClass,
+            // Test builds must see Android 6 prereleases through GitHub as well as mirror fallback.
+            // Production stable builds continue to ignore prereleases.
+            releaseClass = if (currentAniBuildConfig.isDebug) ReleaseClass.ALPHA else releaseClass,
             assetPrefix = currentAniBuildConfig.updateAssetPrefix,
             abis = android?.supportedAbis,
             legacy = android?.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false,
