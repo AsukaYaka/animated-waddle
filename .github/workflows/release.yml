@@ -86,7 +86,7 @@ jobs:
           JSON
       - name: Build release APKs
         run: |
-          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
+          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pversion.name=${{ steps.version.outputs.version }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
       - name: Prepare release assets
         run: |
           set -euo pipefail
@@ -101,7 +101,7 @@ jobs:
           ls -l release-assets
       - name: Build Android 6 legacy release APKs
         run: |
-          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pani.android.legacy=true -Pversion.name=${{ steps.version.outputs.version }} -Dorg.gradle.jvmargs=-Xmx8g --stacktrace --console=plain
+          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pani.android.legacy=true -Pversion.name=${{ steps.version.outputs.version }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
       - name: Add legacy release assets
         run: |
           set -euo pipefail
