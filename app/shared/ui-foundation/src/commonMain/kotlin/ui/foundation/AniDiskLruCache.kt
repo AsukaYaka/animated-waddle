@@ -166,6 +166,29 @@ internal class AniDiskLruCache(
             file.parent?.let(::createDirectories)
             return super.sink(file, mustCreate)
         }
+
+        override fun atomicMove(source: Path, target: Path) {
+            try {
+                super.atomicMove(source, target)
+            } catch (_: UnsupportedOperationException) {
+                // Android 6/7 没有 java.nio.file, JVM 的原子移动退化成永远抛 UnsupportedOperationException.
+                // 缓存的 journal 与 entry 文件都在同一目录, 复制后删除源即可.
+                moveByCopy(source, target)
+            } catch (_: IOException) {
+                moveByCopy(source, target)
+            }
+        }
+
+        private fun moveByCopy(source: Path, target: Path) {
+            if (metadataOrNull(source)?.isDirectory == true) {
+                createDirectories(target)
+                for (child in list(source)) moveByCopy(child, target.resolve(child.name))
+                delete(source)
+            } else {
+                copy(source, target)
+                delete(source)
+            }
+        }
     }
 
     fun initialize() = synchronized(lock) {

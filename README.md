@@ -112,6 +112,8 @@ APK 位于 `app/android/build/outputs/apk/defaultTv/debug/`。本地 CI 脚本�
 
 本仓库由 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv) 延续而来，最终上游是 [open-ani/animeko](https://github.com/open-ani/animeko)。Animated 与 OpenAni、GrahamZen 均无隶属关系；项目问题请在本仓库反馈。
 
+本项目的开发过程中使用了 AI 工具辅助编写、审查和维护代码，最终内容由维护者负责检查与确认。
+
 项目按 [GNU Affero General Public License v3.0](LICENSE.txt) 发布。完整源代码即本仓库，原始版权声明均予保留。
 
 ✨ 如果 Animated 让电视上的追番体验更顺手，欢迎点亮 ⭐，也欢迎通过 Issue 分享建议。

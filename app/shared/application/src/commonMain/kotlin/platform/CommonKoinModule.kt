@@ -932,7 +932,6 @@ fun KoinApplication.startCommonKoinModule(
         SourceProfiles.load(koin.get<SettingsRepository>())
         BundledSubscriptions.reconcile(
             koin.get<MediaSourceSubscriptionRepository>(),
-            koin.get<MediaSourceManager>(),
             koin.get<SettingsRepository>(),
         )
         val subscriptionUpdater = koin.get<MediaSourceSubscriptionUpdater>()

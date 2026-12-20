@@ -230,7 +230,7 @@ ambiguous),CI 与文档都必须写全变体名。
 | `app/android/src/izukoTv/kotlin/tv/TvPageVariants.kt` | 把 TV 页面塞进 6 个变体插槽 |
 | `app/android/src/izukoTv/kotlin/tv/AniDreamService.kt` | TV 屏保 (Daydream) |
 | `app/android/src/izukoTv/kotlin/tv/TvHomeChannels.kt` | 主屏预览频道 / 继续观看 |
-| `app/android/src/izukoTv/res/drawable/tv_banner.xml` | 主屏图标 banner |
+| `app/android/src/izukoTv/res/drawable-nodpi/tv_banner.png` | 主屏图标 banner |
 
 ### 共享层新增 (通用能力, 手机/桌面同样使用)
 

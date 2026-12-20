@@ -8384,7 +8384,9 @@ private val ACCOUNT_SCRIPT = """
         // (不开的话校验请求被留在官方, 连不上, 只会等到超时)
         h += '<div class="now-status attention"><b>' + T('现在经镜像连接 Bangumi') + '</b><span>' +
           T('经镜像时授权登录走不通，只能用个人令牌登录。') + '</span></div>';
-        h += d.mirrorCred && tok ? tokenForm(d)
+        // `tok` is set after the consent request succeeds. Render immediately instead of
+        // waiting for the next state poll to observe the settings write.
+        h += tok ? tokenForm(d)
           : '<div class="row"><button type="button" class="primary" data-acct="token-guide">' + T('用个人令牌登录') + '</button></div>';
       } else if (path === 'web') {
         // 经加密直连: 手机多半打不开 Bangumi, 填账号密码由电视去登录并生成令牌 (见 RemoteWebLogin)

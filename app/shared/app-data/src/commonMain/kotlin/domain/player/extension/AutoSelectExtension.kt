@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.player.extension
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,8 +36,8 @@ import kotlin.time.Duration.Companion.seconds
  * 自动选择数据源. 切集时按「播放线索 → 本地缓存 → 浏览记忆回放 → 自动选择」的顺序在同一协程内串行决定,
  * 前一步没选上才走下一步, 因此不会互相覆盖. 播放线索见 [PlaybackLineageSelection].
  *
- * 本任务挂在 session 的 sessionScope 下, 未捕获的异常会包成 ExtensionException 并终止任务, 之后本集及每次 bundle 重建都失去自动选择;
- * 所以缓存检查与回放都自行捕获非取消异常, 失败只是退回自动选择.
+ * 本任务挂在 session 的 sessionScope 下. 缓存检查、回放和选源启动阶段的瞬态异常都自行处理,
+ * 避免一次失败终止本集后续的自动选择.
  *
  * @see MediaSelector
  * @see ReplayBrowseMemoryUseCase
@@ -70,8 +71,26 @@ class AutoSelectExtension(
                         && replayBrowseMemoryOrFalse(episodeInfo, fetchSelect.mediaSelector)
                 AutoSelectTrace.step("browse memory replayed=$replayed")
                 if (!replayed) {
-                    mediaSelectorAutoSelectUseCase(fetchSelect.mediaFetchSession, fetchSelect.mediaSelector)
+                    autoSelectWithStartupRetry(fetchSelect)
                 }
+            }
+        }
+    }
+
+    /**
+     * 选源阶段抛出非取消异常时重试, 避免本集后续失去自动选择、页面一直停在「正在自动选择数据源」.
+     * 任务挂在 session 的 sessionScope 下, 切集时整个块被取消, 重试不会跨到别的集.
+     */
+    private suspend fun autoSelectWithStartupRetry(fetchSelect: MediaFetchSelectBundle) {
+        repeat(AUTO_SELECT_ATTEMPTS) { attempt ->
+            try {
+                mediaSelectorAutoSelectUseCase(fetchSelect.mediaFetchSession, fetchSelect.mediaSelector)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn(e) { "Automatic source selection failed (attempt ${attempt + 1}/$AUTO_SELECT_ATTEMPTS)" }
+                if (attempt + 1 < AUTO_SELECT_ATTEMPTS) delay(AUTO_SELECT_RETRY_DELAY)
             }
         }
     }
@@ -128,6 +147,8 @@ class AutoSelectExtension(
 
     companion object : EpisodePlayerExtensionFactory<AutoSelectExtension> {
         private val CACHE_CHECK_TIMEOUT = 2.seconds
+        private const val AUTO_SELECT_ATTEMPTS = 3
+        private val AUTO_SELECT_RETRY_DELAY = 1.seconds
         private val logger = logger<AutoSelectExtension>()
 
         override fun create(context: PlayerExtensionContext, koin: Koin): AutoSelectExtension {
