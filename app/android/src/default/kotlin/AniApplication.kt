@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import me.him188.ani.android.activity.MainActivity
 import me.him188.ani.android.provider.ExternalContentProviderFactoryImpl
 import me.him188.ani.app.data.persistent.dataStores
@@ -237,13 +236,16 @@ class AniApplication : Application() {
             scope = scope,
         ).start()
 
-        runBlocking { analyticsInitializer.join() }
         ExternalContentProviderFactoryImpl.initializeApp(this)
-        startupTimeMonitor.mark(StepName.Analytics)
         FFmpegKit.initialize(this)
         FFmpegKit.useDefaultRuntimeLibraryDirectory()
 
         scope.launch {
+            // Telemetry reads persisted settings and may initialize Firebase/Sentry. Keep that work
+            // off Application.onCreate so it cannot delay creation of the launch Activity. The
+            // startup event still waits for telemetry initialization before using Analytics.
+            analyticsInitializer.join()
+            startupTimeMonitor.mark(StepName.Analytics)
             Analytics.recordAppStart(startupTimeMonitor)
         }
     }
