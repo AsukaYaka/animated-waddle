@@ -50,7 +50,7 @@ case "$build_variant" in
 esac
 
 for attempt in 1 2 3; do
-  if ./scripts/gradle-lock.sh "$build_task" \
+  if bash scripts/gradle-lock.sh "$build_task" \
       -Pani.android.legacy=true \
       "${version_args[@]}" \
       --stacktrace \
