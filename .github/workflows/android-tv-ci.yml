@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       build_release:
-        description: 'Build the release variant as an artifact (no Release publishing)'
+        description: 'Build the optimized release variant as an artifact (no Release publishing)'
         required: false
-        default: false
+        default: true
         type: boolean
   push:
     branches:
@@ -29,6 +29,8 @@ jobs:
     name: Build Android TV test APKs
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    env:
+      ANDROID_TV_BUILD_VARIANT: ${{ (github.event_name == 'push' || inputs.build_release) && 'release' || 'debug' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,16 +54,19 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
-          ANDROID_TV_BUILD_VARIANT: ${{ inputs.build_release && 'release' || 'debug' }}
           ANDROID6_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID6_TEST_KEYSTORE_BASE64 }}
           ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID6_TEST_KEYSTORE_PASSWORD }}
           ANDROID6_TEST_KEY_ALIAS: ${{ secrets.ANDROID6_TEST_KEY_ALIAS }}
           ANDROID6_TEST_KEY_PASSWORD: ${{ secrets.ANDROID6_TEST_KEY_PASSWORD }}
+          BANGUMI_OAUTH_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}
+          BANGUMI_OAUTH_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}
+          BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
+          BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
         run: bash scripts/android-tv-ci.sh
       - name: Prepare artifact names
         run: |
           set -euo pipefail
-          variant='${{ inputs.build_release && 'release' || 'debug' }}'
+          variant='${{ env.ANDROID_TV_BUILD_VARIANT }}'
           out="app/android/build/outputs/apk/defaultTv/${variant}"
           mkdir -p build/android-tv-artifacts
           for apk in "$out"/*.apk; do
@@ -73,6 +78,6 @@ jobs:
           ls -l build/android-tv-artifacts
       - uses: actions/upload-artifact@v4
         with:
-          name: animated-android-tv-${{ inputs.build_release && 'release' || 'debug' }}-${{ steps.version.outputs.version }}
+          name: animated-android-tv-${{ env.ANDROID_TV_BUILD_VARIANT }}-${{ steps.version.outputs.version }}
           path: build/android-tv-artifacts/*.apk
           retention-days: 30

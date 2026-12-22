@@ -19,9 +19,8 @@ LOCALPROPS
 sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 sed -i "s|^sdk.dir=.*|sdk.dir=$sdk_dir|" local.properties
 
-# Keep the debug package upgradeable across Actions runs. The keystore is passed as
-# an encrypted repository secret; local builds without the secret keep using the
-# normal Android debug key.
+# Keep CI APKs upgradeable across Actions runs. The keystore is passed as an encrypted
+# repository secret; local builds without the secret keep using the normal Android debug key.
 if [[ -n "${ANDROID6_TEST_KEYSTORE_BASE64:-}" ]]; then
   test_keystore="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/animated-android-tv-test-signing.p12"
   printf '%s' "$ANDROID6_TEST_KEYSTORE_BASE64" | base64 --decode > "$test_keystore"
@@ -31,6 +30,27 @@ if [[ -n "${ANDROID6_TEST_KEYSTORE_BASE64:-}" ]]; then
     echo "signing_test_storePassword=${ANDROID6_TEST_KEYSTORE_PASSWORD:-}"
     echo "signing_test_keyAlias=${ANDROID6_TEST_KEY_ALIAS:-android6test}"
     echo "signing_test_keyPassword=${ANDROID6_TEST_KEY_PASSWORD:-${ANDROID6_TEST_KEYSTORE_PASSWORD:-}}"
+    # The optimized CI variant is release-configured but uses the same private test key,
+    # so later CI artifacts can update it without touching a user's production install.
+    echo "signing_release_storeFile=$test_keystore"
+    echo "signing_release_storePassword=${ANDROID6_TEST_KEYSTORE_PASSWORD:-}"
+    echo "signing_release_keyAlias=${ANDROID6_TEST_KEY_ALIAS:-android6test}"
+    echo "signing_release_keyPassword=${ANDROID6_TEST_KEY_PASSWORD:-${ANDROID6_TEST_KEYSTORE_PASSWORD:-}}"
+  } >> local.properties
+fi
+
+# Keep Bangumi authentication available in CI artifacts just like release builds.
+# The secrets are written only to the ignored local.properties file and never logged.
+if [[ -n "${BANGUMI_OAUTH_CLIENT_ID:-}" ]]; then
+  {
+    echo "ani.bangumi.oauth.client.id=$BANGUMI_OAUTH_CLIENT_ID"
+    echo "ani.bangumi.oauth.client.secret=${BANGUMI_OAUTH_CLIENT_SECRET:-}"
+  } >> local.properties
+fi
+if [[ -n "${BANGUMI_OAUTH_RELAY_CLIENT_ID:-}" ]]; then
+  {
+    echo "ani.bangumi.oauth.relay.client.id=$BANGUMI_OAUTH_RELAY_CLIENT_ID"
+    echo "ani.bangumi.oauth.relay.client.secret=${BANGUMI_OAUTH_RELAY_CLIENT_SECRET:-}"
   } >> local.properties
 fi
 
@@ -45,7 +65,10 @@ fi
 build_variant="${ANDROID_TV_BUILD_VARIANT:-debug}"
 case "$build_variant" in
   debug) build_task=":app:android:assembleDefaultTvDebug" ;;
-  release) build_task=":app:android:assembleDefaultTvRelease" ;;
+  release)
+    build_task=":app:android:assembleDefaultTvRelease"
+    version_args+=('-Pani.android.appIdSuffix=.ci')
+    ;;
   *) echo "unsupported ANDROID_TV_BUILD_VARIANT: $build_variant" >&2; exit 1 ;;
 esac
 
