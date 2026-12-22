@@ -148,6 +148,11 @@ data class AniUiBehavior(
      * 为 `false` 的形态下, "分享文件"的入口应改为把文件**导出到外部存储**并告知落地路径.
      */
     val supportsFileSharing: Boolean = true,
+    /**
+     * 是否为图片加载执行交叉淡入动画. 遥控器设备经常使用低功耗 GPU, 海报墙密集加载图片时
+     * 关闭动画可减少同时进行的图层合成.
+     */
+    val imageCrossfade: Boolean = true,
 ) {
     companion object {
         /**

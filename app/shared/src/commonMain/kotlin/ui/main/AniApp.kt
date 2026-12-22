@@ -247,7 +247,7 @@ fun AniApp(
         LocalThemeSettings provides appState.themeSettings,
         LocalEpisodeProgressSettings provides appState.episodeProgressSettings,
         LocalSubjectAppearanceSettings provides appState.subjectAppearanceSettings,
-        LocalImageCrossfade provides appState.themeSettings.visualEffects.transitions,
+        LocalImageCrossfade provides (appState.themeSettings.visualEffects.transitions && uiBehavior.imageCrossfade),
         LocalPlatformFontFamily provides rememberPlatformFontFamily(appState.platformFont),
         LocalActiveInputSource provides remember { ActiveInputSourceState() },
         LocalAniUiBehavior provides uiBehavior,

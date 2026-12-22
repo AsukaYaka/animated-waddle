@@ -33,4 +33,5 @@ val TvAniUiBehavior = AniUiBehavior(
     strongSelectionColors = true,
     retainPlaybackSession = true,
     supportsFileSharing = false,
+    imageCrossfade = false,
 )
