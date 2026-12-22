@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -u
+set -euo pipefail
 
 # Animated Android TV test build (supports Android 6.0/API 23 and newer), used by .github/workflows/android-tv-ci.yml.
 # 单独放成脚本以便 workflow 保持短小, 并在同一个 job 内重试瞬态的仓库请求失败.
@@ -66,6 +66,10 @@ build_variant="${ANDROID_TV_BUILD_VARIANT:-debug}"
 case "$build_variant" in
   debug) build_task=":app:android:assembleDefaultTvDebug" ;;
   release)
+    : "${ANDROID6_TEST_KEYSTORE_BASE64:?Release test APKs require the Android 6 CI signing keystore secret}"
+    : "${ANDROID6_TEST_KEYSTORE_PASSWORD:?Release test APKs require the CI signing keystore password}"
+    : "${BANGUMI_OAUTH_CLIENT_ID:?Release test APKs require the Bangumi OAuth client ID secret}"
+    : "${BANGUMI_OAUTH_CLIENT_SECRET:?Release test APKs require the Bangumi OAuth client secret}"
     build_task=":app:android:assembleDefaultTvRelease"
     version_args+=('-Pani.android.appIdSuffix=.ci')
     ;;

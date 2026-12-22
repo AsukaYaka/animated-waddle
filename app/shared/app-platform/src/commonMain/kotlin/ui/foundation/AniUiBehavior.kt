@@ -153,6 +153,11 @@ data class AniUiBehavior(
      * 关闭动画可减少同时进行的图层合成.
      */
     val imageCrossfade: Boolean = true,
+    /**
+     * 设置里尚未选择视觉效果档位时, 是否默认采用流畅档. Android 6 电视默认关闭会连续占用主线程的焦点动画;
+     * 用户明确选择过均衡或完整档时仍尊重保存的选择.
+     */
+    val preferSmoothVisualEffectsWhenUnspecified: Boolean = false,
 ) {
     companion object {
         /**

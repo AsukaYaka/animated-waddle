@@ -10,6 +10,7 @@
 package me.him188.ani.android
 
 import android.content.Context
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +42,10 @@ import org.koin.android.ext.android.getKoin
  */
 
 /** 遥控器设备的界面行为. */
-internal val formFactorUiBehavior: AniUiBehavior get() = TvAniUiBehavior
+internal val formFactorUiBehavior: AniUiBehavior
+    get() = TvAniUiBehavior.copy(
+        preferSmoothVisualEffectsWhenUnspecified = Build.VERSION.SDK_INT <= Build.VERSION_CODES.M,
+    )
 
 /** 首次引导还没走完: 这时按屏幕真实大小定一次界面缩放 (盒子 densityDpi 报大时画布不够, 见 AutoUiScale). */
 internal fun formFactorAutoUiScaleEligible(context: Context): Boolean = TvOnboardingGate.isPending(context)

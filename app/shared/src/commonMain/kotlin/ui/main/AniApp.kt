@@ -224,6 +224,9 @@ fun AniApp(
         loadingPlaceholder()
         return
     }
+    val themeSettings = remember(appState.themeSettings, uiBehavior.preferSmoothVisualEffectsWhenUnspecified) {
+        appState.themeSettings.withSmoothVisualEffectsDefault(uiBehavior.preferSmoothVisualEffectsWhenUnspecified)
+    }
 
     // 界面缩放: 补偿部分电视/盒子上报错误的 densityDpi.
     //
@@ -244,10 +247,10 @@ fun AniApp(
     CompositionLocalProvider(
         LocalSketch provides rememberAniSharedSketch(appState.imageLoaderClient),
         LocalTimeFormatter provides remember { TimeFormatter() },
-        LocalThemeSettings provides appState.themeSettings,
+        LocalThemeSettings provides themeSettings,
         LocalEpisodeProgressSettings provides appState.episodeProgressSettings,
         LocalSubjectAppearanceSettings provides appState.subjectAppearanceSettings,
-        LocalImageCrossfade provides (appState.themeSettings.visualEffects.transitions && uiBehavior.imageCrossfade),
+        LocalImageCrossfade provides (themeSettings.visualEffects.transitions && uiBehavior.imageCrossfade),
         LocalPlatformFontFamily provides rememberPlatformFontFamily(appState.platformFont),
         LocalActiveInputSource provides remember { ActiveInputSourceState() },
         LocalAniUiBehavior provides uiBehavior,
