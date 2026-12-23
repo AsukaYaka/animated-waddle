@@ -22,8 +22,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
+import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.data.repository.RepositoryNetworkException
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.foundation.HttpClientProvider
@@ -73,6 +75,7 @@ open class AppUpdateViewModel(
 
     /** 直接取出来: 建出来就开始拉仓库里的镜像清单 (每天一次), 到用户点下载时已经是新的. */
     private val downloadMirrors: GitHubDownloadMirrors = get()
+    private val ciUpdateSupport by lazy { AppCiUpdateSupport() }
 
     private val fileDownloader by lazy {
         updateInstaller.createPackageDownloader(clientProvider.get(maxRequestsPerHost = PARALLEL_DOWNLOAD_CONNECTIONS))
@@ -101,6 +104,9 @@ open class AppUpdateViewModel(
      * 新版本下载进度
      */
     private val fileDownloaderPresenter = FileDownloaderPresenter(fileDownloader, backgroundScope)
+    private val ciFileDownloader by lazy { ciUpdateSupport.downloader() }
+    private val ciFileDownloaderPresenter by lazy { FileDownloaderPresenter(ciFileDownloader, backgroundScope) }
+    private val ciDownloadStateFlow = MutableStateFlow(FileDownloaderStats(0f, FileDownloaderState.Idle))
     private val autoCheckTasker = MonoTasker(backgroundScope)
     // Linux keeps the app alive while AppImageUpdate downloads and builds a replacement.
     // Track that work separately so the UI can show installation state and cancel it safely.
@@ -111,15 +117,19 @@ open class AppUpdateViewModel(
     private val checkProgressFlow = MutableStateFlow<UpdateCheckProgress?>(null)
 
     private val installPermissionRequestFlow = MutableStateFlow<InstallPermissionRequest?>(null)
+    private val ciTokenRequiredFlow = MutableStateFlow(false)
 
     /**
      * 等着安装授权才开始下载的版本 (见 [UpdateInstaller.canInstallNow]), 界面据此问用户要不要去授权.
      */
     val installPermissionRequest: StateFlow<InstallPermissionRequest?> = installPermissionRequestFlow.asStateFlow()
+    val ciTokenRequired: StateFlow<Boolean> = ciTokenRequiredFlow.asStateFlow()
 
     val presentationFlow = combine(
         checkResultFlow,
-        fileDownloaderPresenter.flow,
+        combine(fileDownloaderPresenter.flow, ciDownloadStateFlow) { regular, ci ->
+            if (ci.state == FileDownloaderState.Idle) regular else ci
+        },
         autoCheckTasker.isRunning,
         installationRunner.state,
         combine(checkUpdateErrorFlow, checkProgressFlow, ::Pair),
@@ -202,7 +212,9 @@ open class AppUpdateViewModel(
                 }
                 logger.info { "Checking latest version, updateSettings=${updateSettings}" }
 
-                updateChecker.checkLatestVersion(
+                if (updateSettings.releaseClass == ReleaseClass.ALPHA) ciUpdateSupport.checker().checkLatestVersion(
+                    onProgress = { checkProgressFlow.value = it },
+                ) else updateChecker.checkLatestVersion(
                     updateSettings.releaseClass,
                     onProgress = { checkProgressFlow.value = it },
                 ).also {
@@ -229,6 +241,7 @@ open class AppUpdateViewModel(
 
     fun startDownload(ver: NewVersion, uriHandler: UriHandler?) {
         autoInstalledFile = null // 重新下载的包要能再自动装一次
+        ciDownloadStateFlow.value = FileDownloaderStats(0f, FileDownloaderState.Idle)
         downloadTasker.launch {
             val settings = updateSettings.first()
             if (!settings.inAppDownload) {
@@ -267,9 +280,37 @@ open class AppUpdateViewModel(
     }
 
     private suspend fun downloadInApp(ver: NewVersion) {
+        val ci = ver.isCiArtifact()
+        if (ci && ciUpdateSupport.token().isBlank()) {
+            ciTokenRequiredFlow.value = true
+            return
+        }
+        val dir = updateManager.saveDir
+        if (ci) {
+            ciDownloadStateFlow.value = FileDownloaderStats(0f, FileDownloaderState.Downloading)
+            withContext(Dispatchers.IO) { dir.createDirectories() }
+            updateManager.releaseNotesStore().save(ver)
+            val progressJob = backgroundScope.launch {
+                ciFileDownloaderPresenter.flow.collect { ciDownloadStateFlow.value = it }
+            }
+            try {
+                val sources = ciUpdateSupport.downloadSources(ver)
+                val downloaded = ciFileDownloader.download(ciUpdateSupport.downloadPackage(ver, sources), dir)
+                ciDownloadStateFlow.value = FileDownloaderStats(
+                    1f,
+                    FileDownloaderState.Succeed(sources.first(), downloaded!!, true),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                ciDownloadStateFlow.value = FileDownloaderStats(0f, FileDownloaderState.Failed(e))
+            } finally {
+                progressJob.cancel()
+            }
+            return
+        }
         // Linux prepares a small zsync file; other platforms prepare the package URL unchanged.
         val preparationUrls = updateInstaller.getUpdatePreparationUrls(ver.downloadUrlAlternatives)
-        val dir = updateManager.saveDir
         // 删除旧的安装包, 保留本次要下载的文件及其校验文件 (已下载完成的可以跳过重新下载).
         val keepFilenames = preparationUrls.map {
             it.substringAfterLast("/", "")
@@ -335,6 +376,24 @@ open class AppUpdateViewModel(
                 context = context,
             )
         }
+    }
+
+    fun installWithFileManager(context: ContextMP) {
+        val state = presentationFlow.value.state as? AppUpdateState.Downloaded ?: return
+        installationTasker.launch {
+            updateInstaller.openForManualInstallation(state.file, context)
+        }
+    }
+
+    fun saveCiToken(token: String) {
+        installationTasker.launch {
+            ciUpdateSupport.saveToken(token)
+            ciTokenRequiredFlow.value = false
+        }
+    }
+
+    fun dismissCiTokenRequest() {
+        ciTokenRequiredFlow.value = false
     }
 
     /** 最近一次自动安装的文件, 见 [autoInstall]. */

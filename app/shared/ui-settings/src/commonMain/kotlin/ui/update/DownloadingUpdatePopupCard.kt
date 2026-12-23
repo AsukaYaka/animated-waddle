@@ -68,6 +68,7 @@ fun DownloadingUpdatePopupCard(
     error: LoadError?,
     isInstalling: Boolean,
     onInstallClick: () -> Unit,
+    onManualInstallClick: () -> Unit = onInstallClick,
     onCancelClick: () -> Unit,
     onRetryClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -147,6 +148,9 @@ fun DownloadingUpdatePopupCard(
                     modifier = installButtonModifier,
                 ) {
                     Text(stringResource(Lang.settings_update_popup_restart_update))
+                }
+                AniTextButton(onClick = onManualInstallClick) {
+                    Text(stringResource(Lang.settings_update_manual_install_view_package))
                 }
             }
         },

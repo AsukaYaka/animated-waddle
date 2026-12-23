@@ -49,6 +49,17 @@ class AndroidUpdateInstaller(
             logger.warn(it) { "Failed to request permission to install APK" }
         }.isSuccess
 
+    override suspend fun openForManualInstallation(file: SystemPath, context: ContextMP): Boolean =
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file.toFile())
+            val intent = createApkInstallIntent(uri, file.toFile().name)
+            val packageNames = context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                .map { it.activityInfo.packageName }
+            packageNames.forEach { context.grantUriPermission(it, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            context.startActivity(Intent.createChooser(intent, file.toFile().name))
+            true
+        }.getOrDefault(false)
+
     override fun install(file: SystemPath, context: ContextMP): InstallationResult {
         // 没授权也拉起系统安装器: 由它自己询问 (厂商安装器可能看全局「未知来源」开关直接装).
         // 下载前已经问过一次 (见 AppUpdateViewModel.startDownload), 走到这里没授权说明用户选了「直接安装」,

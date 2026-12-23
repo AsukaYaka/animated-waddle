@@ -76,12 +76,13 @@ internal const val DOWNLOAD_CHUNK_BYTES = 4 * 1024 * 1024L
 suspend fun HttpClient.downloadToFile(
     url: String,
     target: SystemPath,
+    configureRequest: HttpRequestBuilder.() -> Unit = {},
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
 ) {
     var currentUrl = url
     var redirects = 0
     while (true) {
-        when (val probe = probeDownload(currentUrl, target, onProgress)) {
+        when (val probe = probeDownload(currentUrl, target, configureRequest, onProgress)) {
             is DownloadProbe.Redirect -> {
                 if (++redirects > MAX_REDIRECTS) {
                     throw DownloadHttpException(HttpStatusCode.Found, "重定向次数过多: $url")
@@ -89,7 +90,7 @@ suspend fun HttpClient.downloadToFile(
                 currentUrl = resolveRedirect(currentUrl, probe.location)
             }
 
-            is DownloadProbe.RangeSupported -> return downloadChunks(probe.url, target, probe.totalBytes, onProgress)
+            is DownloadProbe.RangeSupported -> return downloadChunks(probe.url, target, probe.totalBytes, configureRequest, onProgress)
             DownloadProbe.Completed -> return
         }
     }
@@ -123,11 +124,13 @@ private sealed interface DownloadProbe {
 private suspend fun HttpClient.probeDownload(
     url: String,
     target: SystemPath,
+    configureRequest: HttpRequestBuilder.() -> Unit,
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
 ): DownloadProbe {
     return prepareGet(url) {
         header(HttpHeaders.Range, "bytes=0-0")
         configureDownloadRequest()
+        configureRequest()
     }.execute { response ->
         val status = response.status
         when {
@@ -166,6 +169,7 @@ private suspend fun HttpClient.downloadChunks(
     url: String,
     target: SystemPath,
     totalBytes: Long,
+    configureRequest: HttpRequestBuilder.() -> Unit,
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
 ) {
     val chunkCount = ((totalBytes + DOWNLOAD_CHUNK_BYTES - 1) / DOWNLOAD_CHUNK_BYTES).toInt()
@@ -183,7 +187,7 @@ private suspend fun HttpClient.downloadChunks(
                         if (index >= chunkCount) break
                         val start = index * DOWNLOAD_CHUNK_BYTES
                         val range = start..<minOf(start + DOWNLOAD_CHUNK_BYTES, totalBytes)
-                        downloadChunk(url, range, chunkFiles[index], progress)
+                        downloadChunk(url, range, chunkFiles[index], configureRequest, progress)
                     }
                 }
             }
@@ -207,6 +211,7 @@ private suspend fun HttpClient.downloadChunk(
     url: String,
     range: LongRange,
     file: SystemPath,
+    configureRequest: HttpRequestBuilder.() -> Unit,
     progress: DownloadProgress,
 ) {
     var attempt = 1
@@ -216,6 +221,7 @@ private suspend fun HttpClient.downloadChunk(
             prepareGet(url) {
                 header(HttpHeaders.Range, "bytes=${range.first}-${range.last}")
                 configureDownloadRequest()
+                configureRequest()
             }.execute { response ->
                 when {
                     response.status == HttpStatusCode.PartialContent -> {}

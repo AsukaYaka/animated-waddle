@@ -202,11 +202,7 @@ internal fun List<GitHubAsset>.pickInstallableApks(abis: List<String>, legacy: B
     if (legacy) return legacyApks.pickByAbi(abis) ?: emptyList()
     // 正常设备: 兼容包一律不看. Keep the old fallback for releases without legacy assets,
     // but do not offer an Android 6-only test release to modern devices.
-    return normalApks.pickByAbi(abis) ?: when {
-        normalApks.isNotEmpty() -> normalApks
-        legacyApks.isEmpty() -> this
-        else -> emptyList()
-    }
+    return normalApks.pickByAbi(abis) ?: emptyList()
 }
 
 /** 本机架构的专包在前, universal 兜底在后; 两个都没有返回 `null`. */

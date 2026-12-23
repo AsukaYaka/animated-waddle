@@ -67,6 +67,13 @@ fun BoxScope.UpdateNotifier(
 
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
+    val ciTokenRequired by viewModel.ciTokenRequired.collectAsStateWithLifecycle()
+    if (ciTokenRequired) {
+        CiGitHubTokenDialog(
+            onSave = { viewModel.saveCiToken(it) },
+            onDismiss = { viewModel.dismissCiTokenRequest() },
+        )
+    }
 
     val presentation by viewModel.presentationFlow.collectAsStateWithLifecycle()
     val newVersion = presentation.newVersion
@@ -154,7 +161,7 @@ fun BoxScope.UpdateNotifier(
         NewVersionDetailsDialog(
             version = version.name,
             changes = version.detailedChanges,
-            onOpenInBrowser = { uriHandler.openUri(releaseNotesUrl(version.name)) },
+            onOpenInBrowser = { uriHandler.openUri(version.detailsUrl()) },
             onDismissRequest = { detailsVisible = false },
         )
     }
@@ -232,6 +239,7 @@ fun BoxScope.UpdateNotifier(
                     error = presentation.downloadError,
                     isInstalling = state is AppUpdateState.Installing,
                     onInstallClick = { viewModel.install(context) },
+                    onManualInstallClick = { viewModel.installWithFileManager(context) },
                     onCancelClick = {
                         viewModel.cancelDownload()
                         dismissed = true
@@ -256,6 +264,13 @@ fun BoxScope.UpdateSettingsNotifier(
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
+    val ciTokenRequired by viewModel.ciTokenRequired.collectAsStateWithLifecycle()
+    if (ciTokenRequired) {
+        CiGitHubTokenDialog(
+            onSave = { viewModel.saveCiToken(it) },
+            onDismiss = { viewModel.dismissCiTokenRequest() },
+        )
+    }
 
     val presentation by viewModel.presentationFlow.collectAsStateWithLifecycle()
     val newVersion = presentation.newVersion
@@ -301,7 +316,7 @@ fun BoxScope.UpdateSettingsNotifier(
         NewVersionDetailsDialog(
             version = version.name,
             changes = version.detailedChanges,
-            onOpenInBrowser = { uriHandler.openUri(releaseNotesUrl(version.name)) },
+            onOpenInBrowser = { uriHandler.openUri(version.detailsUrl()) },
             onDismissRequest = { detailsVisible = false },
         )
     }
@@ -334,6 +349,7 @@ fun BoxScope.UpdateSettingsNotifier(
                     error = presentation.downloadError,
                     isInstalling = state is AppUpdateState.Installing,
                     onInstallClick = { viewModel.install(context) },
+                    onManualInstallClick = { viewModel.installWithFileManager(context) },
                     onCancelClick = {
                         viewModel.cancelDownload()
                         dismissed = true

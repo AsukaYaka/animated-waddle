@@ -10,6 +10,7 @@ import me.him188.ani.app.data.network.protocol.ReleaseClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class UpdateCheckerLegacyReleaseSelectionTest {
     private val release = GitHubRelease(
@@ -64,5 +65,55 @@ class UpdateCheckerLegacyReleaseSelectionTest {
                 isNewer = { candidate, current -> candidate > current },
             ),
         )
+    }
+
+    @Test
+    fun `modern armv7 device selects the regular armeabi package`() {
+        val assets = listOf(
+            GitHubAsset("animated-1.0.2-legacy-armeabi-v7a.apk", "legacy"),
+            GitHubAsset("animated-1.0.2-arm64-v8a.apk", "arm64"),
+            GitHubAsset("animated-1.0.2-armeabi-v7a.apk", "armv7"),
+            GitHubAsset("animated-1.0.2-universal.apk", "universal"),
+        )
+        val selected = assets.pickInstallableApks(listOf("armeabi-v7a"), legacy = false)
+        assertEquals(listOf("armv7", "universal"), selected.map { it.browserDownloadUrl })
+    }
+
+    @Test
+    fun `legacy armv7 device never falls back to arm64`() {
+        val assets = listOf(
+            GitHubAsset("animated-1.0.2-legacy-arm64-v8a.apk", "arm64"),
+            GitHubAsset("animated-1.0.2-legacy-universal.apk", "universal"),
+        )
+        assertEquals(listOf("universal"), assets.pickInstallableApks(listOf("armeabi-v7a"), legacy = true).map { it.browserDownloadUrl })
+        assertTrue(assets.filter { "universal" !in it.name }.pickInstallableApks(listOf("armeabi-v7a"), legacy = true).isEmpty())
+    }
+
+    @Test
+    fun `modern device with unmatched ABI uses only universal`() {
+        val assets = listOf(
+            GitHubAsset("animated-1.0.2-arm64-v8a.apk", "arm64"),
+            GitHubAsset("animated-1.0.2-universal.apk", "universal"),
+        )
+        assertEquals(listOf("universal"), assets.pickInstallableApks(listOf("armeabi-v7a")).map { it.browserDownloadUrl })
+    }
+
+    @Test
+    fun `modern armv8a device selects arm64 release`() {
+        val assets = listOf(
+            GitHubAsset("animated-1.0.2-legacy-arm64-v8a.apk", "legacy"),
+            GitHubAsset("animated-1.0.2-armeabi-v7a.apk", "armv7"),
+            GitHubAsset("animated-1.0.2-arm64-v8a.apk", "arm64"),
+        )
+        assertEquals(listOf("arm64"), assets.pickInstallableApks(listOf("arm64-v8a", "armeabi-v7a")).map { it.browserDownloadUrl })
+    }
+
+    @Test
+    fun `legacy armv8a device selects arm64 compatibility release`() {
+        val assets = listOf(
+            GitHubAsset("animated-1.0.2-arm64-v8a.apk", "regular"),
+            GitHubAsset("animated-1.0.2-legacy-arm64-v8a.apk", "legacy"),
+        )
+        assertEquals(listOf("legacy"), assets.pickInstallableApks(listOf("arm64-v8a", "armeabi-v7a"), legacy = true).map { it.browserDownloadUrl })
     }
 }

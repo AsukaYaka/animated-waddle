@@ -17,6 +17,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -192,6 +193,27 @@ class ParallelDownloadTest {
             assertFailsWith<DownloadHttpException> {
                 client.downloadToFile("https://github.com/loop", dir.resolve("b.dmg"))
             }
+        }
+    }
+
+    @Test
+    fun `request configuration applies to redirects and chunks`() = runTest {
+        val content = ByteArray(DOWNLOAD_CHUNK_BYTES.toInt() + 1)
+        val headers = Collections.synchronizedList(mutableListOf<String?>())
+        val client = mockClient { request ->
+            headers += request.headers["X-Test"]
+            when (request.url.host) {
+                "example.com" -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://mirror.example.com/a.zip"))
+                else -> respondRange(content, request.headers[HttpHeaders.Range]!!)
+            }
+        }
+        withTempDir { dir ->
+            client.downloadToFile(
+                "https://example.com/a.zip", dir.resolve("a.zip"),
+                configureRequest = { header("X-Test", Url(url).host) },
+            )
+            assertContentEquals(content, dir.resolve("a.zip").readBytes())
+            assertEquals(listOf("example.com", "mirror.example.com", "mirror.example.com"), headers)
         }
     }
 
