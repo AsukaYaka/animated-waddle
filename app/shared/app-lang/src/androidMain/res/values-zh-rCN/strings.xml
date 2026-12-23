@@ -363,7 +363,7 @@
     <string name="settings_update_auto_check">自动检查更新</string>
     <string name="settings_update_auto_check_description">只会显示一个更新图标，不会自动下载</string>
     <string name="settings_update_type">更新类型</string>
-    <string name="settings_update_type_alpha">每日构建 (最早体验新功能)</string>
+    <string name="settings_update_type_alpha">每日构建（最早体验新功能）</string>
     <string name="settings_update_type_beta">测试版 (兼顾新功能和一定稳定性)</string>
     <string name="settings_update_type_stable">正式版 (最稳定)</string>
     <string name="settings_update_type_alpha_short">每日构建</string>

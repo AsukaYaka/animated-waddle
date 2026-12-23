@@ -200,9 +200,12 @@ internal fun List<GitHubAsset>.pickInstallableApks(abis: List<String>, legacy: B
     // 老设备: 只在兼容包里挑; 一个都没有 (旧 release 不出兼容包) 就是没有可装的, 交空列表让调用方不提示,
     // 绝不能退回正式包 —— 那只会换来 INSTALL_FAILED_OLDER_SDK.
     if (legacy) return legacyApks.pickByAbi(abis) ?: emptyList()
-    // 正常设备: 兼容包一律不看. Keep the old fallback for releases without legacy assets,
-    // but do not offer an Android 6-only test release to modern devices.
-    return normalApks.pickByAbi(abis) ?: emptyList()
+    // 普通 release 没有兼容包时允许 universal；只有 legacy 包的测试构建不提供给普通设备。
+    return normalApks.pickByAbi(abis) ?: when {
+        normalApks.isNotEmpty() -> normalApks.filter { it.isForAbi(UNIVERSAL_APK_MARKER) }
+        legacyApks.isEmpty() -> this
+        else -> emptyList()
+    }
 }
 
 /** 本机架构的专包在前, universal 兜底在后; 两个都没有返回 `null`. */

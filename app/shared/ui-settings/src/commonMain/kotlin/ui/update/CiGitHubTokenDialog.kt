@@ -16,10 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
-import me.him188.ani.app.ui.foundation.widgets.AniButton
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_debug_dev_builds_cancel
@@ -34,7 +32,6 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun CiGitHubTokenDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var draft by remember { mutableStateOf("") }
-    var visible by remember { mutableStateOf(false) }
     AniAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Lang.settings_debug_dev_builds_token)) },
@@ -46,14 +43,14 @@ fun CiGitHubTokenDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
                     onValueChange = { draft = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(Lang.settings_debug_dev_builds_token_placeholder)) },
-                    visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                 )
                 Text(stringResource(Lang.settings_debug_dev_builds_token_description))
             }
         },
         confirmButton = {
-            AniButton(onClick = { onSave(draft) }, enabled = draft.isNotBlank()) {
+            AniTextButton(onClick = { onSave(draft) }, enabled = draft.isNotBlank()) {
                 Text(stringResource(Lang.settings_debug_dev_builds_token_save))
             }
         },

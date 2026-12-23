@@ -165,7 +165,7 @@ class GitHubDevBuildApi(
         target: SystemPath,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
     ) {
-        client.downloadToFile(url, target, onProgress)
+        client.downloadToFile(url, target, onProgress = onProgress)
     }
 
     private suspend fun getText(

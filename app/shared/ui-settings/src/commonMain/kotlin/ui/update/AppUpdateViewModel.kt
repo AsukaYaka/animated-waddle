@@ -295,7 +295,7 @@ open class AppUpdateViewModel(
             }
             try {
                 val sources = ciUpdateSupport.downloadSources(ver)
-                val downloaded = ciFileDownloader.download(ciUpdateSupport.downloadPackage(ver, sources), dir)
+                val downloaded = ciFileDownloader.download(listOf(ciUpdateSupport.downloadPackage(ver, sources)), dir)
                 ciDownloadStateFlow.value = FileDownloaderStats(
                     1f,
                     FileDownloaderState.Succeed(sources.first(), downloaded!!, true),

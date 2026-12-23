@@ -56,6 +56,7 @@ import me.him188.ani.app.ui.lang.settings_update_popup_download_complete
 import me.him188.ani.app.ui.lang.settings_update_popup_downloading
 import me.him188.ani.app.ui.lang.settings_update_popup_installing
 import me.him188.ani.app.ui.lang.settings_update_popup_restart_update
+import me.him188.ani.app.ui.lang.settings_update_manual_install_view_package
 import me.him188.ani.app.ui.search.LoadErrorCard
 import me.him188.ani.utils.platform.annotations.TestOnly
 import org.jetbrains.compose.resources.stringResource
@@ -68,9 +69,9 @@ fun DownloadingUpdatePopupCard(
     error: LoadError?,
     isInstalling: Boolean,
     onInstallClick: () -> Unit,
-    onManualInstallClick: () -> Unit = onInstallClick,
     onCancelClick: () -> Unit,
     onRetryClick: () -> Unit,
+    onManualInstallClick: () -> Unit = onInstallClick,
     modifier: Modifier = Modifier,
     /** "安装"按钮的附加 modifier (TV 上挂焦点锚点, 下载完成后把焦点送过去). */
     installButtonModifier: Modifier = Modifier,

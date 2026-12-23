@@ -8,7 +8,7 @@ package me.him188.ani.app.ui.update
 
 import io.ktor.http.HttpHeaders
 import io.ktor.http.Url
-import io.ktor.http.protocol
+import io.ktor.client.request.header
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -76,7 +76,7 @@ class CiArtifactFileDownloader(
                             configureRequest = {
                                 // token 只发给 API 原地址或其镜像；重定向到临时直链时不附带。
                                 val requestUrl = Url(source)
-                                if (protocol == requestUrl.protocol && host == requestUrl.host) {
+                                if (url.protocol == requestUrl.protocol && url.host == requestUrl.host) {
                                     header(HttpHeaders.Authorization, "Bearer $requestToken")
                                     header(HttpHeaders.Accept, "application/vnd.github+json")
                                 }

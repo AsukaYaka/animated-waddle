@@ -48,10 +48,6 @@ import kotlinx.coroutines.delay
 /** 入口更新提示卡无操作自动消失时长 (毫秒). */
 private const val UPDATE_CARD_AUTO_DISMISS_MILLIS = 20_000L
 
-/** 本次发布在 GitHub 上的页面; 详情弹窗底部那颗按钮跳这里. */
-private fun releaseNotesUrl(version: String) =
-    "https://github.com/$FORK_OWNER/$FORK_REPO/releases/tag/v$version"
-
 /**
  * 检测新版本并在右下角显示更新卡片 (上游同款带按钮样式): 详情 / 自动更新 / 关闭.
  * 点自动更新走与设置页完全相同的下载流程 (下载卡片可取消/重试), TV 上下载完自动安装.
