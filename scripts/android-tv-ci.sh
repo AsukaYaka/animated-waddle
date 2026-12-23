@@ -79,11 +79,12 @@ esac
 for attempt in 1 2 3; do
   if bash scripts/gradle-lock.sh "$build_task" \
       -Pani.android.legacy=true \
+      -Pkotlin.compiler.execution.strategy=in-process \
       "${version_args[@]}" \
       --stacktrace \
       --console=plain \
       "-Dfile.encoding=UTF-8" \
-      "-Dorg.gradle.jvmargs=-Xmx8g" \
+      "-Dorg.gradle.jvmargs=-Xmx5g -Dkotlin.daemon.jvm.options=-Xmx5g" \
       "-Dorg.gradle.internal.repository.max.tentatives=10" \
       "-Dorg.gradle.internal.repository.initial.backoff=2000"; then
     exit 0
