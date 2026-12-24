@@ -212,14 +212,18 @@ open class AppUpdateViewModel(
                 }
                 logger.info { "Checking latest version, updateSettings=${updateSettings}" }
 
-                if (updateSettings.releaseClass == ReleaseClass.ALPHA) ciUpdateSupport.checker().checkLatestVersion(
-                    onProgress = { checkProgressFlow.value = it },
-                ) else updateChecker.checkLatestVersion(
-                    updateSettings.releaseClass,
-                    onProgress = { checkProgressFlow.value = it },
-                ).also {
-                    checkResultFlow.value = CheckResult(it, currentTimeMillis())
+                val found = if (updateSettings.releaseClass == ReleaseClass.ALPHA) {
+                    ciUpdateSupport.checker().checkLatestVersion(
+                        onProgress = { checkProgressFlow.value = it },
+                    )
+                } else {
+                    updateChecker.checkLatestVersion(
+                        updateSettings.releaseClass,
+                        onProgress = { checkProgressFlow.value = it },
+                    )
                 }
+                checkResultFlow.value = CheckResult(found, currentTimeMillis())
+                found
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

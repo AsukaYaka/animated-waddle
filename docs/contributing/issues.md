@@ -1,12 +1,11 @@
 # 查找待解决的问题
 
-Animated 的问题请提交到[本仓库的 GitHub Issues](https://github.com/AsukaYaka/animated-waddle/issues)。上游 Animeko 使用 [GitHub Issues](https://github.com/open-ani/animeko/issues) 追踪所有问题和新功能计划, 下面的筛选链接都指向上游。
-可以根据 issue 的属性来快速筛选待解决的问题。
+Animated 的问题与功能计划都提交并追踪在[本仓库的 GitHub Issues](https://github.com/AsukaYaka/animated-waddle/issues)，不要提到上游 Animeko。完整的模板选择、标签规范与提交示例见仓库根目录文档[《Issue 提交方案》](../issue-plan.md)。
 
 ## 推荐的筛选方式
 
-- 解决 High 优先级的 bug: [field.priority:High type:Bug](https://github.com/open-ani/animeko/issues?q=is%3Aopen%20is%3Aissue%20field.priority%3AHigh%20type%3ABug)
-- 解决 High 优先级的新功能: [field.priority:High (type:Feature OR type:"Meta Issue")](https://github.com/open-ani/animeko/issues?q=is%3Aopen%20is%3Aissue%20field.priority%3AHigh%20(type%3AFeature%20OR%20type%3A%22Meta%20Issue%22))
-- 解决 High 或 Medium 优先级的新 UI 功能: [field.priority:High,Medium label:"s: ui" (type:Feature OR type:"Meta Issue")](https://github.com/open-ani/animeko/issues?q=is%3Aopen%20is%3Aissue%20field.priority%3AHigh%2CMedium%20label%3A%22s%3A%20ui%22%20(type%3AFeature%20OR%20type%3A%22Meta%20Issue%22))
+- 待解决的 Bug: [is:open is:issue label:bug](https://github.com/AsukaYaka/animated-waddle/issues?q=is%3Aopen%20is%3Aissue%20label%3Abug)
+- 待实现的功能建议: [is:open is:issue label:enhancement](https://github.com/AsukaYaka/animated-waddle/issues?q=is%3Aopen%20is%3Aissue%20label%3Aenhancement)
+- 文档相关: [is:open is:issue label:documentation](https://github.com/AsukaYaka/animated-waddle/issues?q=is%3Aopen%20is%3Aissue%20label%3Adocumentation)
 
-各属性（优先级、问题分类、子系统标签、Milestone）的含义见 [Issue 属性列表](issue-labels.md)。
+本仓库为个人账号仓库，使用 GitHub 原生标签（`bug` / `enhancement` / `documentation` / `accessibility` 等）与 Issue Type（`Bug` / `Feature` / `Task`），不使用上游 Animeko 组织的 `t:`、`s:` 标签或组织级 `Priority` 字段。

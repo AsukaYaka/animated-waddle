@@ -37,29 +37,24 @@ body:
   - type: input
     id: version-ani
     attributes:
-      label: Ani 版本号
-      description: 你正在使用的 Ani 版本号，可在 "设置-软件更新" 中找到，如 `4.0.0`。`4.4.0-beta01` 也可以简写为 `440b1`。
-      placeholder: "例如: 4.0.0"
+      label: Animated 版本号
+      description: 你正在使用的版本号，可在「设置 → 软件更新」中找到，如 `1.0.2` 或 CI 版本 `1.0.3-alpha20261224...`。
+      placeholder: "例如: 1.0.2-tv 或 1.0.3-alpha..."
     validations:
       required: true
 
   - type: dropdown
     id: platform
     attributes:
-      label: 操作系统
-      description: 不选择表示可能均受影响
+      label: 设备与系统版本
+      description: 本仓库面向 Android TV（含 Android 6.0 电视/盒子），其他平台仅作记录
       multiple: true
       options:
+        - Android TV 6.0–8.0（legacy 兼容包）
+        - Android TV 8.1+（常规包）
         - Android 手机/平板
-        - Windows
-        - iOS (请备注系统版本)
-        - iPadOS (请备注系统版本)
-        - macOS (M 系列芯片)
-        - Ubuntu
-        - Arch Linux
-        - 其他 Linux 系统
-        - Android TV
-        - macOS (Intel)
+        - 电视模拟器
+        - 其他
     validations:
       required: false
 
@@ -68,9 +63,8 @@ body:
     attributes:
       label: 应用日志
       description: |
-        这非常重要!!! 很多问题都需要日志才能解决，如果现在不提供日志，稍后开发者也很可能会问你要日志。缺少日志的 issue 可能会被直接关闭。
-        对于 PC 端用户，在 "设置-关于" 中点击打开日志目录，把 `app.log` 复制拖到这里。
-        对于 Android 用户，在 "设置-关于" 中分享日志，可以分享到 Telegram 群内获取链接，或者自行上传到这里，或者上传到 pastebin 等网站。
+        日志对定位问题非常重要。Android / TV 用户可在「设置 → 关于 → 日志」分享日志文件后拖拽到此处，或粘贴脱敏后的关键片段。
+        请勿上传包含个人 Token、Cookie 或账号密码的完整未脱敏文件。
       placeholder: |
         拖拽文件到这里。
         同时说明问题的发生时间，最好精确到分钟 (例如 19:43 左右)。

@@ -63,6 +63,18 @@ Animated 是基于 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 构建的�
 
 正式版的应用 ID 为 `io.github.asukayaka.animated.tv`。使用旧 ID `io.github.grahamzen.anime.tv` 的版本需要单独安装新版，本地设置和登录数据不会自动迁移。
 
+### 正式版、CI 测试包与版本号规则
+
+- **正式版**：标签 `v主版本.次版本.修订号`（如 `v1.0.2`）触发 Release 工作流，应用版本号为 `<版本>`（TV 安装包 `versionName` 带 `-tv` 后缀，如 `1.0.2-tv`），`versionCode` 使用构建时的 UTC 分钟时间戳（若小于 `50406` 则回退到 `50406`）。每次 Release 正文都会自动附带更新日志（下载表 + 本次更新 + 提交汇总）。
+- **CI 测试包（Actions Artifact）**：在 GitHub Actions「Animated Android TV CI」里手动运行（`build_release=true` 默认出优化版）或推送 `main` 自动触发，产物为按 ABI 分开的 Actions Artifacts，保留 30 天，**不发布 GitHub Release**。
+  - **版本号**：形如 `1.0.3-alpha20261224.051354012345`（最新正式版的修订号 +1，加 `alpha日期.12位runId`）。它比当前正式版新，又低于下一个正式版，因此：
+    - 正式版 `1.0.2` 在「每日构建（Alpha）」通道能收到对应 CI 测试包；版本比较按预发布号里的日期与 12 位 run ID 数字段进行，`1.0.1-alpha…` 旧版本号小于 `1.0.2`。
+    - 之后发布正式版 `1.0.3` 时，`1.0.3` 在版本比较中优先于同号的 `1.0.3-alpha…`（正式版 > 预发布版）。
+  - **与正式版互相覆盖安装**：CI 包与正式版使用相同的应用 ID（`io.github.asukayaka.animated.tv`）和签名密钥（`ANDROID6_TEST_KEYSTORE` 或 `SIGNING_RELEASE_*`），`versionCode` 都采用 UTC 分钟时间戳且单调递增（历史固定值 `50406` 远小于当前分钟时间戳），因此：
+    - CI 包可以直接覆盖安装正式版（如 `1.0.2`），数据与登录状态保留；
+    - 在 CI 之后构建的正式版同样可以直接覆盖安装已装的 CI 包，不需要卸载。
+  - **应用内下载 CI 包**：更新类型选「每日构建」时，应用从最近成功的 `android-tv-ci.yml` run 中按本机 ABI 挑选 `animated-release-<版本>-legacy-<abi>` 单个 APK 的 artifact。下载 GitHub Actions artifact 接口需要 GitHub Token，首次下载时按弹窗填入只读权限的 Personal Access Token（只保存在本机设置中，不要提交或公开）。
+
 👉 **第一次安装？** [完整安装指南与品牌排障](docs/guide/install.md)
 
 ## 开始使用
@@ -106,7 +118,11 @@ ani.update.asset.prefix=animated
   -Dorg.gradle.jvmargs=-Xmx8g
 ```
 
-APK 位于 `app/android/build/outputs/apk/defaultTv/debug/`。本地 CI 脚本为 `bash scripts/android-tv-ci.sh`；GitHub Actions 测试构建会上传 artifact，正式 Release 由 `v主版本.次版本.修订号` 标签触发。
+APK 位于 `app/android/build/outputs/apk/defaultTv/debug/`。本地 CI 脚本为 `bash scripts/android-tv-ci.sh`；GitHub Actions 测试构建会上传按 ABI 分开的 artifact（每个 artifact 内含一个 APK），正式 Release 由 `v主版本.次版本.修订号` 标签触发，Release 更新日志由 `scripts/generate-release-notes.py` 自动生成（可在 `docs/releases/<tag>.md` 放精修说明）。
+
+## 问题反馈
+
+在本仓库 [Issues](https://github.com/AsukaYaka/animated-waddle/issues) 提交问题或建议，请勿提交到上游 Animeko。完整提交流程、模板选择与首批建议清单见[《Issue 提交方案》](docs/issue-plan.md)。
 
 ## 关于这个仓库
 

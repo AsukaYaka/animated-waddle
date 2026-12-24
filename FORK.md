@@ -271,8 +271,8 @@ ambiguous),CI 与文档都必须写全变体名。
 
 | 文件 | 用途 |
 |---|---|
-| `.github/workflows/fork-release.yml` | fork 专属 Android release 流程 (与上游 `release.yml` 隔离) |
-| `.github/workflows/notify-mirror.yml` | release 发布后通知镜像仓库 |
+| `.github/workflows/release.yml` | Android TV 正式版 release 流程（`v主.次.修订` 标签触发，自动生成并附带更新日志，构建常规与 legacy APK） |
+| `.github/workflows/android-tv-ci.yml` | Android TV CI 测试构建（上传按 ABI 分开的 Actions artifacts，版本号基于最新正式版递增为 `<次修订+1>-alpha日期.runId`） |
 
 ### 文案 / rebase 工具
 
@@ -295,8 +295,7 @@ ambiguous),CI 与文档都必须写全变体名。
 | `ci-helper/build.gradle.kts` / `buildSrc .../ciHelperTasks.kt` | 上传目录改 `defaultTv`; 剥掉文件名里的 `tv-` 段以保持 release 资产名不变 |
 | `ci-helper/release-template.md` / `README.md` | fork 下载链接与 TV 说明 |
 
-`.github/workflows/release.yml` 与上游保持一致不动(它的 `create-release` 有仓库判断,
-fork 上整条流水线是 skipped)。
+`.github/workflows/release.yml` 由本 fork 维护：仅接受 `vX.Y.Z` 正式标签（拒绝带预发布后缀的标签），构建常规与 `legacy` 两组 TV APK，运行 `scripts/generate-release-notes.py` 生成带下载表与「## 本次更新」的更新日志并发布到 GitHub Release。测试构建统一走 `.github/workflows/android-tv-ci.yml`（不发布 GitHub Release）。
 
 ### 主壳 / 导航 / 主题
 

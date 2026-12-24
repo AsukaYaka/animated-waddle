@@ -1,6 +1,6 @@
 blank_issues_enabled: true
 
 contact_links:
-  - name: GitHub Discussions
-    url: https://github.com/open-ani/ani/discussions
-    about: 欢迎进行相对比较正式的讨论
+  - name: 项目说明与常见问题
+    url: https://github.com/AsukaYaka/animated-waddle#readme
+    about: 安装包选择、Android 6 兼容说明与应用内更新说明请先查看 README。

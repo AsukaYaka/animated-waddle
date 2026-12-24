@@ -1,9 +1,7 @@
 name: 新增数据源
 description: 请求添加一个新数据源的支持. 注意, 我们只接受 Jellyfin/Emby/Ikaros 等偏开放的平台, 不接受视频网站.
 labels:
-  - "t: feature"
-  - "s: media/new-source"
-  - "P2"
+  - "enhancement"
 
 body:
   - type: markdown
@@ -24,9 +22,9 @@ body:
   - type: input
     id: version-ani
     attributes:
-      label: 当前 Ani 版本号
-      description: 你正在使用的 Ani 版本号，可在 "设置-界面与应用" 中找到，如 `4.0.0`。
-      placeholder: "例如: 4.0.0"
+      label: 当前 Animated 版本号
+      description: 你正在使用的版本号，可在「设置 → 软件更新」中找到，如 `1.0.2`。
+      placeholder: "例如: 1.0.2"
     validations:
       required: true
 

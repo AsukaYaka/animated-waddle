@@ -71,7 +71,8 @@ case "$build_variant" in
     : "${BANGUMI_OAUTH_CLIENT_ID:?Release test APKs require the Bangumi OAuth client ID secret}"
     : "${BANGUMI_OAUTH_CLIENT_SECRET:?Release test APKs require the Bangumi OAuth client secret}"
     build_task=":app:android:assembleDefaultTvRelease"
-    version_args+=('-Pani.android.appIdSuffix=.ci')
+    # CI 包与正式 Release 包同包名、同签名、versionCode 递增, 可直接覆盖安装正式版。
+    # 不带 appIdSuffix, 确保 applicationId 与正式版一致 (io.github.asukayaka.animated.tv)。
     ;;
   *) echo "unsupported ANDROID_TV_BUILD_VARIANT: $build_variant" >&2; exit 1 ;;
 esac

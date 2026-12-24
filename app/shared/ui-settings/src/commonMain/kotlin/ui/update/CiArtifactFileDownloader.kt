@@ -48,11 +48,13 @@ class CiArtifactFileDownloader(
 
     override suspend fun download(packages: List<DownloadPackage>, saveDir: SystemPath): SystemPath? {
         val pkg = packages.single()
-        val fileName = Url(pkg.sources.single()).parameters["name"] ?: pkg.fileName.removeSuffix(".zip")
-        val dir = saveDir.resolve(fileName)
-        val archive = dir.resolve("$fileName.zip")
-        val apk = dir.resolve(fileName)
-        val partialApk = dir.resolve("$fileName.part")
+        val artifactName = Url(pkg.sources.single()).parameters["name"] ?: pkg.fileName.removeSuffix(".zip")
+        // 系统安装器/文件管理器按 .apk 后缀识别安装包; 落盘文件名始终以 .apk 结尾。
+        val apkFileName = artifactName.removeSuffix(".apk") + ".apk"
+        val dir = saveDir.resolve(artifactName.removeSuffix(".apk"))
+        val archive = dir.resolve("$artifactName.zip")
+        val apk = dir.resolve(apkFileName)
+        val partialApk = dir.resolve("$apkFileName.part")
         dir.createDirectories()
         val digest = pkg.sha256?.removePrefix("sha256:")?.takeIf { it.isNotEmpty() }
         if (withContext(Dispatchers.IO_) { apk.exists() && apk.readBytes().isNotEmpty() }) {

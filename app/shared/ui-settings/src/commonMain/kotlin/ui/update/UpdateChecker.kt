@@ -579,38 +579,11 @@ class UpdateChecker(
     }
 
     /**
-     * Returns true if [candidate] is a newer version than [current].
-     *
-     * Handles semver with optional pre-release suffix, e.g. "4.0.0-beta04".
-     * Stable (no suffix) is considered newer than any pre-release with the same numbers.
+     * 候选版本是否比当前版本新, 规则见 [isAppVersionNewer].
+     * 安装包带 `-tv` 形态后缀、CI 预发布号含日期与 12 位 run ID, 都按数字段比较.
      */
-    private fun isNewerThan(candidate: String, current: String): Boolean {
-        if (candidate == current) return false
-
-        fun parse(v: String): Pair<List<Int>, String> {
-            val dashIdx = v.indexOf('-')
-            return if (dashIdx >= 0) {
-                v.substring(0, dashIdx).split('.').map { it.toIntOrNull() ?: 0 } to
-                        v.substring(dashIdx + 1)
-            } else {
-                v.split('.').map { it.toIntOrNull() ?: 0 } to ""
-            }
-        }
-
-        val (cNums, cPre) = parse(candidate)
-        val (vNums, vPre) = parse(current)
-
-        for (i in 0 until maxOf(cNums.size, vNums.size)) {
-            val c = cNums.getOrElse(i) { 0 }
-            val v = vNums.getOrElse(i) { 0 }
-            if (c != v) return c > v
-        }
-
-        // Same numeric version — stable beats pre-release
-        if (cPre.isEmpty() && vPre.isNotEmpty()) return true  // stable > beta
-        if (cPre.isNotEmpty() && vPre.isEmpty()) return false  // beta < stable
-        return cPre > vPre // both pre-release: compare lexicographically
-    }
+    private fun isNewerThan(candidate: String, current: String): Boolean =
+        isAppVersionNewer(candidate, current)
 
     private companion object {
         private val logger = logger<UpdateChecker>()

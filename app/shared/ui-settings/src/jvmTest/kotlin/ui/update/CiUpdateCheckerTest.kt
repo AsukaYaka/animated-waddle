@@ -53,6 +53,26 @@ class CiUpdateCheckerTest {
     }
 
     @Test
+    fun `per ABI artifact names without apk extension also match`() {
+        val art = GitHubCiArtifact(
+            name = "animated-release-1.0.3-alpha20261224.0000513540052-legacy-arm64-v8a",
+            archiveDownloadUrl = "https://api.github.com/repos/AsukaYaka/animated-waddle/actions/artifacts/11/zip",
+        )
+        val parsed = parseCiArtifact(art)
+        assertEquals("1.0.3-alpha20261224.0000513540052", parsed?.version)
+        assertEquals("arm64-v8a", parsed?.abi)
+    }
+
+    @Test
+    fun `CI newer than release 1_0_2 but not newer than next stable`() {
+        val ci = "1.0.3-alpha20261224.0000513540052"
+        assertTrue(isCiNewer(ci, "1.0.2"))
+        assertTrue(isCiNewer(ci, "1.0.2-tv"))
+        assertFalse(isCiNewer(ci, "1.0.3"))
+        assertFalse(isCiNewer(ci, "1.0.3-tv"))
+    }
+
+    @Test
     fun `artifact metadata identifies download and details URL`() {
         val runUrl = "https://github.com/AsukaYaka/animated-waddle/actions/runs/51344252951"
         val url = ciArtifactUrl(artifact("armeabi-v7a"), runUrl)

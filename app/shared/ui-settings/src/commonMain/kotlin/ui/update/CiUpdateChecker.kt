@@ -52,8 +52,11 @@ internal fun parseCiArtifact(artifact: GitHubCiArtifact): CiNamedArtifact? {
     return CiNamedArtifact(artifact, match.groupValues[1], match.groupValues[2])
 }
 
+/**
+ * CI 上传的 artifact 名为 `animated-release-<版本>-legacy-<abi>`（zip 内为同名 `.apk`），每个 artifact 只含对应架构的一个 APK。
+ */
 private val CI_ARTIFACT_NAME =
-    Regex("""[0-9A-Za-z._-]+-release-(.+)-legacy-(arm64-v8a|armeabi-v7a|x86_64|universal)\.apk""")
+    Regex("""[0-9A-Za-z._-]+-release-(.+)-legacy-(arm64-v8a|armeabi-v7a|x86_64|universal)(?:\.apk)?""")
 
 /** 优先已安装设备支持的专包，找不到时才使用 universal。 */
 internal fun selectCiArtifact(
@@ -67,20 +70,13 @@ internal fun selectCiArtifact(
     return available.firstOrNull { it.abi == "universal" }
 }
 
-internal fun isCiNewer(candidate: String, current: String): Boolean {
-    if (candidate == current) return false
-    val candidateParts = parseCiVersion(candidate)
-    val currentParts = parseCiVersion(current)
-    for (index in 0 until maxOf(candidateParts.size, currentParts.size)) {
-        val left = candidateParts.getOrElse(index) { 0 }
-        val right = currentParts.getOrElse(index) { 0 }
-        if (left != right) return left > right
-    }
-    return false
-}
-
-private fun parseCiVersion(version: String): List<Int> =
-    Regex("""\d+""").findAll(version).map { it.value.toIntOrNull() ?: 0 }.toList()
+/**
+ * CI 版本比较与正式版共用同一套规则 ([isAppVersionNewer]):
+ * `1.0.3-alpha20261224.0000513540052` 比 `1.0.2` (或 `1.0.2-tv`) 新, 但比 `1.0.3` 正式版旧;
+ * 12 位 run ID 超过 Int 上限, 由 [isAppVersionNewer] 按 Long 数字段比较.
+ */
+internal fun isCiNewer(candidate: String, current: String): Boolean =
+    isAppVersionNewer(candidate, current)
 
 /** 该版本是否来自 Actions Artifact，决定下载时需要 token 及 ZIP 解包。 */
 internal fun NewVersion.isCiArtifact(): Boolean =

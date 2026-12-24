@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -48,9 +49,25 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - name: Compute build version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version="1.0.1-alpha$(date -u +%Y%m%d).$(printf '%012d' "${GITHUB_RUN_ID}")"
+          set -euo pipefail
+          # CI 版本号是「下一个正式版」的预发布: 基础版本取最新 Release 的修订号 +1,
+          # 高于当前最新正式版 (如 1.0.2), 低于下一个正式版 (如 1.0.3)。
+          latest_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          latest="${latest_tag#v}"
+          if [[ ! "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            latest="1.0.2"
+          fi
+          IFS='.' read -r major minor patch <<< "$latest"
+          next_patch="$((patch + 1))"
+          version="${major}.${minor}.${next_patch}-alpha$(date -u +%Y%m%d).$(printf '%012d' "${GITHUB_RUN_ID}")"
+          # versionCode 用 UTC 分钟时间戳（远大于历史固定值 50406），CI 包与正式版可互相覆盖安装。
           code=$(( $(date -u +%s) / 60 ))
+          if (( code <= 50406 )); then
+            code=$(( 50407 + GITHUB_RUN_NUMBER ))
+          fi
           echo "ANDROID_TV_VERSION_NAME=$version" >> "$GITHUB_ENV"
           echo "ANDROID_TV_VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -66,21 +83,41 @@ jobs:
           BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
           BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
         run: bash scripts/android-tv-ci.sh
-      - name: Prepare artifact names
+      - name: Prepare per-ABI artifact folders
         run: |
           set -euo pipefail
           variant='${{ env.ANDROID_TV_BUILD_VARIANT }}'
           out="app/android/build/outputs/apk/defaultTv/${variant}"
-          mkdir -p build/android-tv-artifacts
+          root="build/android-tv-artifacts"
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            mkdir -p "$root/$abi"
+          done
           for apk in "$out"/*.apk; do
             base="$(basename "$apk")"
             abi="${base#android-default-tv-}"
             abi="${abi%-${variant}.apk}"
-            cp "$apk" "build/android-tv-artifacts/animated-${variant}-${{ steps.version.outputs.version }}-legacy-$abi.apk"
+            mkdir -p "$root/$abi"
+            cp "$apk" "$root/$abi/animated-${variant}-${{ steps.version.outputs.version }}-legacy-$abi.apk"
           done
-          ls -l build/android-tv-artifacts
+          ls -R "$root"
+      # 每个 ABI 单独上传一个 artifact (zip 内只有一个 APK), 与应用内 CiUpdateChecker 的按架构选包、解包唯一 APK 逻辑对应。
       - uses: actions/upload-artifact@v4
         with:
-          name: animated-android-tv-${{ env.ANDROID_TV_BUILD_VARIANT }}-${{ steps.version.outputs.version }}
-          path: build/android-tv-artifacts/*.apk
+          name: animated-release-${{ steps.version.outputs.version }}-legacy-arm64-v8a
+          path: build/android-tv-artifacts/arm64-v8a/*.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animated-release-${{ steps.version.outputs.version }}-legacy-armeabi-v7a
+          path: build/android-tv-artifacts/armeabi-v7a/*.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animated-release-${{ steps.version.outputs.version }}-legacy-x86_64
+          path: build/android-tv-artifacts/x86_64/*.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animated-release-${{ steps.version.outputs.version }}-legacy-universal
+          path: build/android-tv-artifacts/universal/*.apk
           retention-days: 30
