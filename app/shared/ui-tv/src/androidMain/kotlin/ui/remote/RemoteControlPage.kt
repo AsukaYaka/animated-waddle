@@ -8716,15 +8716,29 @@ private val UPDATE_SCRIPT = """
     // 分类列表「维护」那一行: 下载安装中是进度那一句, 查到新版本用主题色写出来, 平时是电视上的版本
     window.setNote('maintain', 0, j.busy && j.text ? j.text : d.latest ? T('有新版本 {0}', d.latest.name)
       : d.current ? T('当前版本：{0}', d.current) : '', !!(j.busy || d.latest));
+    var ch = d.channel || 'stable';
+    var tokSet = !!d.ciTokenSet;
     var h = '<div class="card set-card"><div class="set-title">' + T('应用更新') + '</div>' +
       '<p class="upd-line">' + T('当前版本：{0}', esc(d.current)) + '</p>';
+    // 更新通道: 每日构建 (CI) 或 正式版
+    h += '<div class="seg upd-ch-seg" style="margin:10px 0">' +
+      '<button type="button" data-upd-ch="alpha" class="' + (ch === 'alpha' ? 'on' : '') + '">' + T('每日构建（CI）') + '</button>' +
+      '<button type="button" data-upd-ch="stable" class="' + (ch === 'stable' ? 'on' : '') + '">' + T('正式版') + '</button></div>';
+    // GitHub Token (CI 包下载需要): 密码框不回显明文, 只显示是否已设置与末 4 位
+    h += '<div class="upd-token-box"><label class="look-ld"><span>' + T('GitHub Token') + '</span>' +
+      '<input type="password" data-upd-token autocomplete="off" placeholder="' +
+      esc(tokSet ? T('已设置（{0}），粘贴新 Token 可覆盖', d.ciTokenHint || '') : T('粘贴 Token（github_pat_… 或 ghp_…）')) + '"></label>' +
+      '<div class="row" style="margin-top:6px">' +
+      '<button type="button" class="' + (tokSet ? 'ghost' : 'primary') + '" data-upd-tok="save">' + T('保存 Token') + '</button>' +
+      (tokSet ? '<button type="button" class="ghost" data-upd-tok="clear">' + T('清除 Token') + '</button>' : '') +
+      '</div><p class="hint">' + T('每日构建（CI）包存在 GitHub Actions 里，下载需要只读 Token（只需 Actions 读取或 public_repo 权限）。保存一次即可，之后电视自动更新和本网页通用。') + '</p></div>';
     // 上次安装的结果: 开始上传新的就不再显示 (服务端在上传收齐、开始安装时才清掉它)
     if (d.last && !up) h += '<p class="upd-line ' + (d.last.ok ? 'upd-ok' : 'upd-bad') + '">' + esc(d.last.text) + '</p>';
     // GitHub 连不上时电视逐个试镜像 (每个最长 20 秒), 服务端给「GitHub 连不上，正在查镜像 2/4」
     if (d.checking) h += '<p class="hint">' + esc(d.checkText || T('正在检查更新…')) + '</p>';
     else if (d.checkError) h += '<p class="upd-line upd-bad">' + esc(d.checkError) + '</p>';
     else if (d.latest) {
-      h += '<p class="upd-line">' + T('最新版本：{0}', esc(d.latest.name)) + '</p>';
+      h += '<p class="upd-line">' + (d.latest.ci ? T('最新 CI 版本：{0}', esc(d.latest.name)) : T('最新版本：{0}', esc(d.latest.name))) + '</p>';
       if (d.latest.notes.length) {
         h += '<ul class="upd-notes">' + d.latest.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
       }
@@ -8789,7 +8803,47 @@ private val UPDATE_SCRIPT = """
     h += '<p class="hint">' + T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Animated 会关闭，在电视上重新打开即可。') + '</p></div>';
     setHtml(box, h);
   }
+  // 正在 Token 输入框里打字时不因后台 1 秒轮询把输入框内容刷掉
+  var origRender = render;
+  render = function (d) {
+    var active = document.activeElement;
+    if (active && active.hasAttribute && active.hasAttribute('data-upd-token') && box.contains(active)) {
+      var saved = active.value;
+      origRender(d);
+      var inp = box.querySelector('[data-upd-token]');
+      if (inp) { inp.value = saved; try { inp.focus(); } catch (_) {} }
+      return;
+    }
+    origRender(d);
+  };
   box.addEventListener('click', function (e) {
+    var chBtn = e.target.closest('[data-upd-ch]');
+    if (chBtn && !chBtn.disabled) {
+      var wantCh = chBtn.getAttribute('data-upd-ch');
+      err = null;
+      post('api/update/channel', { channel: wantCh }).then(function (r) {
+        if (!r.ok && r.message) { showErr(r.message); return; }
+        toast(r.message);
+        load();
+        setTimeout(function () { post('api/update/check', {}).then(function () { load(); }); }, 300);
+      }).catch(function () { showErr(netErr()); });
+      return;
+    }
+    var tokBtn = e.target.closest('[data-upd-tok]');
+    if (tokBtn && !tokBtn.disabled) {
+      var act = tokBtn.getAttribute('data-upd-tok');
+      var inp = box.querySelector('[data-upd-token]');
+      var val = inp ? inp.value.trim() : '';
+      if (act === 'save' && !val) { showErr(T('请先粘贴 GitHub Token')); return; }
+      tokBtn.disabled = true;
+      err = null;
+      post('api/update/token', act === 'clear' ? { clear: '1' } : { token: val }).then(function (r) {
+        if (!r.ok && r.message) showErr(r.message);
+        else toast(r.message || T('已保存'));
+        load();
+      }).catch(function () { showErr(netErr()); });
+      return;
+    }
     var b = e.target.closest('[data-upd]');
     if (!b || b.disabled) return;
     var a = b.getAttribute('data-upd');

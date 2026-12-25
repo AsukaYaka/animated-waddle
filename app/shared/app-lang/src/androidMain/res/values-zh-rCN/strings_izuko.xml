@@ -3003,4 +3003,17 @@
     <string name="touch_phone_remote_download_episode">下载第 %1$s 话到电视</string>
     <string name="touch_phone_remote_downloads_outdated">电视上的 Animated 版本过旧，更新后才能在此管理电视上的下载。</string>
     <string name="touch_phone_remote_open_details_on_tv">在电视上打开详情页</string>
+    <string name="tv_settings_ci_token_title">GitHub Token（CI 测试包）</string>
+    <string name="tv_settings_ci_token_set">已设置</string>
+    <string name="tv_settings_ci_token_not_set">未设置</string>
+    <string name="tv_settings_ci_token_desc_unset">下载 GitHub Actions 的每日构建（CI）安装包需要只读 Token。用手机扫右侧二维码在网页控制台填写，或按确定在本机输入。</string>
+    <string name="tv_settings_ci_token_desc_set">已保存用于下载 CI 测试包的 GitHub Token。按确定可修改。</string>
+    <string name="tv_settings_ci_token_saved_toast">GitHub Token 已保存</string>
+    <string name="ci_token_dialog_title">配置 GitHub Token（下载 CI 测试包）</string>
+    <string name="ci_token_scan_hint">在手机上填写更方便，保存后电视会自动继续下载：</string>
+    <string name="ci_token_step1">1. 手机与电视连同一 Wi-Fi，用相机扫码（或打开右侧地址）</string>
+    <string name="ci_token_step2">2. 在「应用更新」里粘贴 Token 并保存</string>
+    <string name="ci_token_auto_resume">保存后本窗口自动关闭并继续下载</string>
+    <string name="ci_token_manual_on_tv">在电视上输入</string>
+    <string name="ci_token_back_to_qr">返回扫码填写</string>
 </resources>

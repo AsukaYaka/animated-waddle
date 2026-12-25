@@ -15,7 +15,7 @@ package me.him188.ani.app.ui.remote
  * 按块分成几个函数, 免得单个方法的字节码超过 JVM 64KB 上限.
  */
 internal val REMOTE_I18N_TABLE: List<RemoteText>
-    get() = part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() + part9() + part10() + part11() + part12() + part13() + part14() + part15() + part16() + part17() + deviceMigrationTexts() + mirrorTexts() + webDavTexts() + localFolderTexts() + webLoginTexts() + feedbackTexts() + pendingCollectionsTexts() + sourcesTabTexts() + settingsRecentTexts() + togetherTexts() + danmakuServerTexts() + noticeTexts() + networkDiagnosisTexts() + sourceTypeTexts() + subscribeSettingsTexts() + bangumiRoutesTexts() + danmakuRulesTexts()
+    get() = part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() + part9() + part10() + part11() + part12() + part13() + part14() + part15() + part16() + part17() + deviceMigrationTexts() + ciUpdateTexts() + mirrorTexts() + webDavTexts() + localFolderTexts() + webLoginTexts() + feedbackTexts() + pendingCollectionsTexts() + sourcesTabTexts() + settingsRecentTexts() + togetherTexts() + danmakuServerTexts() + noticeTexts() + networkDiagnosisTexts() + sourceTypeTexts() + subscribeSettingsTexts() + bangumiRoutesTexts() + danmakuRulesTexts()
 
 private fun part1() = listOf(
     RemoteText("这个地址没换到登录凭据，多半是过期了或者已经用过一次。请重新开始一次。", "That address did not yield login credentials, most likely because it expired or was already used. Please start over.", "這個地址沒換到登錄憑據，多半是過期了或者已經用過一次。請重新開始一次。", "這個網址沒換到登入憑證，多半是過期了或者已經用過一次。請重新開始一次。"),
@@ -1724,4 +1724,27 @@ private fun part17() = listOf(
     RemoteText("只有看过的番能重温", "Only watched titles can be rewatched", "只有看過的番能重溫", "只有看過的番能重溫"),
     RemoteText("这部还有看过记录没同步到 Bangumi，同步完再开始重温", "Some watched episodes of this title haven’t synced to Bangumi yet. Start the rewatch after they sync.", "這部還有看過紀錄沒同步到 Bangumi，同步完再開始重溫", "這部還有看過紀錄沒同步到 Bangumi，同步完再開始重溫"),
     RemoteText("开始重温失败，请重试", "Couldn’t start the rewatch. Please try again.", "開始重溫失敗，請重試", "開始重溫失敗，請重試"),
+)
+
+
+// CI 应用更新卡片 (Token 与通道)
+private fun ciUpdateTexts() = listOf(
+    RemoteText("每日构建（CI）", "Daily build (CI)", "每日建構（CI）", "每日建置（CI）"),
+    RemoteText("正式版", "Stable", "正式版", "正式版"),
+    RemoteText("GitHub Token", "GitHub Token", "GitHub Token", "GitHub Token"),
+    RemoteText("已设置（{0}），粘贴新 Token 可覆盖", "Set ({0}) — paste a new token to replace", "已設定（{0}），貼上新 Token 可覆蓋", "已設定（{0}），貼上新 Token 可覆蓋"),
+    RemoteText("粘贴 Token（github_pat_… 或 ghp_…）", "Paste token (github_pat_… or ghp_…)", "貼上 Token（github_pat_… 或 ghp_…）", "貼上 Token（github_pat_… 或 ghp_…）"),
+    RemoteText("保存 Token", "Save token", "儲存 Token", "儲存 Token"),
+    RemoteText("清除 Token", "Clear token", "清除 Token", "清除 Token"),
+    RemoteText("每日构建（CI）包存在 GitHub Actions 里，下载需要只读 Token（只需 Actions 读取或 public_repo 权限）。保存一次即可，之后电视自动更新和本网页通用。", "Daily (CI) builds are hosted on GitHub Actions and need a read-only token (Actions read or public_repo scope) to download. Saved once and shared with TV auto-update and this console.", "每日建構（CI）包存在 GitHub Actions 裡，下載需要唯讀 Token（只需 Actions 讀取或 public_repo 權限）。儲存一次即可，之後電視自動更新和本網頁通用。", "每日建置（CI）套件存放在 GitHub Actions，下載需要唯讀 Token（只需 Actions 讀取或 public_repo 權限）。儲存一次即可，之後電視自動更新和本網頁通用。"),
+    RemoteText("最新 CI 版本：{0}", "Latest CI version: {0}", "最新 CI 版本：{0}", "最新 CI 版本：{0}"),
+    RemoteText("请先粘贴 GitHub Token", "Paste your GitHub token first", "請先貼上 GitHub Token", "請先貼上 GitHub Token"),
+    RemoteText("下载每日构建（CI）安装包需要先保存 GitHub Token：请在上方「GitHub Token」框里粘贴并点「保存」。", "Downloading daily (CI) packages requires a GitHub token: paste it in the GitHub Token box above and tap Save.", "下載每日建構（CI）安裝包需要先儲存 GitHub Token：請在上方「GitHub Token」框裡貼上並點「儲存」。", "下載每日建置（CI）安裝套件需要先儲存 GitHub Token：請在上方「GitHub Token」框裡貼上並點「儲存」。"),
+    RemoteText("检查失败：{0}", "Check failed: {0}", "檢查失敗：{0}", "檢查失敗：{0}"),
+    RemoteText("请先粘贴 GitHub Token，或勾选「清除已保存的 Token」", "Paste a GitHub token first, or choose to clear the saved token", "請先貼上 GitHub Token，或選擇清除已儲存的 Token", "請先貼上 GitHub Token，或選擇清除已儲存的 Token"),
+    RemoteText("已清除 GitHub Token", "GitHub token cleared", "已清除 GitHub Token", "已清除 GitHub Token"),
+    RemoteText("GitHub Token 已保存。现在可以直接点「检查更新」或「下载并安装」。", "GitHub token saved. You can now tap Check for updates or Download and install.", "GitHub Token 已儲存。現在可以直接點「檢查更新」或「下載並安裝」。", "GitHub Token 已儲存。現在可以直接點「檢查更新」或「下載並安裝」。"),
+    RemoteText("未知的更新通道", "Unknown update channel", "未知的更新通道", "未知的更新通道"),
+    RemoteText("已切换到每日构建（CI）通道，点「检查更新」获取最新测试包", "Switched to daily (CI) channel. Tap Check for updates to get the latest test build", "已切換到每日建構（CI）通道，點「檢查更新」獲取最新測試包", "已切換到每日建置（CI）通道，點「檢查更新」取得最新測試版"),
+    RemoteText("已切换到正式版通道", "Switched to the stable channel", "已切換到正式版通道", "已切換到正式版通道"),
 )

@@ -3042,4 +3042,17 @@
     <string name="touch_phone_remote_download_episode">Download episode %1$s to the TV</string>
     <string name="touch_phone_remote_downloads_outdated">Animated on the TV is too old for managing its downloads from here. Update Animated on the TV.</string>
     <string name="touch_phone_remote_open_details_on_tv">Open details on the TV</string>
+    <string name="tv_settings_ci_token_title">GitHub Token (CI builds)</string>
+    <string name="tv_settings_ci_token_set">Configured</string>
+    <string name="tv_settings_ci_token_not_set">Not set</string>
+    <string name="tv_settings_ci_token_desc_unset">Downloading daily CI builds from GitHub Actions requires a token. Scan the QR code to enter it in the Web Console, or press OK to enter it on this TV.</string>
+    <string name="tv_settings_ci_token_desc_set">A GitHub token for downloading CI builds is saved. Press OK to update it.</string>
+    <string name="tv_settings_ci_token_saved_toast">GitHub Token saved</string>
+    <string name="ci_token_dialog_title">GitHub Token for CI builds</string>
+    <string name="ci_token_scan_hint">Scan with your phone to fill it in — TV will resume automatically:</string>
+    <string name="ci_token_step1">1. Connect your phone to the same Wi-Fi and scan the QR code (or open the address on the right)</string>
+    <string name="ci_token_step2">2. Paste your Token under &quot;App update&quot; and save</string>
+    <string name="ci_token_auto_resume">The dialog closes and download resumes once saved</string>
+    <string name="ci_token_manual_on_tv">Enter on this TV</string>
+    <string name="ci_token_back_to_qr">Back to QR code</string>
 </resources>

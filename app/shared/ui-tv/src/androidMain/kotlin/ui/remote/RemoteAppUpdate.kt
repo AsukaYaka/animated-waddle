@@ -46,6 +46,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
+import me.him188.ani.app.data.network.protocol.ReleaseClass
+import me.him188.ani.app.ui.update.AppCiUpdateSupport
+import me.him188.ani.app.ui.update.CiUpdateChecker
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.get
@@ -290,6 +293,8 @@ internal actual object RemoteAppUpdate {
                 request.path == "api/update" && get -> status()
                 !post -> null
                 request.path == "api/update/check" -> startCheck()
+                request.path == "api/update/token" -> saveToken(request)
+                request.path == "api/update/channel" -> setChannel(request)
                 request.path == "api/update/install" -> startDownloadInstall(request)
                 request.path == "api/update/permission" -> openPermission()
                 request.path == "api/update/upload/start" -> uploadStart(request)
@@ -330,10 +335,15 @@ internal actual object RemoteAppUpdate {
                 put("checkText", tr("GitHub 连不上，正在查镜像 {0}/{1}", it.index, it.total))
             }
             put("checked", checked)
+            put("channel", currentChannelName())
+            val tok = currentCiToken()
+            put("ciTokenSet", tok.isNotEmpty())
+            put("ciTokenHint", if (tok.length > 4) "…" + tok.takeLast(4) else if (tok.isNotEmpty()) "已设置" else "")
             checkError?.let { put("checkError", it) }
             latest?.let { v ->
                 putJsonObject("latest") {
                     put("name", v.name)
+                    put("ci", v.downloadUrlAlternatives.any { "/actions/artifacts/" in it })
                     putJsonArray("notes") { v.majorChanges.forEach { add(it) } }
                 }
             }
@@ -464,12 +474,20 @@ internal actual object RemoteAppUpdate {
                 val koin = KoinPlatform.getKoin()
                 val releaseClass = koin.get<SettingsRepository>().updateSettings.flow.first().releaseClass
                 val mirrors = koin.get<GitHubDownloadMirrors>()
-                val found = UpdateChecker(koin.get<HttpClientProvider>().get(), mirrors::sourcesOf)
-                    .checkLatestVersion(releaseClass, onProgress = { checkProgress = it })
-                // 下载线路 = 原地址与各个镜像, 按域名列给网页挑 (第一个是原地址)
-                lineHosts = found?.downloadUrlAlternatives?.firstOrNull()?.let { url ->
-                    runCatching { mirrors.sourcesOf(url).map(::hostOf).distinct() }.getOrNull()
-                }.orEmpty()
+                val found = if (releaseClass == ReleaseClass.ALPHA) {
+                    AppCiUpdateSupport().checker().checkLatestVersion(onProgress = { checkProgress = it })
+                } else {
+                    UpdateChecker(koin.get<HttpClientProvider>().get(), mirrors::sourcesOf)
+                        .checkLatestVersion(ReleaseClass.STABLE, onProgress = { checkProgress = it })
+                }
+                // 下载线路: 正式版 release 包可选镜像; CI 包走 GitHub API 直连 (带 token)
+                lineHosts = if (releaseClass == ReleaseClass.ALPHA) {
+                    emptyList()
+                } else {
+                    found?.downloadUrlAlternatives?.firstOrNull()?.let { url ->
+                        runCatching { mirrors.sourcesOf(url).map(::hostOf).distinct() }.getOrNull()
+                    }.orEmpty()
+                }
                 latest = found
                 checkError = null
                 logger.info { "Remote update check: latest=${found?.name}, lines=$lineHosts" }
@@ -478,7 +496,7 @@ internal actual object RemoteAppUpdate {
             } catch (e: Exception) {
                 logger.warn(e) { "Remote update check failed" }
                 // 抛出来的是查 GitHub 的那个错误, 这时镜像也都试过了 (见 UpdateChecker.checkLatestVersion)
-                checkError = tr("检查失败：GitHub {0}，镜像也没查到", updateErrorReason(e))
+                checkError = tr("检查失败：{0}", updateErrorReason(e))
             } finally {
                 checked = true
                 checking = false
@@ -492,8 +510,12 @@ internal actual object RemoteAppUpdate {
     private fun startDownloadInstall(request: LanHttpRequest): JsonObject {
         val ver = latest ?: return result(false, tr("先检查更新"))
         val ctx = context ?: return result(false, NOT_READY)
+        val isCi = ver.downloadUrlAlternatives.any { "/actions/artifacts/" in it }
+        if (isCi && currentCiToken().isEmpty()) {
+            return result(false, tr("下载每日构建（CI）安装包需要先保存 GitHub Token：请在上方「GitHub Token」框里粘贴并点「保存」。"))
+        }
         needPermission(ctx, request)?.let { return it }
-        val line = request.formFields()["line"].orEmpty()
+        val line = if (isCi) "" else request.formFields()["line"].orEmpty()
         if (line.isNotEmpty() && line !in lineHosts) return result(false, tr("这条下载线路用不了了，换一条再试"))
         synchronized(lock) {
             if (state.phase in BUSY) return result(false, tr("正在安装，等这次完成后再试"))
@@ -506,7 +528,7 @@ internal actual object RemoteAppUpdate {
         }
         job = scope.launch {
             val file = try {
-                download(ver, line)
+                if (isCi) downloadCiArtifact(ver) else download(ver, line)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -524,6 +546,107 @@ internal actual object RemoteAppUpdate {
             install(ctx, file, verified.versionName, pkg = null)
         }
         return result(true, "")
+    }
+
+    /**
+     * 从 GitHub Actions 下载 CI Artifact (zip) 并解压出 APK: 与 [AppUpdateViewModel] 的应用内 CI 下载用同一个
+     * [AppCiUpdateSupport] 下载器 (带 token 鉴权、SHA-256 校验与解压), 进度接到本控制台的进度条与状态文案上.
+     */
+    private suspend fun downloadCiArtifact(ver: NewVersion): File {
+        val support = AppCiUpdateSupport()
+        val saveDir = KoinPlatform.getKoin().get<UpdateManager>().saveDir
+        saveDir.createDirectories()
+        val sources = support.downloadSources(ver)
+        val pkg = support.downloadPackage(ver, sources)
+        val downloader = support.downloader()
+        val progress = scope.launch {
+            downloader.stage.collect { stage ->
+                val transferring = stage as? FileDownloadStage.Transferring
+                val fraction = transferring?.totalBytes?.let { total -> transferring.downloadedBytes.toFloat() / total }
+                synchronized(lock) {
+                    if (state.phase == Phase.DOWNLOADING) state = state.copy(progress = fraction, download = stage)
+                }
+            }
+        }
+        return try {
+            val path = downloader.download(listOf(pkg), saveDir)
+                ?: throw DownloadFailure(tr("已有别的下载在进行"), null)
+            path.toFile()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw DownloadFailure(updateErrorReason(e), e)
+        } finally {
+            progress.cancel()
+        }
+    }
+
+    @Volatile
+    private var cachedChannelName: String = "stable"
+
+    @Volatile
+    private var cachedCiToken: String = ""
+
+    private fun refreshChannelAndTokenCache() {
+        try {
+            val settings = KoinPlatform.getKoin().get<SettingsRepository>()
+            val ch = kotlinx.coroutines.runBlocking { settings.updateSettings.flow.first() }.releaseClass
+            cachedChannelName = if (ch == ReleaseClass.ALPHA) "alpha" else "stable"
+            val tok = kotlinx.coroutines.runBlocking { settings.debugSettings.flow.first() }.devBuildGitHubToken.trim()
+            cachedCiToken = tok
+        } catch (_: Exception) {
+            // 读设置失败时沿用上次缓存
+        }
+    }
+
+    private fun currentChannelName(): String {
+        refreshChannelAndTokenCache()
+        return cachedChannelName
+    }
+
+    private fun currentCiToken(): String {
+        refreshChannelAndTokenCache()
+        return cachedCiToken
+    }
+
+    /** 网页保存 / 清除 GitHub Token (存到 debugSettings.devBuildGitHubToken, 与应用内更新器共用). */
+    private fun saveToken(request: LanHttpRequest): JsonObject {
+        val fields = request.formFields()
+        val raw = fields["token"].orEmpty().trim()
+        val clear = fields["clear"] == "1"
+        if (!clear && raw.isEmpty()) return result(false, tr("请先粘贴 GitHub Token，或勾选「清除已保存的 Token」"))
+        val koin = KoinPlatform.getKoin()
+        val settings = koin.get<SettingsRepository>()
+        val newVal = if (clear) "" else raw
+        cachedCiToken = newVal
+        scope.launch {
+            try {
+                settings.debugSettings.update { copy(devBuildGitHubToken = newVal) }
+                logger.info { "Remote update: GitHub token " + (if (clear) "cleared" else "saved") }
+            } catch (e: Exception) {
+                logger.warn(e) { "Remote update: failed to save GitHub token" }
+            }
+        }
+        return result(true, if (clear) tr("已清除 GitHub Token") else tr("GitHub Token 已保存。现在可以直接点「检查更新」或「下载并安装」。"))
+    }
+
+    /** 网页切换更新通道: alpha = 每日构建 (CI 包), stable = 正式版 */
+    private fun setChannel(request: LanHttpRequest): JsonObject {
+        val ch = request.formFields()["channel"].orEmpty()
+        if (ch != "alpha" && ch != "stable") return result(false, tr("未知的更新通道"))
+        val cls = if (ch == "alpha") ReleaseClass.ALPHA else ReleaseClass.STABLE
+        cachedChannelName = ch
+        val settings = KoinPlatform.getKoin().get<SettingsRepository>()
+        scope.launch {
+            settings.updateSettings.update { copy(releaseClass = cls) }
+        }
+        synchronized(lock) {
+            latest = null
+            checked = false
+            checkError = null
+            lineHosts = emptyList()
+        }
+        return result(true, if (cls == ReleaseClass.ALPHA) tr("已切换到每日构建（CI）通道，点「检查更新」获取最新测试包") else tr("已切换到正式版通道"))
     }
 
     /** 下载没成: [text] 是给网页的一句话 (每条线路各自的原因, 见 [downloadFailureText]) */

@@ -166,6 +166,7 @@ import me.him188.ani.app.ui.settings.tabs.media.pickSettingsBackupFile
 import me.him188.ani.app.ui.settings.tabs.media.saveSettingsBackupFile
 import me.him188.ani.app.ui.update.AppUpdatePresentation
 import me.him188.ani.app.ui.update.AppUpdateState
+import me.him188.ani.app.ui.update.CiGitHubTokenDialog
 import me.him188.ani.app.ui.update.UpdateCheckProgress
 import me.him188.ani.app.ui.update.UpdatePromptState
 import kotlin.time.Duration.Companion.milliseconds
@@ -183,6 +184,7 @@ internal object TvAppSettingKeys {
     val loginPath = TvSettingKey.Live("loginPath") { GlobalKoin.get<BangumiEndpointProvider>().loginPath }
     val update = TvSettingKey.Stored("update") { it.updateSettings }
     val updatePresentation = TvSettingKey.Live("updatePresentation") { deps -> deps.appUpdate.presentationFlow }
+    val ciTokenPresent = TvSettingKey.Live("ciTokenPresent") { deps -> GlobalKoin.get<SettingsRepository>().debugSettings.flow.map { it.devBuildGitHubToken.isNotBlank() } }
     val updateChecked = TvSettingKey.Live("updateChecked") { deps -> deps.updateChecked }
     val metered = TvSettingKey.Live("metered") { GlobalKoin.get<MeteredNetworkDetector>().isMeteredNetworkFlow }
 
@@ -566,6 +568,41 @@ internal fun TvSettingsItemsBuilder.updateItems() {
             else tvText(Lang.tv_settings_update_type_stable_description)
         },
     )
+    val ciTokenPresent = TvAppSettingKeys.ciTokenPresent
+    val consoleUrl = TvSettingKeys.consoleUrl
+    action(
+        title = Lang.tv_settings_ci_token_title,
+        keys = listOf(ciTokenPresent, consoleUrl),
+        value = { v -> v[ciTokenPresent]?.let { tvText(if (it) Lang.tv_settings_ci_token_set else Lang.tv_settings_ci_token_not_set) } },
+        details = { v ->
+            v[ciTokenPresent]?.let {
+                if (it) tvText(Lang.tv_settings_ci_token_desc_set) else tvText(Lang.tv_settings_ci_token_desc_unset)
+            }
+        },
+        qr = { v ->
+            val url = v[consoleUrl]?.url
+            TvQr(url?.let { "$it#settings/maintain" }, caption = tvText(Lang.tv_settings_ci_token_title), console = "settings/maintain")
+        },
+    ) { v ->
+        listOf(
+            TvSettingsEdit.Run { env ->
+                env.show(TvSettingsOverlay.Dialog { dismiss ->
+                    CiGitHubTokenDialog(
+                        onSave = { token ->
+                            dismiss()
+                            env.deps.appUpdate.saveCiToken(token)
+                            env.toast(getStringOffMain(Lang.tv_settings_ci_token_saved_toast))
+                            val ready = env.deps.appUpdate.presentationFlow.value
+                            if (ready.newVersion != null && ready.state !is AppUpdateState.Downloading && ready.state !is AppUpdateState.Installing) {
+                                UpdatePromptState.requestDownload(ready.newVersion!!.name)
+                            }
+                        },
+                        onDismiss = dismiss,
+                    )
+                })
+            },
+        )
+    }
     link(Lang.settings_update_view_changelog) { AniHelperDestination.RELEASE_PREFIX + currentAniBuildConfig.versionName }
 }
 

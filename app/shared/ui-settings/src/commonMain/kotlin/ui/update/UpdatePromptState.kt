@@ -28,6 +28,9 @@ val LocalAppUpdateViewModel = staticCompositionLocalOf<AppUpdateViewModel?> { nu
  * - [dismissedDownload]: 用户在动作面板里按 ✕ 收起的那一版 (同下载卡上按「取消」: 那一格不再显示). 再按「自动更新」清掉.
  */
 object UpdatePromptState {
+    /** Web 控制台地址流 (由有控制台的 TV 层注入 [me.him188.ani.app.ui.remote.TvRemoteControl.url] 等), 供缺 Token 弹窗展示扫码地址 */
+    var consoleUrlFlow: StateFlow<String?>? = null
+
     private val _newVersion = MutableStateFlow<NewVersion?>(null)
     val newVersion: StateFlow<NewVersion?> = _newVersion.asStateFlow()
 

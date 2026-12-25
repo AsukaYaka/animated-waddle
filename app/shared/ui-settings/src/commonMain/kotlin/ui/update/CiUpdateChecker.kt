@@ -204,8 +204,9 @@ class AppCiUpdateSupport : KoinComponent {
         token = { settingsRepository.debugSettings.flow.first().devBuildGitHubToken },
     )
 
+    /** Actions Artifact 只能带 token 从 GitHub API 下载; 公共 release 镜像 (gh-proxy 等) 不支持 `/actions/artifacts/` 接口, 直接连原地址. */
     suspend fun downloadSources(version: NewVersion): List<String> =
-        mirrors.sourcesOf(version.downloadUrlAlternatives.single()).distinct()
+        version.downloadUrlAlternatives
 
     fun downloadPackage(version: NewVersion, sources: List<String>): DownloadPackage {
         val url = version.downloadUrlAlternatives.single()

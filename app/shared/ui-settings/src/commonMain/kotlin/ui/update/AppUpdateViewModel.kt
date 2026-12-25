@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -118,12 +120,32 @@ open class AppUpdateViewModel(
 
     private val installPermissionRequestFlow = MutableStateFlow<InstallPermissionRequest?>(null)
     private val ciTokenRequiredFlow = MutableStateFlow(false)
+    @Volatile
+    private var pendingCiVersion: NewVersion? = null
 
     /**
      * 等着安装授权才开始下载的版本 (见 [UpdateInstaller.canInstallNow]), 界面据此问用户要不要去授权.
      */
     val installPermissionRequest: StateFlow<InstallPermissionRequest?> = installPermissionRequestFlow.asStateFlow()
     val ciTokenRequired: StateFlow<Boolean> = ciTokenRequiredFlow.asStateFlow()
+
+    init {
+        // 在网页控制台或电视上填好 GitHub Token 后, 之前因缺 Token 停住的 CI 下载自动接着下.
+        backgroundScope.launch {
+            settingsRepository.debugSettings.flow
+                .map { it.devBuildGitHubToken.trim().isNotBlank() }
+                .distinctUntilChanged()
+                .collect { hasToken ->
+                    if (hasToken && ciTokenRequiredFlow.value) {
+                        ciTokenRequiredFlow.value = false
+                        pendingCiVersion?.let { ver ->
+                            pendingCiVersion = null
+                            startDownload(ver, null)
+                        }
+                    }
+                }
+        }
+    }
 
     val presentationFlow = combine(
         checkResultFlow,
@@ -245,6 +267,25 @@ open class AppUpdateViewModel(
         ciDownloadStateFlow.value = FileDownloaderStats(0f, FileDownloaderState.Idle)
         downloadTasker.launch {
             val settings = updateSettings.first()
+            if (ver.isCiArtifact()) {
+                // CI 包只在应用内下载: 先确认 Token (缺 Token 时弹扫码引导, 填好后 init 监听自动续下), 再确认安装授权, 最后下载.
+                if (ciUpdateSupport.token().isBlank()) {
+                    pendingCiVersion = ver
+                    ciTokenRequiredFlow.value = true
+                    return@launch
+                }
+                pendingCiVersion = null
+                ciTokenRequiredFlow.value = false
+                if (!updateInstaller.canInstallNow()) {
+                    installPermissionRequestFlow.value = InstallPermissionRequest(
+                        version = ver,
+                        offerInstallWithoutPermission = installPermissionSettingsOpened,
+                    )
+                    return@launch
+                }
+                downloadInApp(ver)
+                return@launch
+            }
             if (!settings.inAppDownload) {
                 if (uriHandler == null) {
                     logger.warn { "uriHandler is null, cannot navigate to browser (may happen for auto check)" }
@@ -302,6 +343,7 @@ open class AppUpdateViewModel(
                     FileDownloaderState.Succeed(sources.first(), downloaded!!, true),
                 )
             } catch (e: CancellationException) {
+                ciDownloadStateFlow.value = FileDownloaderStats(0f, FileDownloaderState.Cancelled(e))
                 throw e
             } catch (e: Throwable) {
                 ciDownloadStateFlow.value = FileDownloaderStats(0f, FileDownloaderState.Failed(e))
@@ -395,6 +437,7 @@ open class AppUpdateViewModel(
 
     fun dismissCiTokenRequest() {
         ciTokenRequiredFlow.value = false
+        pendingCiVersion = null
     }
 
     /** 最近一次自动安装的文件, 见 [autoInstall]. */

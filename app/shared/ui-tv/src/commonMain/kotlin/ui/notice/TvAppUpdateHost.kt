@@ -27,6 +27,7 @@ import me.him188.ani.app.domain.foundation.AppForeground
 import me.him188.ani.app.ui.foundation.animation.ProvideAniMotionCompositionLocals
 import me.him188.ani.app.ui.foundation.tv.TvActionPanelRequests
 import me.him188.ani.app.ui.remote.RemoteAppUpdate
+import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.app.ui.update.AppUpdateState
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
@@ -49,6 +50,8 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun BoxScope.TvAppUpdateHost(viewModel: AppUpdateViewModel, inPlayer: Boolean) {
     val scope = rememberCoroutineScope()
+    // 供缺 Token 弹窗展示控制台二维码 (见 CiGitHubTokenDialog)
+    LaunchedEffect(Unit) { UpdatePromptState.consoleUrlFlow = TvRemoteControl.url }
     val presentation by viewModel.presentationFlow.collectAsStateWithLifecycle()
     val state = presentation.state
     val currentInPlayer by rememberUpdatedState(inPlayer)

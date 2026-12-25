@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.update
 
+import io.ktor.http.Url
+
 import me.him188.ani.app.tools.update.FileDownloaderState
 import me.him188.ani.utils.io.name
 
@@ -38,4 +40,16 @@ internal fun settledUpdateState(
  * 只看文件名: [packageUrls] 是这一版的安装包地址, [preparedUrls] 是实际去下的地址 (桌面端会换成别的格式), 两边的文件名都认.
  */
 internal fun isPackageOfVersion(fileName: String, packageUrls: List<String>, preparedUrls: List<String>): Boolean =
-    (packageUrls + preparedUrls).any { it.substringAfterLast("/", "") == fileName }
+    (packageUrls + preparedUrls).any { url ->
+        val expected = packageFileName(url)
+        expected == fileName || (expected != null && expected.removeSuffix(".zip").let { stem -> fileName.startsWith(stem) && fileName.endsWith(".apk") })
+    }
+
+/** 包地址对应的安装包文件名; CI Actions Artifact 的地址是 `/actions/artifacts/<id>/zip?name=<artifact>`, 安装包名取 `name` 参数去掉 `.zip` 加 `.apk`. */
+private fun packageFileName(url: String): String? {
+    if ("/actions/artifacts/" in url) {
+        val artifact = runCatching { Url(url).parameters["name"] }.getOrNull() ?: return null
+        return artifact.removeSuffix(".apk").removeSuffix(".zip") + ".apk"
+    }
+    return url.substringBefore('?').substringAfterLast("/", "")
+}

@@ -79,4 +79,14 @@ class UpdatePackagesTest {
     fun `nothing matches when the version has no packages`() {
         assertFalse(isPackageOfVersion("izuko-1.0.8-arm64-v8a.apk", emptyList(), emptyList()))
     }
+
+    @Test
+    fun `CI artifact zip url matches its extracted apk file name`() {
+        val ciVer = "1.0.3-alpha20261225.000051730785373"
+        val artifact = "animated-release-$ciVer-legacy-arm64-v8a"
+        val urls = listOf("https://api.github.com/repos/x/y/actions/artifacts/17827836913/zip?name=$artifact")
+        assertTrue(isPackageOfVersion("$artifact.apk", urls, urls))
+        // Also tolerate file named without -legacy-abi suffix difference? Strict stem check only accepts matching stem:
+        assertFalse(isPackageOfVersion("animated-release-other-legacy-arm64-v8a.apk", urls, urls))
+    }
 }
