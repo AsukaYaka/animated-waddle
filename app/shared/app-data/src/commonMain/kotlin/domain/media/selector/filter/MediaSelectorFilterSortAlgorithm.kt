@@ -13,12 +13,16 @@ import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.preference.MediaPreference.Companion.ANY_FILTER
 import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.app.data.models.subject.SubjectInfo
+import me.him188.ani.app.domain.media.isFileContainerUnplayableOnThisPlatform
 import me.him188.ani.app.domain.media.selector.MatchMetadata
 import me.him188.ani.app.platform.perf.PerfTimeline
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
 import me.him188.ani.app.domain.media.selector.MediaSelectorContext
 import me.him188.ani.app.domain.media.selector.SubtitleKindPreference
+import me.him188.ani.app.domain.media.selector.TitlePatterns
+import me.him188.ani.app.domain.media.selector.compileUserPatterns
+import me.him188.ani.app.domain.media.selector.isDiscImageTitle
 import me.him188.ani.app.domain.media.selector.UnsafeOriginalMediaAccess
 import me.him188.ani.app.domain.mediasource.MediaListFilter
 import me.him188.ani.app.domain.mediasource.MediaListFilterContext
@@ -104,7 +108,8 @@ class MediaSelectorFilterSortAlgorithm {
             ?.mapNotNullTo(HashSet()) { MediaListFilters.removeSeasonMarkerOrNull(it) }
             .orEmpty()
 
-        val excludedAlliances = compileAlliancePatterns(preference.excludedAlliancePatterns)
+        val excludedAlliances = compileUserPatterns(preference.excludedAlliancePatterns)
+        val titlePatterns = TitlePatterns(preference)
 
         val episodeMatch = if (matchEpisode && episodeInfo != null) {
             EpisodeMatch(
@@ -146,7 +151,7 @@ class MediaSelectorFilterSortAlgorithm {
             val page = splitSeasonMatcher?.memoPageOf(media)
             memo?.get(media, page) ?: filterMedia(
                 media, preference, settings, context, mediaListFilterContext, seasonFilterContext, episodeMatch, splitSeasonMatcher,
-                subjectNames, seriesSubjectNames, seasonlessSubjectNames, excludedAlliances,
+                subjectNames, seriesSubjectNames, seasonlessSubjectNames, excludedAlliances, titlePatterns,
             ).also { memo?.put(media, page, it) }
         }
         return if (episodeMatch != null && splitSeasonMatcher == null) EpisodeNumberingPages.resolve(context, list, filtered) else filtered
@@ -211,16 +216,6 @@ class MediaSelectorFilterSortAlgorithm {
         }
     }
 
-    /**
-     * 用户填的字幕组正则 ([MediaPreference.excludedAlliancePatterns]). 空白的忽略 (空串会匹配所有字幕组),
-     * 不是合法正则的按字面匹配 (设置里随手写的括号之类不该让选源出错). 每条再加上它的简体写法, 与字幕组名的简体写法比 (繁简都认).
-     */
-    private fun compileAlliancePatterns(patterns: List<String>?): List<Regex> =
-        patterns.orEmpty().flatMap { pattern ->
-            val trimmed = pattern.trim().takeIf { it.isNotEmpty() } ?: return@flatMap emptyList()
-            setOf(trimmed, trimmed.toSimplifiedChinese()).map { p -> runCatching { Regex(p) }.getOrElse { Regex.fromLiteral(p) } }
-        }
-
     private val SEASON_TAILING = Regex("""第\s*(?<season>.+)\s*[部季]""")
 
     @Suppress("PrivatePropertyName")
@@ -242,6 +237,7 @@ class MediaSelectorFilterSortAlgorithm {
         seriesSubjectNames: NormalizedNames,
         seasonlessSubjectNames: Set<String>,
         excludedAlliances: List<Regex>,
+        titlePatterns: TitlePatterns,
     ): MaybeExcludedMedia {
         val mediaSubjectName = media.properties.subjectName
         val mediaSubjectNameOrOriginalTitle = mediaSubjectName ?: media.originalTitle
@@ -269,6 +265,8 @@ class MediaSelectorFilterSortAlgorithm {
         val matchedAsSeasonlessSeries = matchedBySeriesEpisodeSort
                 && seasonlessSubjectNames.isNotEmpty()
                 && MediaListFilters.nameForSeasonlessCompare(mediaSubjectNameOrOriginalTitle) in seasonlessSubjectNames
+        // 本篇的页上按本条目的 sort 认领的资源 (TV 后面接着编号的 OVA), 见 claimsAsHostWorkEpisode
+        val matchedAsHostWork = context.claimsAsHostWorkEpisode(media)
 
         // 由下面实现调用, 方便创建 MaybeExcludedMedia
         fun include(): MaybeExcludedMedia {
@@ -296,7 +294,7 @@ class MediaSelectorFilterSortAlgorithm {
                 return exclude(if (episodeMatch.matches(media)) MediaExclusionReason.FromSeriesSeason else MediaExclusionReason.EpisodeMismatch(media.episodeRange))
             }
             val matches = splitSeasonMatch?.matched ?: episodeMatch.matches(media)
-            if (!matches) return exclude(MediaExclusionReason.EpisodeMismatch(media.episodeRange))
+            if (!matches) return exclude(episodeExclusionOf(media))
         }
 
                 if (media.isLocalCache()) {
@@ -309,7 +307,10 @@ class MediaSelectorFilterSortAlgorithm {
             return include() // 本地缓存总是要显示
         }
 
-        if (episodeMatch != null && isPublishedLongBeforeAiring(media.publishedTime, context.episodeInfo?.airDate)) {
+        // iOS 上 mkv 这类放不了的文件
+        if (media.isFileContainerUnplayableOnThisPlatform()) return exclude(MediaExclusionReason.UnsupportedByPlatformPlayer)
+
+        if (episodeMatch != null && isPublishedLongBeforeAiring(media.publishedTime, context.episodeInfo?.airDate, context.subjectInfo?.airDate)) {
             return exclude(MediaExclusionReason.PublishedBeforeAiring)
         }
 
@@ -322,6 +323,10 @@ class MediaSelectorFilterSortAlgorithm {
                 return exclude(MediaExclusionReason.ExcludedAlliance)
             }
         }
+        // 用户写的标题排除 / 包含, 同上
+        if (titlePatterns.excludes(media)) return exclude(MediaExclusionReason.ExcludedTitle)
+        // 光盘原盘: 整张盘认不出哪个文件是哪一集, 播放器不能按集放
+        if (isDiscImageTitle(media.originalTitle)) return exclude(MediaExclusionReason.UnsupportedByPlatformPlayer)
 
         if (settings.hideSingleEpisodeForCompleted
             && context.subjectFinished == true // 还未加载到剧集信息时, 先显示
@@ -344,7 +349,7 @@ class MediaSelectorFilterSortAlgorithm {
 
         val subtitleKind = media.properties.subtitleKind
         if (context.subtitlePreferences != null && subtitleKind != null) {
-            if (context.subtitlePreferences[subtitleKind] == SubtitleKindPreference.HIDE) {
+            if (SidecarSubtitleSources.preferenceOf(media, subtitleKind, context.subtitlePreferences) == SubtitleKindPreference.HIDE) {
                 return exclude(MediaExclusionReason.UnsupportedByPlatformPlayer)
             }
         }
@@ -358,7 +363,7 @@ class MediaSelectorFilterSortAlgorithm {
             // 只有在条目名称不相同的情况下, 才可以考虑续集, 因为续集可能只比前传多一个特殊字符, 能通过 specialEquals.
             if (subjectNames.anyEquals(normalizedMediaSubjectName)) {
                 // contextSubjectNames 与条目名称相同, 肯定不能排除它
-            } else if (!matchedAsSeasonlessSeries) {
+            } else if (!matchedAsSeasonlessSeries && !matchedAsHostWork) {
                 if (media.kind == MediaSourceKind.WEB && SeasonNumberConflict.of(context)?.let { it.isOtherSeason(mediaSubjectName) || it.isSeasonlessEarlierSeason(mediaSubjectName) } == true) {
                     return exclude(MediaExclusionReason.FromSeriesSeason)
                 }
@@ -408,6 +413,7 @@ class MediaSelectorFilterSortAlgorithm {
                     return exclude(MediaExclusionReason.FromSeriesSeason)
                 }
             }
+            if (media.kind == MediaSourceKind.BitTorrent) BtTitleRules.exclusionOf(media.originalTitle, context)?.let { return exclude(it) }
         }
 
         if (mediaListFilterContext != null) {
@@ -435,7 +441,7 @@ class MediaSelectorFilterSortAlgorithm {
                             baseContains
                         }
                     }
-                    nameMatches || matchedAsSeasonlessSeries
+                    nameMatches || matchedAsSeasonlessSeries || matchedAsHostWork
                 }
 
                 MediaSourceKind.BitTorrent -> true
@@ -520,7 +526,7 @@ class MediaSelectorFilterSortAlgorithm {
                 .thenBy { maybe ->
                     val subtitleKind = maybe.original.properties.subtitleKind
                     if (context.subtitlePreferences != null && subtitleKind != null) {
-                        if (context.subtitlePreferences[subtitleKind] != SubtitleKindPreference.NORMAL) {
+                        if (SidecarSubtitleSources.preferenceOf(maybe.original, subtitleKind, context.subtitlePreferences) != SubtitleKindPreference.NORMAL) {
                             return@thenBy 1
                         }
                     }

@@ -20,12 +20,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.episode.EpisodeSession
 import me.him188.ani.app.domain.media.DroppedFileMedia
+import me.him188.ani.app.domain.media.ExternalLinkMedia
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchResult
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
 import me.him188.ani.app.domain.media.selector.eventHandling
 import me.him188.ani.app.domain.mediasource.GetPreferredWebMediaSourceUseCase
 import me.him188.ani.app.domain.mediasource.SetPreferredWebMediaSourceUseCase
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsFlowUseCase
+import me.him188.ani.app.platform.NetworkStatus
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -42,6 +44,7 @@ class ObserveWebMediaSourcePreferenceExtension(
     private val getPreferredWebMediaSource: GetPreferredWebMediaSourceUseCase by koin.inject()
     private val setPreferredWebMediaSource: SetPreferredWebMediaSourceUseCase by koin.inject()
     private val getMediaSelectorSettings: GetMediaSelectorSettingsFlowUseCase by koin.inject()
+    private val network: NetworkStatus = koin.getOrNull<NetworkStatus>() ?: NetworkStatus.AlwaysAvailable
 
     private val logger = logger<ObserveWebMediaSourcePreferenceExtension>()
 
@@ -73,14 +76,19 @@ class ObserveWebMediaSourcePreferenceExtension(
                     // 挂上时已经在播 (如重新搜索换了会话) 不算播起来, 等新选的资源真正开始播
                     launch {
                         context.player.playbackStarts().collect {
+                            // 后台换源时播的还是旧的, 选中的新资源还没播起来 (见 PlaybackHandover)
+                            if (context.playbackHandover?.preparing?.value != null) return@collect
                             val media = bundle.mediaSelector.selected.value ?: return@collect
                             if (media.kind != MediaSourceKind.WEB || DroppedFileMedia.isDroppedFile(media)) return@collect
+                            if (ExternalLinkMedia.isExternalLink(media)) return@collect
                             if (getMediaSelectorSettings().first().preferKind == MediaSourceKind.BitTorrent) return@collect
                             if (getPreferredWebMediaSource(context.subjectId).first() == media.mediaSourceId) return@collect
                             logger.info { "Playing web source ${media.mediaSourceId}, remembering it for subject ${context.subjectId}" }
                             setPreferredWebMediaSource(context.subjectId, media.mediaSourceId)
                         }
                     }
+
+                    var failedWithoutNetwork: MediaSourceFetchState.Failed? = null
 
                     // 监听 Web 源加载失败的情况, 删除偏好.
                     // 条目级查询会话跨集共用, 只有源自身失败 (Failed) 才算; 被中途取消 (Abandoned) 不算.
@@ -96,7 +104,13 @@ class ObserveWebMediaSourcePreferenceExtension(
                     ) { preferredWebMediaSourceId, results ->
                         results.forEach {
                             if (it.mediaSourceId != preferredWebMediaSourceId) return@forEach
-                            if (it.state.value is MediaSourceFetchState.Failed) {
+                            val failed = it.state.value as? MediaSourceFetchState.Failed ?: return@forEach
+                            if (failed === failedWithoutNetwork) return@forEach
+                            // 断网时哪个源都查不了, 不是这个源的问题. 这一次失败只判一次:
+                            // 别的源状态一变这里又会走一遍, 那时网可能已经回来, 就认不出是断网时失败的了
+                            if (network.confirmNetworkDownFor(PlayerLoadError("search failed", failed.cause))) {
+                                failedWithoutNetwork = failed
+                            } else {
                                 logger.info {
                                     "Remove web source preference for subject ${context.subjectId} from ${it.mediaSourceId}. " +
                                             "because source state in this session is ${it.state.value.str()}."

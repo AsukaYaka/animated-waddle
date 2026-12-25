@@ -13,6 +13,9 @@ import androidx.compose.runtime.Immutable
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
+import me.him188.ani.app.domain.media.selection.torrentHashOf
+import me.him188.ani.app.domain.media.fetch.SiteCoolingException
+import me.him188.ani.app.domain.media.selection.torrentHashOf
 import me.him188.ani.app.domain.media.selector.MatchMetadata
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
@@ -28,8 +31,8 @@ import me.him188.ani.app.domain.mediasource.directapi.DirectApiMediaSource
 import me.him188.ani.app.domain.mediasource.jsonapi.JsonApiMediaSource
 import me.him188.ani.app.domain.mediasource.rss.RssMediaSource
 import me.him188.ani.app.domain.mediasource.rule.RuleMediaSource
-import me.him188.ani.app.domain.mediasource.rule.SiteIpBlockedException
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSource
+import me.him188.ani.app.ui.foundation.tv.tvFormat
 import me.him188.ani.app.ui.media.MediaDetailsRenderer
 import me.him188.ani.app.ui.media.MediaDetailsStrings
 import me.him188.ani.app.ui.media.renderSubtitleLanguage
@@ -51,6 +54,7 @@ import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.datasources.api.topic.isSingleEpisode
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /*
@@ -207,8 +211,8 @@ data class TvSourceRow(
 }
 
 /**
- * 长按一行弹出的详情 (TvSourceDetailsDialog): 完整标题、能列的信息都列上, 右边一列按钮 —— [primary] 是「选择」那一个 (弹窗打开时焦点就在它上面,
- * 直接按确定 = 选), [secondary] 是其余操作 (缓存这一条、排除字幕组). 左右键切到同一栏的上一条 / 下一条.
+ * 长按一行弹出的详情 (TvSourceDetailsDialog): 完整标题、能列的信息都列上, 底下一排按钮 —— [primary] 是「选择」那一个 (在最右, 弹窗打开时焦点就在它上面,
+ * 直接按确定 = 选), [secondary] 是其余操作 (缓存这一条、排除字幕组; 依次往左排). 上下键切到同一栏的上一条 / 下一条.
  *
  * @property note 一句要强调的话 (排除原因), 红字.
  */
@@ -291,7 +295,7 @@ sealed interface TvSourceAction {
 
     /**
      * 打开 [rowId] 那一行的详情弹窗; [inRail] = 那一行在左栏. [railKey] = 右栏的行属于左栏哪一项 (不同在线源的线路 id 会重),
-     * 左栏的行为 null. 弹窗里左右键换行就是换成序列里的另一条 (见 [buildTvSourceDetailsSequence]). [followFocus] = 背后面板的焦点跟着弹窗里
+     * 左栏的行为 null. 弹窗里上下键换行就是换成序列里的另一条 (见 [buildTvSourceDetailsSequence]). [followFocus] = 背后面板的焦点跟着弹窗里
      * 看的那一条走 (关掉后落在最后看的那一条); 从表头「正在播放」长按开的不跟, 焦点留在「正在播放」上.
      */
     data class ShowDetails(
@@ -312,6 +316,9 @@ sealed interface TvSourceAction {
     data object ManualRetry : TvSourceAction
     data class ManualOpenSubject(val subject: BrowseSubject) : TvSourceAction
     data object ManualCloseSubject : TvSourceAction
+
+    /** 退出右栏进去的那一层 ([TvSourceDrill]), 同在里面按返回键; 只有触屏上的「返回」胶囊用 (见 [TvSourcePanelInput.drillBack]). */
+    data object CloseDrill : TvSourceAction
     data class ManualSelectChannel(val index: Int) : TvSourceAction
     data class ManualSetRemember(val remember: Boolean) : TvSourceAction
     data class ManualPlay(val episodeIndex: Int) : TvSourceAction
@@ -355,6 +362,7 @@ data class TvSourceNav(
  * @property playbackDiskCache 设置里「边下边播」开着 (在线播放时看过的部分存在本机, 不是下载).
  * @property sourceTypes 各数据源实例 (按实例 id) 的类型与在数据源设置里的顺序; 没有的归「在线」、排在最后.
  * @property playback 在播的那一条眼下的状态, 见 [TvSourcePlayback].
+ * @property drillBack 右栏进了一层 ([TvSourceNav.drill]) 时顶上多一颗「返回」胶囊: 平板模式 (触屏) 下的缓存页选源没有返回键可按.
  */
 @Immutable
 data class TvSourcePanelInput(
@@ -372,10 +380,14 @@ data class TvSourcePanelInput(
     val playbackDiskCache: Boolean = false,
     val sourceTypes: Map<String, TvSourceType> = emptyMap(),
     val playback: TvSourcePlayback = TvSourcePlayback.Normal,
+    val drillBack: Boolean = false,
 )
 
-/** 在播的那一条眼下怎么样 (表头「正在播放」的右端): 出错了 / 卡着缓冲 (挂了一阵) 时写出来, 让人知道为什么要换. */
-enum class TvSourcePlayback { Normal, Buffering, Failed }
+/**
+ * 在播的那一条眼下怎么样 (表头「正在播放」的右端): 出错了 / 卡着缓冲 (挂了一阵) 时写出来, 让人知道为什么要换.
+ * [Pending] = 还说不准: 面板打开时正在缓冲, 缓冲要挂满一阵才算数, 这之前右端空着 (标题照写、照常能按).
+ */
+enum class TvSourcePlayback { Pending, Normal, Buffering, Failed }
 
 /**
  * 一个数据源实例的类型 ([factoryId], 类型名 [factoryName]) 与它在数据源设置里排第几 ([order]).
@@ -578,7 +590,9 @@ data class TvSourceStrings(
     val reasonTitleMismatch: String,
     val reasonCacheNotReady: String,
     val reasonExcludedAlliance: String,
+    val reasonExcludedTitle: String,
     val reasonPublishedBeforeAiring: String,
+    val reasonVolumeEpisodesUnknown: String,
     val downloads: String,
     val downloadsOpen: String,
     val downloadCaching: String,
@@ -597,8 +611,8 @@ data class TvSourceStrings(
     val driveNotLoggedIn: String,
     val driveLoginAction: String,
     val driveLoginHint: String,
-    /** 站点拉黑了这个网络 (查询失败那一组), 参数是解封前不再查的时刻. */
-    val siteIpBlocked: String,
+    /** 站点在拦请求、冷却中 (查询失败那一组, 见 SiteCoolingException), 参数是冷却到的时刻: 「网站在拦请求，%1$s 前先不查；按确定照查」 */
+    val siteCooling: String,
     /** 在线源各组的名字 (见 [tvSourceGroupKey]; 其余类型用类型名). */
     val groupLocal: String,
     val groupDrive: String,
@@ -620,6 +634,8 @@ data class TvSourceStrings(
     val pausedHint: String,
     val details: MediaDetailsStrings,
     val timeZone: TimeZone,
+    /** 发布日期是这一年的只写月日 ([formatPublishedDate]). */
+    val currentYear: Int = Clock.System.now().toLocalDateTime(timeZone).year,
 ) {
     fun exclusion(exclusion: BtRowExclusion): String = when (exclusion) {
         BtRowExclusion.BelowPreference -> reasonBelowPreference
@@ -632,7 +648,9 @@ data class TvSourceStrings(
             MediaExclusionReason.SubjectNameMismatch -> reasonTitleMismatch
             MediaExclusionReason.CacheNotReady -> reasonCacheNotReady
             MediaExclusionReason.ExcludedAlliance -> reasonExcludedAlliance
+            MediaExclusionReason.ExcludedTitle -> reasonExcludedTitle
             MediaExclusionReason.PublishedBeforeAiring -> reasonPublishedBeforeAiring
+            MediaExclusionReason.UnknownVolumeEpisodes -> reasonVolumeEpisodesUnknown
         }
     }
 }
@@ -864,7 +882,7 @@ fun buildTvSourcePanel(input: TvSourcePanelInput, nav: TvSourceNav, strings: TvS
                     TvSourceRow(
                         id = TvSourceRailKeys.EMPTY_SOURCES,
                         style = TvSourceRowStyle.Rail,
-                        title = (if (nav.showEmptySources) strings.hideEmptySources else strings.emptySources).format(empty.size),
+                        title = (if (nav.showEmptySources) strings.hideEmptySources else strings.emptySources).tvFormat(empty.size),
                         dimmed = true,
                         action = TvSourceAction.ToggleEmptySources,
                     ),
@@ -918,11 +936,12 @@ fun buildTvSourcePanel(input: TvSourcePanelInput, nav: TvSourceNav, strings: TvS
                     TvSourcePlayback.Failed -> strings.playbackFailed
                     TvSourcePlayback.Buffering -> strings.playbackBuffering
                     TvSourcePlayback.Normal -> media.properties.resolution.let { resolutionOf(it)?.displayName ?: it }
+                    TvSourcePlayback.Pending -> ""
                 },
                 accent = when (input.playback) {
                     TvSourcePlayback.Failed -> TvSourceAccent.Error
                     TvSourcePlayback.Buffering -> TvSourceAccent.Attention
-                    TvSourcePlayback.Normal -> TvSourceAccent.None
+                    TvSourcePlayback.Normal, TvSourcePlayback.Pending -> TvSourceAccent.None
                 },
                 icon = TvSourceRowIcon.Playing,
                 // 长按: 那一条的详情 (同在它那一屏里长按), 只开弹窗, 焦点不跳过去
@@ -938,10 +957,10 @@ fun buildTvSourcePanel(input: TvSourcePanelInput, nav: TvSourceNav, strings: TvS
     }
 
     val status = when {
-        input.sources.anyLoading -> strings.searching.format(input.sources.finishedSourceCount, input.sources.enabledSourceCount)
+        input.sources.anyLoading -> strings.searching.tvFormat(input.sources.finishedSourceCount, input.sources.enabledSourceCount)
         // 开播后暂停的 (设置「完整搜索」不是始终): 别写成「已查询」, 看着像全查完了
-        input.sources.pausedSourceCount > 0 -> strings.searchPaused.format(input.sources.finishedSourceCount, input.sources.enabledSourceCount)
-        else -> strings.searched.format(input.sources.enabledSourceCount)
+        input.sources.pausedSourceCount > 0 -> strings.searchPaused.tvFormat(input.sources.finishedSourceCount, input.sources.enabledSourceCount)
+        else -> strings.searched.tvFormat(input.sources.enabledSourceCount)
     }
     return TvSourcePanelContent(
         status = status,
@@ -960,11 +979,22 @@ fun buildTvSourcePanel(input: TvSourcePanelInput, nav: TvSourceNav, strings: TvS
                 key.takeIf { rows.any { it.focusable } }
             }.apply { if (withDownloads) add(TvSourceRailKeys.DOWNLOADS) }
         },
-        right = right.copy(rows = applyFrozenOrder(right.rows, nav.frozenOrder)),
+        right = right.copy(
+            rows = applyFrozenOrder(right.rows, nav.frozenOrder),
+            pills = if (input.drillBack && nav.drill != null) listOf(drillBackPill(strings)) + right.pills else right.pills,
+        ),
         filter = if (filterable) filterOptions(input, fileSources.flatMap { it.matched }, strings) else emptyList(),
         nowPlaying = nowPlaying,
     )
 }
+
+/** 右栏里层顶上的「返回」胶囊 (见 [TvSourcePanelInput.drillBack]), 样子同手动查找条目页的「返回」. */
+private fun drillBackPill(strings: TvSourceStrings) = TvSourceRow(
+    id = "pill:drill-back",
+    style = TvSourceRowStyle.Pill,
+    title = strings.manualBack,
+    action = TvSourceAction.CloseDrill,
+)
 
 /** 查询失败的源 (本地缓存除外): 收进左栏「查询失败」那一项. 没登录网盘的不算 (胶囊照常列, 见 [driveLoginOf]). */
 private fun failedSourcesOf(input: TvSourcePanelInput): List<MediaSourceResultPresentation> =
@@ -1049,7 +1079,7 @@ private fun groupRailRow(
 private fun countWithBest(count: Int, media: List<Media>): String =
     listOfNotNull(count.toString(), bestResolutionLabel(media)).joinToString(" · ")
 
-/** 详情弹窗里左右键能走到的一条: [railKey] 同 [TvSourceAction.ShowDetails.railKey]. */
+/** 详情弹窗里上下键能走到的一条: [railKey] 同 [TvSourceAction.ShowDetails.railKey]. */
 @Immutable
 data class TvSourceDetailsEntry(val railKey: String?, val rowId: String, val details: TvSourceDetails)
 
@@ -1062,7 +1092,7 @@ data class TvSourceDetailsSequence(val inRail: Boolean, val entries: List<TvSour
 }
 
 /**
- * 详情弹窗左右键走的那一串. 源那一栏开的 ([inRail]): 这一组的各个源. 右边开的: **跨数据源连成一串**, 按胶囊行的顺序、组里按源的顺序 ——
+ * 详情弹窗上下键走的那一串. 源那一栏开的 ([inRail]): 这一组的各个源. 右边开的: **跨数据源连成一串**, 按胶囊行的顺序、组里按源的顺序 ——
  * 这一集的缓存 → BT 与缓存 → 各组各个在线源的条目 → 查询失败的源, 每一屏里的顺序与显示的一致 (眼前这一屏直接取 [content] 的行,
  * 钉住的行序也算; 别的按刚切过去时的样子拼). 手动查找是另一条路 (查的是别的源的条目), 只在它自己那一屏里走.
  */
@@ -1113,10 +1143,10 @@ private fun webRailRow(source: WebSource, playing: Boolean, input: TvSourcePanel
         source.isCaptchaRequired -> strings.captchaRequired to TvSourceAccent.Attention
         paused -> "" to TvSourceAccent.None
         source.channels.isEmpty() && !source.isLoading && !source.isRateLimited ->
-            others.size.takeIf { it > 0 }?.let { strings.railOthers.format(it) to TvSourceAccent.None }
+            others.size.takeIf { it > 0 }?.let { strings.railOthers.tvFormat(it) to TvSourceAccent.None }
                 ?: (MISSING_VALUE to TvSourceAccent.None)
         source.isRateLimitExpired(nowMillis) -> strings.rateLimitedExpired to TvSourceAccent.None
-        source.isRateLimited -> strings.rateLimited.format(rateLimitSeconds(source.rateLimitedUntilMillis, nowMillis)) to TvSourceAccent.None
+        source.isRateLimited -> strings.rateLimited.tvFormat(rateLimitSeconds(source.rateLimitedUntilMillis, nowMillis)) to TvSourceAccent.None
         loadingEmpty -> "" to TvSourceAccent.None
         else -> webFilesOf(source, input, strings)
             ?.let {
@@ -1154,12 +1184,12 @@ private fun webSourceDetails(source: WebSource, input: TvSourcePanelInput, strin
         driveLogin != null -> strings.driveLoginHint
         source.isCaptchaRequired -> strings.captchaRequired
         source.isRateLimitExpired(input.nowMillis) -> strings.rateLimitedExpiredHint
-        source.isRateLimited -> strings.rateLimitedHint.format(rateLimitSeconds(source.rateLimitedUntilMillis, input.nowMillis))
+        source.isRateLimited -> strings.rateLimitedHint.tvFormat(rateLimitSeconds(source.rateLimitedUntilMillis, input.nowMillis))
         source.isLoading -> strings.statusSearching
         else -> strings.statusDone
     }
     val lines = source.channels.mapIndexed { index, channel ->
-        val name = channel.name.ifBlank { strings.line.format(index + 1) }
+        val name = channel.name.ifBlank { strings.line.tvFormat(index + 1) }
         val meta = channel.original?.let { lineMeta(it, strings) }.orEmpty()
         if (meta.isEmpty()) name else "$name ($meta)"
     }
@@ -1260,7 +1290,7 @@ private fun webPane(
             )
 
             source.isRateLimited -> add(
-                status("rate-limited", strings.rateLimitedHint.format(rateLimitSeconds(source.rateLimitedUntilMillis, nowMillis))),
+                status("rate-limited", strings.rateLimitedHint.tvFormat(rateLimitSeconds(source.rateLimitedUntilMillis, nowMillis))),
             )
 
             paused -> add(
@@ -1293,7 +1323,7 @@ private fun webPane(
                 TvSourceRow(
                     id = "line:$index:${channel.name}",
                     style = TvSourceRowStyle.Line,
-                    title = channel.name.ifBlank { strings.line.format(index + 1) },
+                    title = channel.name.ifBlank { strings.line.tvFormat(index + 1) },
                     meta = media?.let { lineMeta(it, strings) }.orEmpty(),
                     trailing = if (playing) strings.playing else "",
                     accent = if (playing) TvSourceAccent.Attention else TvSourceAccent.None,
@@ -1301,7 +1331,7 @@ private fun webPane(
                     selected = playing,
                     playing = playing,
                     action = media?.let { TvSourceAction.Play(it) },
-                    details = media?.let { lineDetails(source, channel.name.ifBlank { strings.line.format(index + 1) }, it, input, strings) },
+                    details = media?.let { lineDetails(source, channel.name.ifBlank { strings.line.tvFormat(index + 1) }, it, input, strings) },
                 ),
             )
         }
@@ -1326,7 +1356,7 @@ private fun webPane(
                     TvSourceRow(
                         id = "web:others-toggle",
                         style = TvSourceRowStyle.Option,
-                        title = (if (nav.showExcluded) strings.hideOthers else strings.showOthers).format(others.size),
+                        title = (if (nav.showExcluded) strings.hideOthers else strings.showOthers).tvFormat(others.size),
                         dividerAbove = true,
                         action = TvSourceAction.ToggleExcluded,
                     ),
@@ -1379,7 +1409,7 @@ private fun webFileRow(source: WebSource, media: Media, other: TvWebOther?, inpu
         media.properties.resolution.takeIf { it.isNotBlank() }?.let { add(it) }
         formatSize(media.properties.size).takeIf { it.isNotEmpty() }?.let { add(it) }
         DriveVideoBitrates.label(media.mediaId)?.let { add(it) }
-        formatDate(media.publishedTime, strings.timeZone).takeIf { it.isNotEmpty() }?.let { add(it) }
+        formatPublishedDate(media.publishedTime, strings.timeZone, strings.currentYear).takeIf { it.isNotEmpty() }?.let { add(it) }
         line?.let { add(it) }
         val subtitles = media.properties.subtitleLanguageIds.map { renderSubtitleLanguage(it, strings.details) }
         if (subtitles.isNotEmpty()) add(subtitles.joinToString("/"))
@@ -1518,7 +1548,7 @@ private fun lineDetails(source: WebSource, line: String, media: Media, input: Tv
  * 一条资源的各项信息. 取值只有几个字的六项 (类型、分辨率、字幕、大小、日期、集数) 总是都给, 缺的写「—」占住格子 —— 弹窗里排成固定的
  * 两行表格, 左右换一条时形状不变, 高度基本不跳; 字幕组、数据源、链接长短不定, 排在下面.
  */
-private fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: List<String>): List<TvSourceDetailField> = buildList {
+internal fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: List<String>): List<TvSourceDetailField> = buildList {
     fun cell(label: String, value: String?) = add(TvSourceDetailField(label, value?.takeIf { it.isNotBlank() } ?: MISSING_VALUE, short = true))
     val kind = when (media.kind) {
         MediaSourceKind.WEB -> strings.kindWeb
@@ -1533,7 +1563,7 @@ private fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: Lis
     cell(strings.resolution, media.properties.resolution)
     cell(strings.subtitle, subtitle.joinToString(" · "))
     cell(strings.labelSize, listOfNotNull(formatSize(media.properties.size).ifEmpty { null }, DriveVideoBitrates.label(media.mediaId)).joinToString(" · "))
-    cell(strings.labelDate, formatDate(media.publishedTime, strings.timeZone))
+    cell(strings.labelDate, formatPublishedDate(media.publishedTime, strings.timeZone, strings.currentYear))
     cell(strings.labelEpisodes, media.episodeRange?.let { renderEpisodeRange(it, strings) })
     media.properties.alliance.takeIf { it.isNotBlank() }?.let { add(TvSourceDetailField(strings.alliance, it)) }
     if (sourceNames.isNotEmpty()) add(TvSourceDetailField(strings.labelSources, sourceNames.joinToString("、")))
@@ -1549,7 +1579,7 @@ private const val MISSING_VALUE = "—"
  */
 internal fun renderEpisodeRange(range: EpisodeRange, strings: TvSourceStrings): String = when {
     range.isEmpty() -> ""
-    range is EpisodeRange.Season -> range.numberOrNull?.let { strings.episodesSeason.format(it) } ?: strings.episodesWholeSeason
+    range is EpisodeRange.Season -> range.numberOrNull?.let { strings.episodesSeason.tvFormat(it) } ?: strings.episodesWholeSeason
     range.isSingleEpisode() -> range.knownSorts.first().toString()
     range is EpisodeRange.Combined ->
         listOf(range.first, range.second).map { renderEpisodeRange(it, strings) }.filter { it.isNotEmpty() }.joinToString("、")
@@ -1594,7 +1624,7 @@ private fun btPane(input: TvSourcePanelInput, nav: TvSourceNav, strings: TvSourc
                 TvSourceRow(
                     id = "bt:hidden-by-filter",
                     style = TvSourceRowStyle.Option,
-                    title = strings.hiddenByFilter.format(hidden.size),
+                    title = strings.hiddenByFilter.tvFormat(hidden.size),
                     dividerAbove = included.isNotEmpty(),
                     // 只有字幕组在筛: 它的胶囊在本页顶上; 分辨率 / 字幕在筛选弹窗里
                     action = if (bt.resolution == null && bt.subtitleLanguageId == null && bt.alliance != null) {
@@ -1610,7 +1640,7 @@ private fun btPane(input: TvSourcePanelInput, nav: TvSourceNav, strings: TvSourc
                 TvSourceRow(
                     id = "bt:excluded-toggle",
                     style = TvSourceRowStyle.Option,
-                    title = (if (nav.showExcluded) strings.hideExcluded else strings.showExcluded).format(excluded.size),
+                    title = (if (nav.showExcluded) strings.hideExcluded else strings.showExcluded).tvFormat(excluded.size),
                     dividerAbove = included.isNotEmpty() && hidden.isEmpty(),
                     action = TvSourceAction.ToggleExcluded,
                 ),
@@ -1674,7 +1704,7 @@ private fun downloadRow(item: TvSourceCacheItem, input: TvSourcePanelInput, stri
     }
     val selected = playable != null && input.selector.selected?.mediaId == playable.mediaId
     val source = sourceName(origin.mediaSourceId, input.sources)
-    val status = if (item.finished) strings.cached else strings.downloadCaching.format("${item.percent}%")
+    val status = if (item.finished) strings.cached else strings.downloadCaching.tvFormat("${item.percent}%")
     val meta = buildList {
         add(status)
         origin.properties.resolution.takeIf { it.isNotBlank() }?.let { add(it) }
@@ -1718,11 +1748,11 @@ private fun btRow(group: TvBtGroup, input: TvSourcePanelInput, strings: TvSource
         if (media.episodeRange?.isSingleEpisode() == false) add(strings.pack)
         val sources = group.sourceIds
         if (sources.size > 1) {
-            add(strings.sourcesCount.format(sources.size))
+            add(strings.sourcesCount.tvFormat(sources.size))
         } else if (media.kind != MediaSourceKind.LocalCache) {
             add(sourceName(media.mediaSourceId, input.sources))
         }
-        formatDate(media.publishedTime, strings.timeZone).takeIf { it.isNotEmpty() }?.let { add(it) }
+        formatPublishedDate(media.publishedTime, strings.timeZone, strings.currentYear).takeIf { it.isNotEmpty() }?.let { add(it) }
         val subtitles = media.properties.subtitleLanguageIds.map { renderSubtitleLanguage(it, strings.details) }
         if (subtitles.isNotEmpty()) add(subtitles.joinToString("/"))
         MediaDetailsRenderer.renderSubtitleKind(media.properties.subtitleKind, strings.details)?.let { add(it) }
@@ -1762,7 +1792,7 @@ private fun btRow(group: TvBtGroup, input: TvSourcePanelInput, strings: TvSource
             secondary = buildList {
                 if (!row.isCached) downloadButton(media, input, strings)?.let { add(it) }
                 media.properties.alliance.takeIf { it.isNotBlank() }?.let { alliance ->
-                    add(TvSourceButton(strings.menuExclude.format(alliance), TvSourceAction.ExcludeAlliance(alliance), TvSourceRowIcon.Block))
+                    add(TvSourceButton(strings.menuExclude.tvFormat(alliance), TvSourceAction.ExcludeAlliance(alliance), TvSourceRowIcon.Block))
                 }
             },
             badges = badges,
@@ -1851,14 +1881,14 @@ private val MediaSourceResultListPresentation.pausedSourceCount: Int
 private fun failedPane(failed: List<MediaSourceResultPresentation>, strings: TvSourceStrings): TvSourceRight = TvSourceRight(
     key = TvSourceRailKeys.FAILED,
     rows = failed.map { source ->
-        // 站点拉黑了这个网络: 写明几点前不再查 (重试也只是直接失败), 不写「按确定重试」
-        val ipBlocked = ((source.state as? MediaSourceFetchState.Failed)?.cause as? SiteIpBlockedException)
-            ?.let { strings.siteIpBlocked.format(formatClock(it.untilMillis, strings.timeZone)) }
+        // 站点在拦请求: 写明几点前先不查 (按确定照查), 不只写「按确定重试」
+        val cooling = ((source.state as? MediaSourceFetchState.Failed)?.cause as? SiteCoolingException)
+            ?.let { strings.siteCooling.tvFormat(formatClock(it.untilMillis, strings.timeZone)) }
         TvSourceRow(
             id = "failed:" + source.instanceId,
             style = TvSourceRowStyle.Line,
             title = source.info.displayName,
-            meta = ipBlocked ?: strings.retryHint,
+            meta = cooling ?: strings.retryHint,
             icon = TvSourceRowIcon.Source,
             iconUrl = source.info.iconUrl,
             loading = source.isWorking,
@@ -1869,7 +1899,7 @@ private fun failedPane(failed: List<MediaSourceResultPresentation>, strings: TvS
                 fields = buildList {
                     add(TvSourceDetailField(strings.labelStatus, strings.failedState, short = true))
                     (source.state as? MediaSourceFetchState.Failed)?.cause?.let { cause ->
-                        add(TvSourceDetailField(strings.labelError, ipBlocked ?: cause.message?.takeIf { it.isNotBlank() } ?: cause::class.simpleName.orEmpty()))
+                        add(TvSourceDetailField(strings.labelError, cooling ?: cause.message?.takeIf { it.isNotBlank() } ?: cause::class.simpleName.orEmpty()))
                     }
                     source.info.websiteUrl?.takeIf { it.isNotBlank() }?.let { add(TvSourceDetailField(strings.labelLink, it, maxLines = 1)) }
                 },
@@ -1898,7 +1928,7 @@ private fun manualPane(manual: ManualBrowsePresentation, nav: TvSourceNav, strin
             }
             return TvSourceRight(
                 key = TvSourceRailKeys.MANUAL + "/sources",
-                title = strings.manualSource.format("").trimEnd(' ', '·', ':', '：'),
+                title = strings.manualSource.tvFormat("").trimEnd(' ', '·', ':', '：'),
                 rows = rows,
                 focusId = rows.firstOrNull { it.selected }?.id,
             )
@@ -1911,7 +1941,7 @@ private fun manualPane(manual: ManualBrowsePresentation, nav: TvSourceNav, strin
                 TvSourceRow(
                     id = "mch:$index",
                     style = TvSourceRowStyle.Option,
-                    title = channel.label?.takeIf { it.isNotBlank() } ?: strings.line.format(index + 1),
+                    title = channel.label?.takeIf { it.isNotBlank() } ?: strings.line.tvFormat(index + 1),
                     trailing = channel.episodes.size.toString(),
                     icon = if (current) TvSourceRowIcon.Check else TvSourceRowIcon.None,
                     selected = current,
@@ -1920,7 +1950,7 @@ private fun manualPane(manual: ManualBrowsePresentation, nav: TvSourceNav, strin
             }
             return TvSourceRight(
                 key = TvSourceRailKeys.MANUAL + "/channels",
-                title = strings.manualChannel.format("").trimEnd(' ', '·', ':', '：'),
+                title = strings.manualChannel.tvFormat("").trimEnd(' ', '·', ':', '：'),
                 rows = rows,
                 focusId = rows.firstOrNull { it.selected }?.id,
             )
@@ -1934,13 +1964,13 @@ private fun manualPane(manual: ManualBrowsePresentation, nav: TvSourceNav, strin
             TvSourceRow(
                 id = "mpill:source",
                 style = TvSourceRowStyle.Pill,
-                title = strings.manualSource.format(manual.selectedSource?.info?.displayName.orEmpty()),
+                title = strings.manualSource.tvFormat(manual.selectedSource?.info?.displayName.orEmpty()),
                 action = TvSourceAction.Open(TvSourceDrill.ManualSources),
             ),
             TvSourceRow(
                 id = "mpill:keyword",
                 style = TvSourceRowStyle.Pill,
-                title = strings.manualKeyword.format(manual.keyword),
+                title = strings.manualKeyword.tvFormat(manual.keyword),
                 action = TvSourceAction.ManualEditKeyword,
             ),
         )
@@ -1995,7 +2025,7 @@ private fun manualPane(manual: ManualBrowsePresentation, nav: TvSourceNav, strin
                 TvSourceRow(
                     id = "mpill:channel",
                     style = TvSourceRowStyle.Pill,
-                    title = strings.manualChannel.format(channel?.label?.takeIf { it.isNotBlank() } ?: strings.line.format(manual.selectedChannelIndex + 1)),
+                    title = strings.manualChannel.tvFormat(channel?.label?.takeIf { it.isNotBlank() } ?: strings.line.tvFormat(manual.selectedChannelIndex + 1)),
                     action = TvSourceAction.Open(TvSourceDrill.ManualChannels),
                 ),
             )
@@ -2035,7 +2065,7 @@ private fun manualPane(manual: ManualBrowsePresentation, nav: TvSourceNav, strin
                             title = episode.name.ifBlank { (index + 1).toString() },
                             subtitle = opened.name,
                             fields = buildList {
-                                val line = channel?.label?.takeIf { it.isNotBlank() } ?: strings.line.format(manual.selectedChannelIndex + 1)
+                                val line = channel?.label?.takeIf { it.isNotBlank() } ?: strings.line.tvFormat(manual.selectedChannelIndex + 1)
                                 add(TvSourceDetailField(strings.labelLines, line, short = true))
                                 episode.episodeSort?.let { add(TvSourceDetailField(strings.labelEpisode, it.toString(), short = true)) }
                                 add(TvSourceDetailField(strings.labelLink, episode.url, maxLines = 1))
@@ -2067,14 +2097,21 @@ private fun formatSize(size: FileSize): String =
 /** 时刻 `HH:mm`. */
 private fun formatClock(millis: Long, timeZone: TimeZone): String {
     val time = Instant.fromEpochMilliseconds(millis).toLocalDateTime(timeZone)
-    return "%02d:%02d".format(time.hour, time.minute)
+    return "%02d:%02d".tvFormat(time.hour, time.minute)
 }
 
-private fun formatDate(millis: Long, timeZone: TimeZone): String {
+/**
+ * 发布日期: [currentYear] 这一年的写 `MM-dd`, 别的年份写 `yyyy-MM-dd` (搜出同名前作的资源时, 只写月日看不出早了一两年); 不知道 (0) 为空.
+ */
+internal fun formatPublishedDate(millis: Long, timeZone: TimeZone, currentYear: Int): String {
     if (millis == 0L) return ""
     val date = Instant.fromEpochMilliseconds(millis).toLocalDateTime(timeZone)
-    return "%02d-%02d".format(date.month.ordinal + 1, date.day)
+    val monthDay = "%02d-%02d".tvFormat(date.month.ordinal + 1, date.day)
+    return if (date.year == currentYear) monthDay else "${date.year}-$monthDay"
 }
 
 private fun optionRow(id: String, title: String, icon: TvSourceRowIcon, action: TvSourceAction) =
     TvSourceRow(id = "option:$id", style = TvSourceRowStyle.Option, title = title, icon = icon, action = action)
+
+/** 内容里 rail 的这一项在表头 (命令按钮), 不在胶囊行: 「筛选」与几个操作. */
+internal fun isCommandKey(key: String): Boolean = key == TvSourceRailKeys.FILTER || key.startsWith(TvSourceRailKeys.ACTION_PREFIX)

@@ -284,8 +284,8 @@ class TvSourcePanelViewTest {
         host.press(KeyEvent.KEYCODE_DPAD_DOWN)
         waitFocus("web:a3")
         assertEquals(0f, host.onMain { listAlpha() }, "还是 web:a2 的条目: 不出")
-        // 描边直接在焦点下的 web:a3 上, 原来选中的 web:a2 不闪一下
-        assertTrue(host.onMain { rowView("web:a3")!!.active })
+        // 焦点在这一栏里: 只有焦点框, 原来选中的 web:a2 不描边
+        assertFalse(host.onMain { rowView("web:a3")!!.active })
         assertFalse(host.onMain { rowView("web:a2")!!.active })
         show(groupContent(sources = sources, sourceKey = "web:a3", enterable = setOf("web:a1", "web:a2")), entry = false)
         host.waitUntil("web:a3 那一屏到了才出 (透明度 ${listAlpha()})") { listAlpha() == 1f }
@@ -412,6 +412,43 @@ class TvSourcePanelViewTest {
     }
 
     @Test
+    fun `source column widths measured from text match the row views`() {
+        val style = testPanelStyle()
+        fun row(id: String, title: String, trailing: String = "", loading: Boolean = false, trailingIcon: TvSourceRowIcon? = null, badges: List<TvSourceBadge> = emptyList()) =
+            TvSourceRow(
+                id = id,
+                style = TvSourceRowStyle.Rail,
+                title = title,
+                icon = TvSourceRowIcon.Source,
+                trailing = trailing,
+                loading = loading,
+                trailingIcon = trailingIcon,
+                badges = badges,
+            )
+        val rows = listOf(
+            row("web:a", "樱花动漫", trailing = "12"),
+            row("web:b", "hanime1_1080p", trailing = "2 · 1080P"),
+            row("web:c", "正在查的源", loading = true),
+            row("web:d", "暂停的源", trailingIcon = TvSourceRowIcon.Pause),
+            row("web:e", "带标签的源", trailing = "3 · 4K", badges = listOf(TvSourceBadge.DolbyVision)),
+            TvSourceRow(id = TvSourceRailKeys.EMPTY_SOURCES, style = TvSourceRowStyle.Rail, title = "没有结果的 3 个", dimmed = true),
+        )
+        host.onMain {
+            for (r in rows) {
+                val view = TvSourceRowView(host.activity, host.sketch, style)
+                view.bind(r, style)
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(style.columnRowHeightPx, View.MeasureSpec.EXACTLY),
+                )
+                val estimate = measureRailRowsWidth(listOf(r), style)
+                // 只量字的与行视图排版的差不过舍入 (源那一栏另留了这点余量)
+                assertTrue(estimate >= view.measuredWidth - 1 && estimate <= view.measuredWidth + 2, "${r.title}: 量字 $estimate, 行视图 ${view.measuredWidth}")
+            }
+        }
+    }
+
+    @Test
     fun `rail pills are as wide as their names`() {
         val rows = listOf(rail(GROUP_A), rail("group:long").copy(title = "一个名字很长很长的数据源类型"))
         show(TvSourcePanelContent(status = "已查询 2 个数据源", rail = rows, railKey = GROUP_A, right = TvSourceRight(key = GROUP_A, rows = listOf(loadingRow()))))
@@ -430,6 +467,28 @@ class TvSourcePanelViewTest {
             rowLeft("web:a1") == 96 && rowLeft("line:0") == 96 + COLUMN_WIDTH + COLUMN_GAP &&
                 rowView("web:a1")?.width == COLUMN_WIDTH
         }
+    }
+
+    @Test
+    fun `moving in the source column shows only the focus frame and the shown source is outlined from the entries`() {
+        showOnColumn(groupContent())
+        host.waitUntil("焦点在这一栏里: 不描边") { rowView("web:a1")?.outlined == false }
+        // 单按: 松手前右边还是 web:a1 的, 也不在它上面留一圈边
+        host.keyDown(KeyEvent.KEYCODE_DPAD_DOWN)
+        waitFocus("web:a2")
+        assertFalse(host.onMain { rowView("web:a1")!!.outlined })
+        // 按住连走: 一直不在出发的那个源上留边
+        host.keyDown(KeyEvent.KEYCODE_DPAD_DOWN, repeatCount = 1)
+        waitFocus("web:a3")
+        assertFalse(host.onMain { rowView("web:a1")!!.outlined || rowView("web:a2")!!.outlined })
+        host.keyUp(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(listOf(GROUP_A to "web:a3"), listener.sourceFocused)
+        assertFalse(host.onMain { rowView("web:a3")!!.outlined })
+        // 进了右边的条目: 描出右边是哪个源的
+        show(groupContent(sourceKey = "web:a3"), entry = false)
+        host.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        waitFocus("line:1")
+        host.waitUntil("条目里: 描出 web:a3") { rowView("web:a3")?.outlined == true }
     }
 
     @Test

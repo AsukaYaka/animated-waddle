@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,10 +64,8 @@ import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
 import me.him188.ani.app.ui.foundation.focus.tvFocusAnchor
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvPrefersTmdbText
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeEpisodeCard
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeEpisodeGrid
-import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
 import me.him188.ani.app.ui.foundation.widgets.AniScrollableTextDialog
@@ -76,7 +75,9 @@ import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.foundation.widgets.aniGlassButtonColor
 import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
+import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.exploration_schedule_view_details
 import me.him188.ani.app.ui.lang.all_episodes_hint_remote
 import me.him188.ani.app.ui.lang.all_episodes_hint_touch
 import me.him188.ani.app.ui.lang.all_episodes_tab_all
@@ -102,8 +103,8 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 全部选集 (电视、平板、iPad 同一个): 居中玻璃面板. 标题行左边「选集」(不写条目名: 就是从这一部的详情页开的), 右边一排同高的控件:
  * 有特别篇时的分段「全部 / 正片 / 特别篇」(带集数)、「剧照卡 / 只显示集号」的切换 (长番剧照卡要翻很久; 选过的记到进程结束,
- * 换一部再开还是那种)、「下载」, 触屏再加关闭 (遥控器按返回关). 下面是原生网格 ([TvNativeEpisodeGrid], 长番按住连翻也顺):
- * 剧照卡 (同详情页的选集行, 正在播放那张换主色底、集号前画声浪) 或一格一个集号的密排格; 打开 / 切换时正在播放那一集滚到中间,
+ * 换一部再开还是那种)、「下载」, 触屏再加关闭 (遥控器按返回关); 手机屏窄, 分段另起一行铺满宽. 下面是选集网格 ([TvAllEpisodesGrid]: 安卓上是原生的, 长番按住连翻也顺;
+ * iOS 上是 Compose 版): 剧照卡 (正在播放那张换主色底、集号前画声浪) 或一格一个集号的密排格; 打开 / 切换时正在播放那一集滚进来,
  * 滚不完的那边渐隐; 最底下一行左边写正在播放第几集, 右边是操作提示.
  * 点 (确定) 播放, 长按 (按住确定) 开本集详情, 详情里左右换集. 切换也是点 (确定) 了才换.
  *
@@ -152,6 +153,23 @@ internal fun TvAllEpisodesDialog(
         LaunchedEffect(Unit) { if (!touch) focus.request(TvAllEpisodesGridKey) }
         // 里层按返回回到的那段: 有分段是选中的分段, 没有就是剧照卡 / 集号的选中那段
         val backTarget = if (touch) Modifier else Modifier.tvFocusAnchor(focus, TvAllEpisodesSwitchKey)
+        // 手机屏窄: 标题行只放标题、切换、下载、关闭, 分段另起一行铺满宽 ([fill])
+        val phone = isTouchPhone()
+        val tabs: @Composable (fill: Boolean) -> Unit = { fill ->
+            if (specialEpisodes.isNotEmpty()) {
+                TvAllEpisodesTabs(
+                    selected = tab,
+                    counts = mapOf(
+                        TvAllEpisodesTab.All to all.size,
+                        TvAllEpisodesTab.Main to mainEpisodes.size,
+                        TvAllEpisodesTab.Specials to specialEpisodes.size,
+                    ),
+                    onSelect = { tab = it },
+                    selectedModifier = backTarget,
+                    fill = fill,
+                )
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(CENTERED_PANEL_TITLE_GAP)) {
             Row(
                 Modifier.fillMaxWidth()
@@ -171,18 +189,7 @@ internal fun TvAllEpisodesDialog(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (specialEpisodes.isNotEmpty()) {
-                    TvAllEpisodesTabs(
-                        selected = tab,
-                        counts = mapOf(
-                            TvAllEpisodesTab.All to all.size,
-                            TvAllEpisodesTab.Main to mainEpisodes.size,
-                            TvAllEpisodesTab.Specials to specialEpisodes.size,
-                        ),
-                        onSelect = { tab = it },
-                        selectedModifier = backTarget,
-                    )
-                }
+                if (!phone) tabs(false)
                 TvAllEpisodesViewToggle(
                     numbers = numberMode,
                     onChange = { tvAllEpisodesNumberMode = it },
@@ -211,17 +218,16 @@ internal fun TvAllEpisodesDialog(
                     }
                 }
             }
-            // 原生网格 (长番按住往下连翻也顺): 剧照卡同详情页的选集行, 集号格自己画, 见 TvNativeEpisodeGrid
-            val useOriginalTitle = tvUseOriginalTitle()
-            val prefersTmdb = tvPrefersTmdbText()
-            val cards = remember(shown, stills, names, playProgress, currentEpisodeId, useOriginalTitle, prefersTmdb) {
-                shown.map { it.toNativeCard(stills, names, playProgress, currentEpisodeId, prefersTmdb, useOriginalTitle) }
-            }
-            TvNativeEpisodeGrid(
-                cards = cards,
+            if (phone) tabs(true)
+            TvAllEpisodesGrid(
+                episodes = shown,
                 numbers = numberMode,
                 selectedIndex = gridTargetIndex,
-                touchTaps = touch,
+                currentEpisodeId = currentEpisodeId,
+                stills = stills,
+                names = names,
+                playProgress = playProgress,
+                touch = touch,
                 onFocused = { index -> shown.getOrNull(index)?.let { lastFocusedId = it.episodeId } },
                 onClick = { index ->
                     shown.getOrNull(index)?.let {
@@ -269,6 +275,7 @@ internal fun TvAllEpisodesDialog(
             episodes = all,
             onNavigate = { detailsTarget = it },
             stillUrl = stills[target.episodeId],
+            reserveStill = stills.isNotEmpty(),
             runtime = runtimes[target.episodeId],
             overview = overviews[target.episodeId],
             names = names,
@@ -293,7 +300,14 @@ internal fun TvEpisodeDetailsDialog(
     names: Map<Int, String>,
     onSetCollectionType: (UnifiedCollectionType) -> Unit,
     onDismiss: () -> Unit,
+    onOpenDetails: (() -> Unit)? = null,
+    /** 这一部有剧照 (手机上每集都留出剧照那一块, 换集时面板不跳, 见 TvPhoneEpisodeDetailsSheet) */
+    reserveStill: Boolean = stillUrl != null,
 ) {
+    // 手机上剧照照原比例摆在面板顶上 (满幅铺进竖长的底部面板会放大好几倍), 见 TvPhoneEpisodeDetails.kt
+    if (isTouchPhone()) {
+        return TvPhoneEpisodeDetailsSheet(target, episodes, onNavigate, stillUrl, runtime, overview, names, onSetCollectionType, onDismiss, reserveStill)
+    }
     val watched = target.isDoneOrDropped
     val index = episodes.indexOfFirst { it.episodeId == target.episodeId }
     val background: (@Composable BoxScope.() -> Unit)? = if (stillUrl == null) {
@@ -319,10 +333,24 @@ internal fun TvEpisodeDetailsDialog(
         background = background,
         meta = episodeMetaText(runtime, target.airDate),
         aspectRatio = TV_EPISODE_STILL_RATIO,
+        // 不在详情页里开的 (继续观看横版卡长按): 看过按钮上面一颗「查看详情」, 进这部的详情页
+        topAction = onOpenDetails?.let { open ->
+            { modifier ->
+                AniFocusActionButton(
+                    onClick = {
+                        onDismiss()
+                        open()
+                    },
+                    modifier = modifier,
+                ) {
+                    Text(stringResource(Lang.exploration_schedule_view_details), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        },
         action = { modifier ->
             AniFocusActionButton(
                 onClick = {
-                    onSetCollectionType(if (watched) UnifiedCollectionType.NOT_COLLECTED else UnifiedCollectionType.DONE)
+                    onSetCollectionType(target.toggledCollectionType())
                     onDismiss()
                 },
                 modifier = modifier,
@@ -346,8 +374,11 @@ private fun Modifier.tvAllEpisodesTouchNoFocus(touch: Boolean): Modifier =
 /** 全部选集的分段: 全部 / 正片 / 特别篇. */
 private enum class TvAllEpisodesTab { All, Main, Specials }
 
-/** 全部选集用「只显示集号」的样子 (见 [TvAllEpisodesViewToggle]); 记到进程结束, 换一部再开还是上次那种. */
-private var tvAllEpisodesNumberMode by mutableStateOf(false)
+/**
+ * 全部选集用「只显示集号」的样子 (见 [TvAllEpisodesViewToggle]); 记到进程结束, 换一部再开还是上次那种.
+ * 平板播放页侧边的选集面板也用这一份 (那边的切换改的也是它), 两处一起变.
+ */
+internal var tvAllEpisodesNumberMode by mutableStateOf(false)
 
 /**
  * 「剧照卡 / 只显示集号」的切换: 同分段标签的样子 (淡底胶囊里两段, 选中的垫亮一档的胶囊), 每段一个图标.
@@ -383,7 +414,7 @@ private fun TvAllEpisodesViewToggle(
 
 /**
  * 分段标签: 一条淡底胶囊里排着「全部 12」「正片 11」「特别篇 1」, 选中的那段垫一块亮一档的胶囊.
- * [selectedModifier] 挂在选中的那段上 (里层按返回落到这里).
+ * [selectedModifier] 挂在选中的那段上 (里层按返回落到这里). [fill] = 铺满宽、各段等分 (手机上单独一行).
  */
 @Composable
 private fun TvAllEpisodesTabs(
@@ -391,8 +422,9 @@ private fun TvAllEpisodesTabs(
     counts: Map<TvAllEpisodesTab, Int>,
     onSelect: (TvAllEpisodesTab) -> Unit,
     selectedModifier: Modifier,
+    fill: Boolean = false,
 ) {
-    TvAllEpisodesSegments {
+    TvAllEpisodesSegments(if (fill) Modifier.fillMaxWidth() else Modifier) {
         TvAllEpisodesTab.entries.forEach { tab ->
             val label = stringResource(
                 when (tab) {
@@ -405,7 +437,7 @@ private fun TvAllEpisodesTabs(
             TvAllEpisodesSegment(
                 selected = isSelected,
                 onClick = { onSelect(tab) },
-                modifier = if (isSelected) selectedModifier else Modifier,
+                modifier = (if (isSelected) selectedModifier else Modifier).then(if (fill) Modifier.weight(1f) else Modifier),
             ) { contentColor ->
                 Text(
                     "$label ${counts[tab] ?: 0}",
@@ -421,9 +453,9 @@ private fun TvAllEpisodesTabs(
 
 /** 分段控件的淡底胶囊: 与标题行的玻璃按钮同高 ([TV_ALL_EPISODES_CONTROL_HEIGHT]), 里面每段铺满高. */
 @Composable
-private fun TvAllEpisodesSegments(content: @Composable () -> Unit) {
+private fun TvAllEpisodesSegments(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.height(TV_ALL_EPISODES_CONTROL_HEIGHT)
+        modifier.height(TV_ALL_EPISODES_CONTROL_HEIGHT)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = TV_ALL_EPISODES_TABS_TRACK_ALPHA))
             .padding(TV_ALL_EPISODES_TABS_INSET),
@@ -459,6 +491,7 @@ private fun TvAllEpisodesSegment(
             )
             .onFocusChanged { focused = it.isFocused }
             .tvAllEpisodesTouchNoFocus(touch)
+            .selectedSemantics(selected)
             .clickable(interactionSource = null, indication = if (touch) LocalIndication.current else null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -507,27 +540,6 @@ private val TV_ALL_EPISODES_BACK_KEYS = setOf(Key.Back, Key.Escape)
 
 /** 本集详情面板的宽高比 (同 TMDB 剧照 16:9, 剧照铺满不裁). */
 private const val TV_EPISODE_STILL_RATIO = 16f / 9f
-
-/** 一集换成原生网格的一格 (同详情页选集行的那张卡: 剧照用卡片档的 URL, 看过的满条). */
-private fun EpisodeListItem.toNativeCard(
-    stills: Map<Int, String>,
-    names: Map<Int, String>,
-    playProgress: Map<Int, Float>,
-    currentEpisodeId: Int?,
-    prefersTmdb: Boolean,
-    useOriginalTitle: Boolean,
-): TvNativeEpisodeCard {
-    val watched = isDoneOrDropped
-    return TvNativeEpisodeCard(
-        id = episodeId,
-        sort = sort.toString(),
-        name = tvEpisodeName(names, prefersTmdb, useOriginalTitle),
-        stillUrl = stills[episodeId]?.let(::episodeStillImageUrl),
-        playing = episodeId == currentEpisodeId,
-        watched = watched,
-        progress = if (watched) 1f else playProgress[episodeId],
-    )
-}
 
 /** 分段控件的淡底与内缩. */
 private const val TV_ALL_EPISODES_TABS_TRACK_ALPHA = 0.08f

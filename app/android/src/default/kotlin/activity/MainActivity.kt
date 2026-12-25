@@ -60,6 +60,7 @@ import me.him188.ani.app.pip.PIPModeChangedListener
 import me.him188.ani.app.pip.PictureInPictureHost
 import me.him188.ani.app.pip.UserLeaveHintListener
 import me.him188.ani.app.platform.AniComponentActivity
+import me.him188.ani.app.platform.PlaybackTrace
 import me.him188.ani.app.platform.ProfileSwitchFrame
 import me.him188.ani.app.platform.ProfileSwitchFrameDrawable
 import me.him188.ani.app.platform.rememberPlatformWindow
@@ -71,6 +72,7 @@ import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.SystemBarColorEffect
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.ToastHistory
 import me.him188.ani.app.ui.foundation.widgets.Toaster
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.main.AniApp
@@ -88,6 +90,7 @@ class MainActivity : AniComponentActivity(), PictureInPictureHost {
     private var linkNavigationJob: Job? = null
     private val toaster = object : Toaster {
         override fun toast(text: String) {
+            ToastHistory.record(text)
             Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
         }
     }
@@ -148,6 +151,7 @@ class MainActivity : AniComponentActivity(), PictureInPictureHost {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        PlaybackTrace.note("[app] the user is leaving the app (home key or another app)")
         userLeaveHintListeners.forEach { it.onUserLeaveHint() }
     }
 

@@ -137,6 +137,11 @@ Bangumi 对同一季各段的 `sort` 连续编号，所以 `sort` 减去季首�
 > 这里说“主要是”，是因为 `MediaSource` 自身可以进行一些非常保守的过滤（例如按集号）。
 > 数据源返回整个条目的资源，不按当前剧集裁剪；按剧集筛选是 `MediaSelector` 的第 0 条规则。
 
+> 过滤时每条资源的标题、条目的几个名字要反复规范化（`MediaListFilters.removeSpecials`），算过的照原文与开关记在全局一份里（`NormalizedTitles`，
+> 至多 8192 条，算的时候不拿锁），同一个标题只算一次。作品类别、真人、短剧这几条标题规则（`WorkKinds`、`NotAnimeMarkers`）先在转成小写的标题里
+> 找它们一定有的字，找不到就不跑正则；数字替换也先看有没有那几个数字字。安卓上每跑一次正则都要开一个匹配器、把标题拷进去，这几处省的就是这个；
+> 认法跟逐条跑正则一样。
+
 > [!TIP]
 >
 > 所有的过滤和排序算法的代码入口点位于 [MediaSelectorFilterSortAlgorithm][MediaSelectorFilterSortAlgorithm]。
@@ -194,6 +199,12 @@ Sealed class [`MaybeExcludedMedia`][MaybeExcludedMedia] 表示一个可能被排
 
 第 0 条规则是**当前剧集匹配**：`episodeRange` 包含当前剧集的 `sort` 或 `ep` 才保留，
 否则以 `MediaExclusionReason.EpisodeMismatch` 排除；`episodeRange` 为 `null`（无法解析集数）也视为不匹配。
+标题只写了卷号的 BD 分卷（`Vol.7`、`Vol 7`、`Volume 7`，见 `isVolumeTitle`）不同：标题解析不把卷号当集数，也不把它当季度全集，
+`episodeRange` 为 `null`（或只认出 OAD / SP 这类、一集正片都没有，如「VOL.01-06+OAD」），看不出含哪几集，以 `MediaExclusionReason.UnknownVolumeEpisodes` 排除 ——
+自动选源不挑，选源面板列在已被排除的资源里（「未标明集数」），可以手动选；标题另写了集数范围的（「Vol.7 [25-28]」）照范围匹配。
+标题带 BD、认不出集数的资源，标题解析当成季度全集（`S?`），对每一集都算匹配；单独发布的 BD 特典不是（见 `isBonusTitle`）：
+「[特典08]」「[映像特典02]」「[EX01]」解析成第几个特典（`SP08`），选正片哪一集都集号不符；只写「[特典]」的集数留空，
+同分卷一样以 `UnknownVolumeEpisodes` 排除、可以手动选。「[正片+特典映像]」「[01-26全集+OVA+特典]」这类捎带特典的合集照旧。
 条目名以 OVA 结尾的条目额外接受 `OVA` 类型的特别篇。
 正在观看拆分季的后半时，数据源页面上的集改按[季内序号](#拆分季的季内序号)匹配。它先于本地缓存豁免，
 否则看第 2 话时会自动选中第 1 话的缓存。自动匹配页不展示这类排除；
@@ -205,6 +216,11 @@ Sealed class [`MaybeExcludedMedia`][MaybeExcludedMedia] 表示一个可能被排
 繁简写法都认，规则与字幕组名都再转成简体比一次）时，
 以 `MediaExclusionReason.ExcludedAlliance` 排除。它排在本地缓存豁免之后、其余规则之前：已缓存的不受影响，
 被排除时原因就是这一条。和其他按偏好过滤的原因一样，展开“显示被排除的资源”后仍可手动选择。
+
+**按标题排除**（`TitlePatterns`，紧接字幕组那一条）：标题写着是光盘原盘（BDMV、BDISO / DVDISO / ISO、「原盘」「原碟」，`isDiscImageTitle`）的
+以 `MediaExclusionReason.UnsupportedByPlatformPlayer` 排除：下下来是整张盘，认不出哪个文件是哪一集，也大得多。
+默认偏好写了标题排除 / 包含（`MediaPreference.excludedTitlePatterns` / `requiredTitlePatterns`，写法同字幕组排除）时，
+标题或字幕组名合了任意一条排除的、或者写了包含而一条都没合的，以 `MediaExclusionReason.ExcludedTitle` 排除，照样能手动选。
 
 **条目名匹配**：资源的条目名精确等于系列中其他季度的名称时，以
 `MediaExclusionReason.FromSeriesSeason` / `FromSequelSeason` 排除；WEB 资源还要求条目名包含条目的某个名称，
@@ -218,6 +234,18 @@ Sealed class [`MaybeExcludedMedia`][MaybeExcludedMedia] 表示一个可能被排
 它就是第 1 季，WEB 资源的条目名只写了第二季及以后的（「…第二季」「…第三季」「…第四季」），按系列名排除之后仍没排除的，
 以 `FromSeriesSeason` 排除；同时写着第一季的跨季合集（「【第一季+第二季】」）不排除。
 
+BT 资源没有条目名，原本只认标题里完整出现的续作名（「约会大作战 第五季」）。字幕组常把季号写在番名后面
+（「[约会大作战][Date A Live V][01]」「约会大作战5 / デート・ア・ライブ Ⅴ / Date A Live S05」），第一季的名字又是各季名字的前缀，
+这些会被当成第一季的同号集。所以 BT 资源再按标题写明的季号认（`BtTitleSeason`）：标题任何位置明写的「第N季」「第N期」「Season N」
+「Nth Season」「S05」「S05E01」，以及紧跟条目某个名字的罗马数字（Ⅱ~Ⅷ、大写 II~VIII，可隔空格）和紧贴中日文名的一位数。
+后两种只在名字后面认（标题别处的「X」「V」多是别的意思），同一处有更长的名字对得上时按更长的算（「女神异闻录5」本身带数字）。
+判断与站点页名相同：条目名写了季号的按 `SeasonNumberConflict.of`，系列第一部按 `firstWorkOf` 当第 1 季；
+标题写的季号都是本系列别的季、没有本季时以 `FromSeriesSeason` 排除，跨季合集（「第一季+第二季」「I-V」）不排除。
+BT 标题写明是剧场版、外传、OVA 而条目不是这一类的，同在线源（`WebWorkKindCheck`）以 `SubjectNameMismatch` 排除，
+合集的认法见[数据源搜索](media-search.md#否决)。与本篇同时播出的番外（「XX 迷你动画剧场」，本篇见[数据源搜索](media-search.md#规则)规则 6），
+只写着本篇名字的标题是本篇的，以 `SubjectNameMismatch` 排除：本篇各集与番外同时出、集号相同，标题又只写本篇的名字。
+本篇的名字随系列信息（`SubjectSeriesInfo.parallelMainWorkNames`，两条路都带）进选择器。三项都在 `BtTitleRules`。
+
 站点把整个系列放在一个不带季号的条目下、按系列内序号连续编集时（站内“凡人修仙传”的第 159 集即
 “凡人修仙传 第四季”的第 35 集），资源的条目名比不出季度，此时以**系列内序号**认领：当前剧集的
 `sort` 与 `ep` 不同、且资源的 `episodeRange` 包含 `sort` 时，视为本条目的资源，上面两类排除都不适用。
@@ -226,6 +254,18 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 `sort` 也可能只在一季之内接着编：一季拆成两段时，第二段常接着第一段编号（从 12 起），系列页面上的同号集是前面某季的。
 `SubjectSeriesInfo.sortsSpanSeries` 判断本条目正片第一集的 `sort` 是否接在系列主线上前面各条目的正片之后（集数取系列关系图），
 判为否时不以系列内序号认领。播放页的选源上下文 (`PlaybackSeriesInfo`) 与 `SubjectRelationsRepository.subjectSeriesInfoFlow` 都带上这一项。
+
+接在本篇后面编号的 OVA、特别篇（`SubjectSeriesInfo.hostWork`，见[数据源搜索](media-search.md#认集)）放在本篇的页上时，
+资源的条目名是本篇的名字。WEB 资源的条目名是本篇的某个名字、且按本条目的 `sort`（与 `ep` 不同）认领了这一集时（`claimsAsHostWorkEpisode`），
+数据源已经只留下本条目的集，上面两类排除与条目名检查都不适用；匹配程度照常按名字算，是模糊匹配，站点给本条目单独开的页优先。
+本篇页上只按 `ep` 对上的（本篇自己的第 1 集）不收。
+
+**字幕类型**：资源的字幕类型（`Media.properties.subtitleKind`）在当前平台被设为隐藏（`MediaSelectorSubtitlePreferences.forPlatform`）时，
+以 `MediaExclusionReason.UnsupportedByPlatformPlayer` 排除。标题写着「外挂」的资源（`SubtitleKind.EXTERNAL_DISCOVER`，
+字幕是视频旁边的单独文件）在安卓与桌面上隐藏，但应用自己找得到字幕的不藏（`SidecarSubtitleSources`）：
+BT 播放时在种子里找视频旁边的字幕一起下载，这类改为低优先级，照常列出、排到后面；
+网盘资源建的时候就标成数据源提供的外挂字幕（`SubtitleKind.EXTERNAL_PROVIDED`），播放与缓存都会挂上视频旁边的字幕，按正常资源处理。
+在线直链只有一个视频地址，仍然隐藏。
 
 `MediaSelector.subjectCandidates` 跳过第 0 条规则、保留其余规则与排序，
 提供整个条目的候选，供[批量下载](media-downloads.md#添加下载)按线路规划各集的资源，
@@ -237,7 +277,7 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 排序是**稳定**的，按以下优先级逐级比较，前一级相等才比较下一级：
 
 1. **是否被排除**：`Included` 在前，`Excluded` 全部排在最后；
-2. **播放器兼容性**：当前平台播放器不能正常播放的字幕类型靠后；
+2. **播放器兼容性**：当前平台播放器不能正常播放的字幕类型靠后，上面低优先级的 BT「外挂」资源也在这里排后；
 3. **资源类型**：本地缓存永远最前；其余按用户偏好的类型（`preferKind`，WEB 或 BT）排序；
 4. **下载代价**：`Local` < `Lan` < `Online`；
 5. **阶级（tier）**：按资源的*有效阶级*升序。有效阶级优先取该资源所属 channel 的阶级
@@ -253,11 +293,27 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 快速选择（`MediaAutoSelector.select` 的 WEB 阶段）同样按 channel 粒度判定：
 只有有效阶级不超过阈值的资源才会被立即选择。
 
+## 资源类别的先后
+
+偏好里的「数据源类型的先后」是三类资源排的先后（`MediaSelectorSettings.kindOrder`，`SourceCategory`：BT、在线、网盘；判法在 `KindOrder`）。
+`MediaSourceKind` 只分 BT 与在线，网盘类的源也是在线类，所以类别从源上认（`SourceCategory.of`：自己的网盘、加进网盘的分享、网盘分享搜索是网盘），
+选源上下文带着各源的类别（`MediaSelectorContext.sourceCategories`）。本机缓存与设备上的文件夹不归类，不受限制。
+
+- 自动选源只选列表里的类别（`KindOrder.allows`），照偏好挑时按先后一类一类试（`KindOrder.selectFrom`，在线一类先在条目名相似度高的里挑）；
+- 没设过的照已发布版本存的「优先的源类型」推（`effectiveKindOrder`、`KindOrder.fromLegacy`）：在线 → 在线、BT、网盘；BT → BT、在线、网盘；没选 → 不限；
+- 改的时候用 `withKindOrder`；选源器里「先等哪一类查完」「在线源的截止时间」读的 `preferKind` 是先后里的第一类。
+
+**只按偏好挑**（`MediaSelectionDecider.findPreferred`，[选源服务](#选源服务)的 `preferred` 用）：分辨率、字幕语言都对不上，或类别都不在先后里时返回没有，
+不随便挑一个。播放的自动选源照旧兜底。
+
+偏好字幕组（`MediaPreference.alliancePatterns`）一条编一个正则、先后照写的（`preferredAllianceRegexes`，挑字幕组与选版本排档 `PreferenceRank` 共用）：
+不是合法正则的（只写「*」、括号不成对）照字面比，不抛，存着的偏好读出来就能用。
+
 ## 播放线索
 
-用户的期待是「上一集看的哪个资源，下一集就顺着它播」。播放线索（`PlaybackLineage`，按番存在 `PlaybackLineageRepository`）
-记下正在顺着看的资源「下一集从哪里接着找」；选源的第一步（`PlaybackLineageSelection`，`AutoSelectExtension` 里先于本地缓存检查、
-浏览记忆与自动选择）先顺着它找，找不到才进入后面的流程，选源设置（偏好类型、阶级、分辨率等）只在这时才起作用。
+用户的期待是「上一集看的哪个资源，下一集就顺着它播」。播放线索（`PlaybackLineage`，按番存在 `SubjectSourceTable` 里（`subject_sources.json`，放不下时先丢最久没播的；原先存在选源偏好里的线索升级时导入），经 `PlaybackLineageRepository` 读写）
+记下正在顺着看的资源「下一集从哪里接着找」。切集时（`SourceSelectionExtension`）缓存那一步之后先顺着它找（`PlaybackLineageSelection`），
+找不到才进入后面的流程，选源设置（偏好类型、阶级、分辨率等）只在这时才起作用。
 
 每类资源怎么记、怎么顺着找由 `EpisodeContinuation` 的实现决定（`EpisodeContinuations` 汇总，在 `UseCaseModules` 登记；
 资源交给第一个认领它的实现，网盘排在在线源前面，因为网盘资源也是在线类）：
@@ -266,32 +322,72 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 | --- | --- | --- | --- |
 | 分享里的文件（分享搜索、我添加的分享） | 分享 + 分享里的文件夹（`DriveShareLineage`） | 同一个分享、同一个文件夹（同一个版本）里的这一集 | 列那一个文件夹 |
 | 自己网盘的文件 | 文件夹（`DriveFolderLineage`）；直接被搜到、不在按名字搜到的文件夹里的文件不记 | 同一个文件夹里的这一集 | 列那一个文件夹 |
-| BT | 整季包记种子，单集记字幕组 + 分辨率 + 字幕语言（`TorrentLineage`）；认不出字幕组不记 | 同一个种子；同一个字幕组同规格的这一集 | 那个源单独查一次 |
+| BT | 整季包记种子，单集记字幕组 + 分辨率 + 字幕语言（`TorrentLineage`）；标题开头没有字幕组方括号的单集发布，数据源把整个标题当字幕组，里面带标记的集号（`S02E06`、`EP06`、`第06集`、` - 06`）换成 `*` 再记（`TorrentReleaseGroup`），各集才是同一个；认不出字幕组不记 | 同一个种子；同一个字幕组同规格的这一集（整季包记着的那个种子在就先取它） | 那个源单独查一次 |
 | 其余在线类（网页抓取、规则源、JSON 接口、媒体服务器、直链） | 数据源 + 站点上的条目名 + 线路 + 条目页地址（`WebSourceLineage`；地址从搜索缓存里按播放地址查，没缓存过时没有） | 同一个源、同一个条目页、同一条线路的这一集 | 记着条目页时直接打开这一页找（`SubjectPageMediaSource`，网页抓取源与规则源）；没记、页打不开或页上没有这一集时那个源单独查一次 |
 
 [浏览记忆](media-selector-ui.md#浏览记忆)回放排在线索之后：「播放并记住」是手动选择，选中的资源同时记成线索，之后由线索顺着找；
 回放只在还没有线索时（如应用更新前记下的）起作用，播起来后线索接着记下。
 
-切集时的顺序：
+切集时的顺序（`SourceSelectionExtension`，同一协程里串行，前一步没选上才走下一步）：
 
-1. 这一集有能播的本地缓存时用缓存：线索上的那份直接选上；只有别的版本的缓存时交给后面的流程（自动选择第一步就选缓存）。
-   从缓存页、控制台缓存列表点进来的就是要播缓存，「有缓存时直接播，不搜索」也只等缓存。这一步不等网络数据源：
-   先读缓存的元数据看本机有没有这一集的缓存记录（`EpisodeCacheRecords`，不等缓存恢复、不等 BT 服务），没有就直接往下；
-   有才等本地缓存源查完（平时几毫秒）。等不到（没下完的 BT 缓存要等 BT 服务连上）或选源器没准备好时，交给自动选择，
-   不让线索盖过缓存（BT 缓存没下完也能边下边播）；没下完、还不能播的缓存（在线源的 m3u8）被排除，不算。
-2. 在已经查完的数据源的候选里找线索上的资源。查询会话按条目复用，切集时候选多半已经在手上。
+1. 缓存（`EpisodeCacheSelection`）：这一集有下完的缓存就播它（`MediaCacheState.COMPLETED`），不管是不是线索上的版本，同一类里线索上的优先。
+   只有没下完的缓存（BT 边下边播）时看设置「没下完的 BT 缓存先播」（`MediaCacheSettings.playUnfinishedCacheFirst`，默认开，
+   开着就播它；关着时不抢开播，先走后面的线索与自动选择，自动选择也不先选缓存，都没有才播它）。
+   从缓存页、控制台缓存列表点进来的（`CachePlayRequests`，一次性的标记）没下完的也播。没下完、还不能播的缓存（在线源的 m3u8）被排除，不算。
+   这一步不等网络数据源：先读缓存的元数据看本机有没有这一集的缓存记录（`EpisodeCacheRecords`，不等缓存恢复、不等 BT 服务），
+   没有就直接往下；有才等本地缓存源查完（平时几毫秒）。等不到（没下完的 BT 缓存要等 BT 服务连上）或选源器没准备好时算拿不准，
+   不回放浏览记忆，自动选择照常先等缓存（设置关着、又不知道有下完的缓存时不先选缓存）。
+2. 在已经查完的数据源的候选里找线索上的网上资源（缓存播不播第 1 步已经定了，这里不挑缓存）。查询会话按条目复用，切集时候选多半已经在手上。
 3. 还没有：直接去取很快的线索（`EpisodeContinuation.isQuickToResolve`，网盘只列一个文件夹，记着条目页的在线源只开这一页）马上去取，
    不等那个数据源整轮搜完。选中的条目页一般不会变，连载中的番页上只是多出新的集，所以下一集不必再搜索、认部、逐页判断；
    别的线索等它的数据源查完（被暂停的用暂停前拿到的结果）再找一次，这一轮正常查完了还没有就不再重搜，交给后面的流程；
    数据源被暂停、出错或等不到时才按线索直接去取（`EpisodeContinuation.resolve`，在线源、BT 就是让那个源单独再查一次）。
    线索这一集找不到时（追番新一集还没更新进来）这样只多等线索那个源这一轮，不再多搜一遍。
+   线索那个源等满 10 秒还在查时交给自动选源，但不就此放手：自动选源选定以前同时接着看（`PlaybackLineageSelection.followUntilSelected`，
+   `SourceSelectionExtension` 里与自动选源一起跑），每有一个数据源查完就在候选里找线索上的这一集，哪个站交回的都算
+   （BT 同一个字幕组同规格、同一个种子常被几个站收录，线索记的那个站慢时别的站先交回），有就选上；自动选源或手动先选定了、各源都查完了就停。
+   线索那个源这一轮查完了没有这一集时也一样接着看别的站。缓存拿不准而缓存该先播时不看（同第 2 步跳过线索）。
 4. 直接取回来的资源不在候选里，先和候选一起过一遍过滤规则（排除的字幕组、早于本集开播、条目名、别的季等），被排除就当这一集找不到。
 5. 线索彻底失效（分享被取消、文件夹是同系列别的作品）时忘掉它；只是没有这一集（新的一集还没更新进来）时保留，下一集照样先顺着它找。
+   线索失效时，自动选择记住的源（下文「记忆源」）正是线索所在的源就一并忘掉：那个版本已经没了，
+   再等这个源从头搜完（固定分享的合集要重列十几个分享）多半也找不到，交给后面的流程照常选，选上的再记成记忆源。
 
-何时换线索（`PlaybackLineageExtension`，资源真正播起来时判断）：用户手动选的资源换成它的线索（记不了线索的资源就清掉）；
+何时换线索（`PlaybackLineageExtension`，资源真正播起来时判断）：播的是缓存（自动或手动选的）不换也不记 ——
+缓存是提前下好的那一份，用户在看哪个版本另算，下一集没有缓存时照样顺着原来的找；用户手动选的资源换成它的线索（记不了线索的资源就清掉）；
 还没有线索时记下播起来的资源的，自动选上的只在是偏好类型（`preferKind`；没设时都算）时记 —— 偏好 BT 时自动选上的在线源多半是 BT
-这集还没资源才兜底选的，同「记忆源」的规则；自动选上的、不在线索上的（线索这一集暂时找不到而兜底选的、别的版本的缓存）不换。
+这集还没资源才兜底选的，同「记忆源」的规则；自动选上的、不在线索上的（线索这一集暂时找不到而兜底选的）不换。
 顺着线索播起来的只更新线索记下的位置（`EpisodeContinuation.updated`：在线源补上 / 换成这一集所在的条目页），不换线索。
+
+一起看时还会顺着房间里别人正在播的线索找（`PlaybackLineageSelection.selectAlong`，见 together.md「片源共享」）：步骤与本机线索相同，
+和本机的选源同时进行，谁先选上算谁的；那条线索失效时不忘掉本机记的线索与记住的源。
+
+这部番本机没记线索时，选源那一步借一条来顺着找（`BorrowedLineages`，由订阅提供：当前用户档订阅着这部、订阅开着时，它此刻在用的那个版本
+`SubscribedVersion.inUse`，不论下不下载）：步骤同 `selectAlong`，找不到照常选，失效时什么都不忘；只读，不记进线索表，版本换了借的跟着换。
+网盘源查询时先列线索文件夹的那一步也认它（`CloudDriveRegistry(playbackLineages = …)` 本机的没有时用借来的）。不下载的订阅也查好了版本，
+点开新一集就不用把数据源都搜一遍。借来的播起来以后照上面「还没有线索时记下」那条处理。本机有线索时不看借来的（手动换过源的照手动的）。
+
+### 别处交来的播放地址
+
+`ExternalLinkMedia`（公共组件）把一个能直接播的地址（`ExternalLink`：地址、请求头、标题）做成一条临时资源：不来自本机任何数据源，
+不进候选列表，由交来的一方直接选上，播它不需要本机有那个数据源、也不用解析。与拖入的本地文件（`DroppedFileMedia`）同类。
+交来的一方给一个来源（`Origin`：标记 + 出错时怎么办）；现在的使用方是一起看（房间里别人正在播的地址，见 together.md「片源共享」）。
+
+- 播放：`HttpStreamingMediaResolver` 取 `ExternalLinkMedia.headersOf` 带上请求头。
+- 不记成偏好源与播放线索（`ObserveWebMediaSourcePreferenceExtension`、`PlaybackLineageExtension`）。
+- 播放出错（`PlayerLoadErrorHandler` 先问 `ExternalLinkMedia.recoverFromError`）：`KEEP` 留着报错；`FALL_BACK` 换回它顶掉的那条资源，
+  没顶掉谁的清掉选择、照常自动选源。出错的站点（主机名）记 30 分钟：想自动换上交来的地址的一方先问 `ExternalLinkMedia.failedHereRecently`，
+  是就不试（同一个站点的下一个地址多半也播不了：本机的网络连不上它，或地址绑了交来那一方的 IP）。
+- 界面上的数据源名按来源给（ui-mediaselect `externalLinkSourceName`，控制台 `RemotePlayerHandle.sourceName`）。
+- 反过来，本机正在播的地址能不能交给别的设备由 `ExternalLinkMedia.shareableOf` 判断：只交网页类数据源解析出来的公网 http(s) 地址，
+  不带 Cookie / Authorization；网盘、媒体服务器、BT、本机与局域网的都不交。
+- 收别处交来的地址之前先问 `ExternalLinkMedia.accepts`（同一套：公网 http(s)、不带登录信息、大小在限度内）：不替别人去取本机、局域网里的东西。
+- 「播放失败自动换源」关着时只做不换源的处理（原地重载、等网，见[播放失败与重试](playback-recovery.md)），交来的地址播不了也同别的资源一样留着报错。
+
+同一个种子（同 infohash）几个站都收录时，自动选上的（线索、自动选源、出错换源）取最好拿种子信息的那条（`easiestTorrentOf`）：
+带 .torrent 文件的 > 磁力带 tracker 的 > 只有 btih 的裸磁力；只换取种子的那一条，版本不变，手动选的不动。线索那一步原来是线索记的站优先，
+只在同一个种子里让位给带 .torrent 的。选上的是裸磁力、还没播起来（在取种子信息）时，各站照常一起查，哪个站交回同一个种子带 .torrent
+或带 tracker 的那条就当场换过去（`BareMagnetSwapExtension`），不管已经等了多久；都没有就一直等它，播放画面、选源面板的状态行与控制台写「只有磁力链接，正在从 BT 网络获取种子信息」（`PlaybackPreparingStage.FetchingTorrentInfoFromMagnet`；带 .torrent、带 tracker 的照旧写「正在获取种子信息」）。这样换的不改选源偏好、记住的源与线索
+（自动选上的不记；BT 线索认字幕组、分辨率、字幕语言，不认站）。不去外部的种子缓存服务取种子信息。
 
 播放出错换源时也先在线索上换（`PlaybackLineageSelection.switchOnError`，经 `PlayerLoadErrorHandler` 的 `switchOnLineage`）：
 手上的候选里还有线索上别的资源（没拉黑的，例如同一个种子被另一个站搜到）就换它，不直接去取、不等数据源；没有才走下文的换源。
@@ -311,11 +407,14 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 首次自动选择以本地缓存为最高优先级：已有可用缓存时立即选择，即使记忆的 Web 源也已完成。
 尚无缓存结果时，先等待所有本地缓存查询结束；空结果、失败或禁用均可放行。
 缓存检查期间不会选择 Web 或 BT，也不会开始 Web 的两段计时；用户手动选择仍可结束等待。
-缓存之后是本机或局域网上的文件（资源的 `location` 是 `Local` / `Lan`：本地文件夹、局域网里的 WebDAV，见 `localFileCandidate`）：
-有就立即选，先于记忆源与在线源；不等这些源查完（盘没接上、NAS 关着时查询要等超时）。
+缓存之后是本机或局域网上的文件（资源的 `location` 是 `Local` / `Lan`：本地文件夹、局域网里的 WebDAV、Emby / Jellyfin，见 `localFileCandidate`）：
+有就立即选，先于记忆源与在线源。本地文件夹与 WebDAV 不等它们查完（盘没接上、NAS 关着时查询要等超时）；
+数据源本身在局域网上的媒体库（`MediaSource.location` 不是 `Online`：Emby、Jellyfin）与在线源同时查，要选在线资源时它还在查就先不选，
+从这次选源开始最多等 5 秒（`LanSourceWait`）：媒体库查完（有没有这一集都一样）、查失败或等够了就照常选；
+最近 10 分钟里查失败过的（服务器关着、连不上）不等，查成功一次就恢复。没有启用这样的源时不影响选源。
 缓存全部未命中后，按番剧记忆的 Web 源优先，并阻塞其他网络源的自动选择。
 记忆源是本番剧最近一次真正播起来的 Web 源（自动选中的也算）或用户手动选的 Web 源，
-由 `ObserveWebMediaSourcePreferenceExtension` 维护；记忆源查询失败时被删除。
+由 `ObserveWebMediaSourcePreferenceExtension` 维护；记忆源查询失败时被删除（断网时不删）。
 偏好 BT 时只记手动选的：自动选中 Web 源多半是 BT 这集没有资源时的兜底，记下来会让之后越过 BT 直接选它。
 开始自动选择时如果有数据源处于暂停状态（开播后暂停的，切到下一集或换源时会遇到，见下文），
 记忆源给不出可选资源、进入下面的截止时间阶段时，自动选择把它们放开重新查询。
@@ -369,6 +468,12 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 已经没有候选、但还有 Web 源没查完（包括被暂停、此时放开重查的）时，按默认的两个截止时间等待它们的结果。
 两种情况都保留黑名单且不覆盖等待期间的手动选择。
 
+### 播放失败后怎么办
+
+换不换源只由 `decidePlaybackFailure` 决定（加载被取消、断网、地址被拒、连接中途断了、解码器被抢都不换源），数据源与播放器在报错之前怎么就地接上，见[播放失败与重试](playback-recovery.md)。
+
+### 开始播放后暂停搜索
+
 视频真正开始播放（播放器时钟在走）之前，所有数据源与原来一样同时查询。开始播放后按设置「完整搜索」（`MediaSelectorSettings.fullSearchMode`，
 `FullSearchMode`）的三档暂停与放开：
 
@@ -400,6 +505,7 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 | 用户主动重新搜索（选源面板的刷新、手机控制中心的「重新搜索（含新数据源）」） | 同打开「完整搜索」：新一轮一直查完 |
 | 用户暂停播放、缓冲 | 不放开（否则每次都从头重查），再播起来时照常判断 |
 | 播放失败换源、切到下一集 | 见上文：手上的结果不够用时放开 |
+| 正在播的资源被数据源确认接不上了，网通着 | 不等缓冲放完报错，缓冲只剩约 20 秒时换源，放不放开同上一行；旧的接着放已缓冲的，新的在后台装好再换下来（见[播放失败与重试](playback-recovery.md)「确认接不上时换源」） |
 
 「放开」是从头重新查询，不接着暂停前的进度。选源面板不逐个标出被暂停的数据源（只在顶上的状态里写已暂停）；
 面板里没拿到结果、被暂停的 Web 源与查询成功但 0 条的一样不显示。手机控制中心没有“打开面板”的时机，
@@ -419,8 +525,69 @@ WEB 的条目名检查还额外要求条目名去掉季号后与资源的条目�
 
 - 先选本地缓存，未命中时等待缓存查询完成；然后才考虑已完成的记忆 WEB 源及 BT。
 - 等偏好类型的启用源全部完成后，按原有偏好规则选择；没有匹配候选时结束。
+- 选上的是 BT 时换成候选里同一个种子最好拿种子信息的那条（带 .torrent > 磁力带 tracker > 裸磁力，`easiestTorrentOf`，拉黑的不算）。
 - 偏好类型没有启用的源，或没有类型偏好时，等待所有源完成。
 - 等待 BT 完成不受记忆 WEB 源阻塞，也不使用 WEB 的两段超时。
 
 下载缓存请求只需 `session.awaitCompletion()` 后调用 `mediaSelector.trySelectDefault()`，
 不进入播放自动选择的计时流程。
+
+## 选源服务
+
+`SourceSelectionService`（`domain/media/selection/`）不联网，也不开查询会话。它拿到一批结果、这一集
+（`SubjectEpisodeInfoBundle`）和一套偏好（`SelectionPreferences`），给出四样：
+
+- `versions`：这一集按播放线索分的版本（`Version`）。每个版本标偏好内 / 偏好外 / 已排除（`VersionStanding`），
+  带名字、类别、每集大小、出到第几集、搜到几次。整个版本都被排除时，原因写这一集里最接近能用的那条
+  （先后见 `Versions.kt` 里的表：看不出几集的分卷在最前）。同一个 BT 发布在几个站上的合成一个（按种子 `torrentHashOf`，
+  认不出种子的按规范化后的标题），在线源、网盘不合。
+  - 版本名（`versionNameOf`）：BT 是「字幕组 分辨率 字幕语言」（「LoliHouse 1080P 简中繁中」），在线是「数据源 · 线路」。
+  - 网盘的写法同 BT（`DriveVersionNames.kt`）。发布名依次认：资源标题里开头方括号的发布名；文件名末尾「-」后面的发布组
+    （「…AAC.SRTx2-NoxiaAI.mkv」，「WEB-DL」的「-DL」、编码位深、两边隔着空格的「 - 」不算）；平台加片源（「NF WEB-DL」）。
+    都认不出时用所在文件夹的名字，分享没有文件夹时用它在站点上的剧名，再没有就不写。
+  - 后面接分辨率（2160P 写「4K」）与字幕语言。字幕语言里没有简中、繁中的不写：网盘标题里只认出日语、英语的，
+    多半是写配音的「日语」或番名里的字。发布名与分辨率都没有时数据源名打头。网盘的名字里不写是哪家网盘。
+  - 网盘资源（只对网盘资源）认字幕语言前先去掉说音轨的标记（`clouddrive/AudioLanguageMarkers.kt`）：「英日双语」「国粤双语」、
+    单独的「双语」「国语」「粤语」、「双音轨」「多音轨」、「DUAL」「Dual Audio」；原标题照原文存。带简、繁、中的「简日双语」「中日双语」、
+    后面接着「字」的「英日双语字幕」「粤语字幕」、前面挨着汉字的「代理商粤语」照旧是字幕。BT 标题照默认的标题解析，写双语的多半是字幕。
+- `preferred`：只按偏好挑一个版本（`MediaSelectionDecider.findPreferred`），没有偏好内的就是 null；
+  可以排除几个版本、几条资源。
+- `best`：按偏好挑一条，挑不出就兜底（`findByPreference`），同播放的自动选源查完以后那一步。
+- 是不是这部这一季（`SeasonMatch`，`SelectionScope.kt`）每条资源只判一次：不是这部、续作、系列别的季的，和比这部开播早很久就发的同名旧资源都不算；
+  版本列表、一路出到第几集与覆盖几集、各集发布时刻、还没发这一集的那一路（旧资源不算这一路已经有了这一集）、完结整部选的正片核对（`checkedWhole`）、
+  保存「更换资源」时的核对（`coversEpisode`）都照它。单集的版本列表与保存核对同一个条件：看不出几集的分卷与只写「[特典]」的都不列、不算覆盖。
+- `pickBest` / `pickOnLineage` / `pickOnPinned`：同 `best` / `onLineage` / `onPinned`，选源器的上下文没准备好时返回 `LineagePick.NotReady`，
+  跟「挑不出」（`LineagePick.Done(null)`）分开；原来那三个两种都是 null。
+- `onLineage` / `onPinned`：结果里一条线索上的这一集；后者给订阅顺着用的那一路取集用（指定的、自动挑定的都是，J1.3 / J1.4），偏好里的排除（排除的字幕组、标题须包含或排除、没字幕）不看，
+  作品、季、集照选源器核对（同前者）。线索记着的那一条资源本身（`EpisodeContinuation.isOrigin`：BT 整季包挑中的那个种子）在就取它，
+  不在时记线索的那个站优先（同组同规格的 v1、v2 两个整季包都在线索上）。
+
+每次调用都用 `SelectorContexts` 的上下文、这批结果和这套偏好建一个 `DefaultMediaSelector`，取一份自动选源快照，
+再在快照上分组或挑。过滤、排序、偏好合并都照播放的选源器，不另写一套；只有选源设置里的「隐藏完结作品的单集」不用（它只管播放，订阅设计 J0），建选源器前关掉（`snapshotOf`）。一部作品的整批结果过滤一遍要几秒（Shield 上标题规则的正则占大头），
+所以 suspend 的几个入口整体切到 `computeContext`（默认 `Dispatchers.Default`）上算，界面在主线程上调也不卡；
+正式的那一份（`sourceSelectionServiceOf`）限在 `Dispatchers.Default` 的 2 个线程上（`SELECTION_THREADS`），订阅的后台挑版本、版本列表、预览一起算，
+余下的线程留给应用里别的事；结果至多 50 条的（`LIGHT_RESULTS`：本机那几份、保存「更换资源」时的核对）在 `lightContext`（不限的 `Dispatchers.Default`）上算，
+不排在大分组后面。两样都要的（订阅确认弹窗的预览、协调器选版本）用 `versionsAndPreferred`，快照、上一集的那份只建一次。
+
+逐条资源的筛选结论也记着（`FilterMemos`：按部、集、哪一遍各一张 `MediaFilterMemo`，至多 24 张），一部的结果分几批交来时只筛新来的；线索的键同一路只序列化一次。
+
+分好的版本记在内存里（`VersionGroupingCache.kt`；`versions`、`preferred`、`versionsAndPreferred` 用的都是这一份），订阅的后台挑版本（协调器）、
+版本列表、预览共用：
+
+- 认法（`GroupingKey`）：同一部同一集、同一个范围（`SelectionScope`）、同一套偏好、同一份上一集、同一批结果（按 mediaId 认，本地缓存不算）。
+  条目、各集只看选源用到的，评分、收藏数、标签、简介、图、吐槽数、自己的收藏与进度、拉取时刻这些拉一次就变的不算。
+- 谁先分了另一边直接拿；正在分的同一份，后来的等它分完，不另分一遍（分的那个被取消了，等的接着自己分）。分不出（上下文没准备好）的不记。
+- 分到一半被取消的（界面换了一页、偏好又变了）在下一步停下：建快照、认季、按线索分组的每一路之间都看一次。
+- 记着的各份加起来至多 12000 条结果、32 份，超了先清最久没用的；只在内存里，重启后从头分。
+- 选源上下文里的（数据源的启用、等级）不在认法里：改了以后查回来的结果变了，就是另一份。
+- 每真分一次照 `onGrouped` 打一行日志（`GroupingEvent`：哪部哪集、范围、几条结果、几个版本、几毫秒、调用方给的为什么分，如
+  「version list: results changed」）；记着的直接拿时打一行 debug。
+
+- 选源器的上下文：`SelectorContexts` 与播放会话（`CreateMediaFetchSelectBundleFlowUseCase`）共用一份，两边认部、认集一样。
+- 偏好：两套都是参数。播放的那套用 `SelectionPreferences.playbackOf`，即这部作品记的偏好叠在默认偏好上；
+  别的（订阅已完结的那一套）由调用方给，`subject` 为空。
+- 调用顺序：先顺着版本找还是先挑，由调用方的规则决定，服务不带开关。
+- 播放：播放的选源顺序（缓存 → 线索 → 浏览记忆 → 自动选源）照旧在 `SourceSelectionExtension` 里，不经选源服务。
+
+控制台调试接口 `GET api/debug/selection/versions[?prefs=default]`（debug 包）用播放器当前这一集的结果跑一遍，
+对照选源面板看。

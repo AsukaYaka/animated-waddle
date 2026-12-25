@@ -36,6 +36,9 @@ import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadAttempt
 import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
+import me.him188.ani.utils.coroutines.flows.FailedReadRetry
+import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.annotations.TestOnly
 
 /**
@@ -57,6 +60,8 @@ class SubjectDetailsStateLoader(
         val placeholder: SubjectInfo?,
         val attempt: Int,
     )
+
+    private val logger = logger<SubjectDetailsStateLoader>()
 
     private val request = MutableStateFlow<Request?>(null)
 
@@ -85,6 +90,7 @@ class SubjectDetailsStateLoader(
                         },
                 )
             }.catch { e ->
+                logger.warn(e) { "Subject ${req.subjectId} details failed to load" }
                 emit(SubjectDetailsLoadState.Err(req.subjectId, req.placeholder, LoadError.fromException(e)))
             }
         }
@@ -110,6 +116,10 @@ class SubjectDetailsStateLoader(
     fun retry() {
         val err = state.value as? SubjectDetailsLoadState.Err ?: return
         load(err.subjectId, err.placeholder, force = true)
+    }
+
+    init {
+        backgroundScope.launch { FailedReadRetry.onRequest { retry() } }
     }
 
     /** 取消加载并回到未加载占位状态. */

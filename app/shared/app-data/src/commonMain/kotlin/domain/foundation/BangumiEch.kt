@@ -123,6 +123,26 @@ class BangumiEchConfig(
     /** 已经为它问过一遍各家 DoH 的被拒配置: 同一份只破例问一次, 之后照常受 [MIN_REFRESH_INTERVAL_MILLIS] 限制. */
     private var searchedPast: ByteArray? = null
 
+    /** 现在用的配置从哪来、多久前拉 / 换的 (网络体检看). */
+    class State(
+        /** 还是包里那一份. */
+        val bundled: Boolean,
+        val fetchedAgoMillis: Long?,
+        val changedAgoMillis: Long?,
+        /** 有一份握手被拒的配置还记着 (再拉时会跳过它). */
+        val rejectedRemembered: Boolean,
+    )
+
+    fun state(): State {
+        val t = now()
+        return State(
+            bundled = current.contentEquals(Base64.decode(BUNDLED)),
+            fetchedAgoMillis = fetchedAt?.let { t - it },
+            changedAgoMillis = changedAt?.let { t - it },
+            rejectedRemembered = rejected != null,
+        )
+    }
+
     /** 这个进程里第一次用到时在后台拉一次: 包里那份可能已经轮换掉了. */
     fun refreshInBackgroundOnce() {
         if (backgroundStarted.compareAndSet(expect = false, update = true)) {
@@ -195,6 +215,7 @@ class BangumiEchConfig(
         }
     }
 
+
     companion object {
         /**
          * 从 `crypto.cloudflare.com` 取的 (公共名 `cloudflare-ech.com`). Cloudflare 隔几个小时就轮换一次, 所以这份多半已经过期:
@@ -218,16 +239,15 @@ class BangumiEchConfig(
 }
 
 /**
- * 拉 ECH 配置 ([BangumiEchConfig]) 问哪些 DoH: 仓库根目录的 `bangumi-ech-doh.json`, 内置一份兜底 (见 [RepoHostedList]), 按顺序问.
+ * 拉 ECH 配置 ([BangumiEchConfig]) 问哪些 DoH: 清单文件 ([RepoHostedListFile.endpoints]) 里的 `bangumi-ech-doh` 一节, 内置一份兜底 (见 [RepoHostedList]), 按顺序问.
  *
  * 每条是一个完整的地址, 回 DoH 的 JSON 格式 (`application/dns-json`), 问的是带 Cloudflare 公共 ECH 配置的 HTTPS 记录 ——
  * 换一家 DoH、或者换一个查询的域名, 都只改清单. 大陆连得上的排前面.
  */
 class BangumiEchDohList(
     cache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
-) : RepoHostedList(SPEC, cache, client, scope) {
+    file: RepoHostedListFile,
+) : RepoHostedList(SPEC, cache, file) {
     /** 当前清单. */
     val endpoints: StateFlow<List<String>> = entries.stateIn(scope, SharingStarted.Eagerly, SPEC.bundled)
 
@@ -248,7 +268,7 @@ class BangumiEchDohList(
         fun normalizeEndpoint(input: String): String? = input.trim().takeIf { HTTPS_URL.matches(it) }
 
         private val SPEC = Spec(
-            fileName = "bangumi-ech-doh.json",
+            name = "bangumi-ech-doh",
             field = "endpoints",
             bundled = BUNDLED,
             normalize = ::normalizeEndpoint,
@@ -257,21 +277,23 @@ class BangumiEchDohList(
 }
 
 /**
- * 加密直连连哪些 Cloudflare 地址: 仓库根目录的 `bangumi-ech-addresses.json`, 内置一份兜底 (见 [RepoHostedList]).
+ * 加密直连连哪些 Cloudflare 地址: 清单文件 ([RepoHostedListFile.endpoints]) 里的 `bangumi-ech-addresses` 一节, 内置一份兜底 (见 [RepoHostedList]).
  *
  * 不用 DNS 解析: 大陆对 bangumi 的解析是污染的. 任何一个 Cloudflare 地址都按握手里的域名把请求交给 bangumi,
  * 所以清单里也放别的站的地址 —— 只封 bangumi 自己那几个地址拦不住. 地址被限速或封了就改清单, 不用发版.
  */
 class BangumiEchAddressList(
     cache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
-) : RepoHostedList(SPEC, cache, client, scope) {
+    file: RepoHostedListFile,
+) : RepoHostedList(SPEC, cache, file) {
     /** 当前清单. 连接时在引擎线程上同步取, 所以是 StateFlow. */
     val addresses: StateFlow<List<String>> = entries.stateIn(scope, SharingStarted.Eagerly, SPEC.bundled)
 
     companion object {
-        /** Cloudflare 地址按网段排开, 让运营商限速或封掉一段时仍有替补; IPv6 放在末尾. */
+        /**
+         * 同清单文件里的 `bangumi-ech-addresses` 一节, 从没拿到过它时用. 前四个是一直在用的 (第三、四个是 bangumi 自己的);
+         * 后面是不同网段的替补 (运营商常按网段限速), 最后两个是 bangumi 自己的 IPv6, 给有 IPv6 的网络.
+         */
         val BUNDLED = listOf(
             "172.67.134.140", "104.21.6.61", "172.67.73.67", "104.26.8.23",
             "188.114.97.3", "104.18.6.137", "172.66.40.1", "190.93.244.1", "141.101.120.1", "104.24.0.1",
@@ -291,7 +313,7 @@ class BangumiEchAddressList(
         }
 
         private val SPEC = Spec(
-            fileName = "bangumi-ech-addresses.json",
+            name = "bangumi-ech-addresses",
             field = "addresses",
             bundled = BUNDLED,
             normalize = ::normalizeAddress,

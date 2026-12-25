@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.jsonPrimitive
+import me.him188.ani.app.ui.subject.episode.tv.tvCacheMedia
+import me.him188.ani.utils.coroutines.IO_
+import me.him188.ani.app.ui.foundation.tv.tvFormat
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
@@ -38,7 +40,6 @@ import me.him188.ani.app.ui.lang.tv_source_keywords_hint
 import me.him188.ani.app.ui.lang.tv_source_keywords_reset
 import me.him188.ani.app.ui.lang.tv_source_manual_keyword_title
 import me.him188.ani.app.ui.lang.tv_source_manual_pick_failed
-import me.him188.ani.app.ui.remote.RemoteCache
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.datasources.api.Media
@@ -52,8 +53,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.withIndex
 import me.him188.ani.app.domain.player.VideoLoadingState
 import org.openani.mediamp.MediaStatus
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.tools.getOrZero
@@ -98,6 +101,7 @@ internal fun TvPlayerSourcePanel(
         if (wasLeaving && !leaving) controller.reopen(controller.takeResume(vm.episodeSelectorState.current?.episodeId)?.point)
         wasLeaving = leaving
     }
+    val strings = rememberTvSourceStrings()
     val state = remember(vm, selector) {
         val host = object : TvSourcePanelHost {
             override fun pick(media: Media) {
@@ -130,16 +134,14 @@ internal fun TvPlayerSourcePanel(
             override fun cache(media: Media) {
                 val episodeId = vm.episodeSelectorState.current?.episodeId ?: return
                 scope.launch {
-                    // 与 Web 控制台播放页的「缓存」同一条路 (先查这一集的缓存状态再建)
-                    val result = withContext(Dispatchers.IO) { RemoteCache.cacheMedia(vm.subjectId, episodeId, media) }
-                    result["message"]?.jsonPrimitive?.content?.let { toaster.toast(it) }
+                    withContext(Dispatchers.IO_) { tvCacheMedia(vm.subjectId, episodeId, media) }?.let { toaster.toast(it) }
                 }
             }
 
             override fun excludeAlliance(alliance: String) {
                 scope.launch {
                     excludeAllianceInSettings(alliance)
-                    toaster.toast(excludedToast.format(alliance))
+                    toaster.toast(excludedToast.tvFormat(alliance))
                 }
             }
 
@@ -168,6 +170,7 @@ internal fun TvPlayerSourcePanel(
             sourceTypes = tvSourceTypesFlow(),
             playback = tvSourcePlaybackFlow(vm),
             playbackDiskCache = vm.videoScaffoldConfig.enablePlaybackDiskCache,
+            initialStrings = strings,
         )
     }
 
@@ -178,6 +181,7 @@ internal fun TvPlayerSourcePanel(
         onClose = onClose,
         modifier = modifier,
         resume = resume?.point,
+        strings = strings,
     )
 
     if (editingKeywords) {
@@ -262,9 +266,8 @@ internal fun alliancePattern(alliance: String): String = buildString {
 
 /**
  * 在播的那一条眼下怎么样 (表头「正在播放」的右端, 见 [TvSourcePlayback]): 播放器报错 / 加载失败 = 播不了了; 缓冲挂了 [PLAYBACK_BUFFERING_DELAY]
- * 还没好 = 缓冲中 (一闪而过的缓冲不写, 免得那一格跟着跳).
+ * 还没好 = 缓冲中 (一闪而过的缓冲不写, 免得那一格跟着跳; 见 [withSettledBuffering]).
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 private fun tvSourcePlaybackFlow(vm: EpisodeViewModel): Flow<TvSourcePlayback> =
     combine(vm.videoStatisticsFlow.map { it.videoLoadingState }, vm.player.state) { loading, state ->
         when {
@@ -272,12 +275,26 @@ private fun tvSourcePlaybackFlow(vm: EpisodeViewModel): Flow<TvSourcePlayback> =
             state.isBuffering -> TvSourcePlayback.Buffering
             else -> TvSourcePlayback.Normal
         }
-    }
-        .distinctUntilChanged()
-        .transformLatest { status ->
-            if (status == TvSourcePlayback.Buffering) delay(PLAYBACK_BUFFERING_DELAY)
+    }.withSettledBuffering()
+
+/**
+ * 缓冲挂满 [settle] 才报 [TvSourcePlayback.Buffering], 这之前照旧是上一个状态; 别的状态当场报.
+ * 一开始就在缓冲 (面板在缓冲中打开) 时没有上一个状态, 当场先报 [TvSourcePlayback.Pending]: 面板内容要等每一项都到过一次才拼
+ * (见 TvSourcePanelState), 这一项扣着不发, 面板就整块空着等满 [settle].
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<TvSourcePlayback>.withSettledBuffering(settle: Duration = PLAYBACK_BUFFERING_DELAY): Flow<TvSourcePlayback> =
+    distinctUntilChanged()
+        .withIndex()
+        .transformLatest { (index, status) ->
+            if (status == TvSourcePlayback.Buffering) {
+                if (index == 0) emit(TvSourcePlayback.Pending)
+                delay(settle)
+            }
             emit(status)
         }
+        // 一闪而过的缓冲之后报回原来的状态
+        .distinctUntilChanged()
 
 private val PLAYBACK_BUFFERING_DELAY = 3.seconds
 

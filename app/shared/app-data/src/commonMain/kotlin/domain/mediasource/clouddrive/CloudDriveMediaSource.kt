@@ -188,7 +188,7 @@ class CloudDriveMediaSource(
             // 参数坏了也不能抛: 会让整个数据源列表建不出来
             val arguments = runCatching { config.deserializeArgumentsOrNull(CloudDriveArguments.serializer()) }.getOrNull()
                 ?: return UnconfiguredMediaSource(mediaSourceId)
-            return CloudDriveMediaSource(registry.serviceFor(arguments.protocol), arguments)
+            return CloudDriveMediaSource(registry.serviceOf(arguments.protocol), arguments)
         }
     }
 
@@ -253,7 +253,7 @@ class CloudDriveMediaSource(
             folders: List<String> = emptyList(),
         ): Media {
             val protocol = service.protocol
-            val details = RawTitleParser.getDefault().parse((folders + file.fileName).joinToString(" "))
+            val details = RawTitleParser.getDefault().parse((folders + file.fileName).joinToString(" ").withoutAudioMarkers())
             val resolution = details.resolution
                 ?: Resolution.entries.lastOrNull { it.size <= file.videoHeight && file.videoHeight > 0 }
                 ?: Resolution.R1080P
@@ -278,7 +278,7 @@ class CloudDriveMediaSource(
                     resolution = resolution.toString(),
                     alliance = protocol.name,
                     size = if (file.size > 0) file.size.bytes else FileSize.Unspecified,
-                    subtitleKind = details.subtitleKind,
+                    subtitleKind = DriveSidecarSubtitles.subtitleKindOf(details.subtitleKind),
                 ),
                 episodeRange = EpisodeRange.single(episode),
                 location = protocol.mediaLocation,

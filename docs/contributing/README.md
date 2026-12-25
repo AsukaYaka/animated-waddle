@@ -26,6 +26,8 @@
 
 - [Kotlin 多平台](kmp.md)
 - [条目系统](code/subjects.md)
+- [通知](code/notices.md)
+- [远程文件 (清单、加密配置与通知)](code/remote-files.md)
 - [Android TV 导航焦点](code/android-tv-focus.md)
 - [Android TV 加载占位](code/android-tv-loading.md)
 - [播放器键盘与焦点](code/player-keyboard.md)
@@ -34,6 +36,7 @@
     - [MediaSource](code/media/media-source.md)
     - [MediaSelector](code/media/media-selector.md)
     - [选源界面](code/media/media-selector-ui.md)
+    - [播放失败与重试](code/media/playback-recovery.md)
     - [缓存](code/media/media-cache.md)
     - [下载管理](code/media/media-downloads.md)
     - [Web 数据源验证码处理](code/media/web-captcha.md)

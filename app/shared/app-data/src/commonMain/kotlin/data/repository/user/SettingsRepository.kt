@@ -41,6 +41,7 @@ import me.him188.ani.app.data.models.preference.BangumiEndpointSettings
 import me.him188.ani.app.data.models.preference.ProxySettings
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.models.preference.ThemeSettings
+import me.him188.ani.app.data.models.preference.TogetherSettings
 import me.him188.ani.app.data.models.preference.TorrentPeerConfig
 import me.him188.ani.app.data.models.preference.UISettings
 import me.him188.ani.app.data.models.preference.UpdateSettings
@@ -74,6 +75,12 @@ interface SettingsRepository {
 
     /** 详情页「反馈」的中转地址清单的本地缓存, 见 `SubjectFeedbackService`. */
     val feedbackEndpointCache: Settings<RepoHostedListCache>
+
+    /** 工单服务地址清单的本地缓存, 见 `FeedbackTicketEndpoints`. */
+    val ticketEndpointCache: Settings<RepoHostedListCache>
+
+    /** Bangumi 服务状态站地址清单的本地缓存, 见 `BangumiStatusPage`. */
+    val bangumiStatusHostCache: Settings<RepoHostedListCache>
 
     /** 这台电视提交过的反馈 (见 FeedbackRecordRepository). */
     val feedbackRecords: Settings<FeedbackRecords>
@@ -126,6 +133,12 @@ interface SettingsRepository {
 
     /** 各网盘里给条目添加的分享. */
     val cloudDriveAddedShares: Settings<CloudDriveAddedShares>
+
+    /** 一起看: 跟不跟随房主、上次的房间、这台设备的成员编号 */
+    val togetherSettings: Settings<TogetherSettings>
+
+    /** 一起看连的公共代理清单的本地缓存, 见 `TogetherBrokerList`. */
+    val togetherBrokerCache: Settings<RepoHostedListCache>
     val torrentPeerConfig: Settings<TorrentPeerConfig>
 
     val oneshotActionConfig: Settings<OneshotActionConfig>
@@ -240,6 +253,16 @@ class PreferencesRepositoryImpl(
     )
     override val feedbackEndpointCache: Settings<RepoHostedListCache> = SerializablePreference(
         "feedbackEndpointCache",
+        RepoHostedListCache.serializer(),
+        default = { RepoHostedListCache.Default },
+    )
+    override val ticketEndpointCache: Settings<RepoHostedListCache> = SerializablePreference(
+        "ticketEndpointCache",
+        RepoHostedListCache.serializer(),
+        default = { RepoHostedListCache.Default },
+    )
+    override val bangumiStatusHostCache: Settings<RepoHostedListCache> = SerializablePreference(
+        "bangumiStatusHostCache",
         RepoHostedListCache.serializer(),
         default = { RepoHostedListCache.Default },
     )
@@ -359,6 +382,17 @@ class PreferencesRepositoryImpl(
         "cloudDriveAddedShares",
         CloudDriveAddedShares.serializer(),
         default = { CloudDriveAddedShares.Default },
+    )
+
+    override val togetherSettings: Settings<TogetherSettings> = SerializablePreference(
+        "togetherSettings",
+        TogetherSettings.serializer(),
+        default = { TogetherSettings.Default },
+    )
+    override val togetherBrokerCache: Settings<RepoHostedListCache> = SerializablePreference(
+        "togetherBrokerCache",
+        RepoHostedListCache.serializer(),
+        default = { RepoHostedListCache.Default },
     )
 
     override suspend fun readLegacyPreference(key: String): String? =

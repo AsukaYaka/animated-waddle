@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.him188.ani.app.torrent.anitorrent.DisposableTaskQueue
@@ -63,6 +65,14 @@ import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.coroutines.update
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.absolutePath
+import me.him188.ani.utils.io.exists
+import me.him188.ani.utils.io.inSystem
+import me.him188.ani.utils.io.list
+import me.him188.ani.utils.io.moveTo
+import me.him188.ani.utils.io.name
+import me.him188.ani.utils.io.resolve
+import me.him188.ani.utils.io.resolveSibling
+import me.him188.ani.utils.io.syncFileContents
 import me.him188.ani.utils.logging.debug
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
@@ -111,6 +121,13 @@ class AnitorrentDownloadSession(
      */
     private val shouldTryLoadFiles = CompletableDeferred<Boolean>()
 
+    // 要放在 init 前面, 因为 init 会用到它
+    private val resumeSaver = TorrentResumeSaver(
+        progress = { sessionStats.replayCache.lastOrNull()?.let { it.downloadedBytes to it.uploadedBytes } },
+        syncFiles = ::syncWrittenFiles,
+        postSave = { handle.postSaveResume() },
+    )
+
     init {
         scope.launch {
             while (isActive) {
@@ -123,22 +140,7 @@ class AnitorrentDownloadSession(
         }
 
         scope.launch {
-            var lastUploaded = 0L
-            while (isActive) {
-                if (!handle.isValid) {
-                    return@launch
-                }
-                val uploaded = sessionStats.first()
-                if (uploaded != null && uploaded.uploadedBytes != lastUploaded) {
-                    lastUploaded = uploaded.uploadedBytes
-                    try {
-                        handle.postSaveResume()
-                    } catch (e: Throwable) {
-                        logger.error(e) { "Failed to save resume data" }
-                    }
-                }
-                delay(60.seconds)
-            }
+            resumeSaver.run { handle.isValid }
         }
 
         scope.launch {
@@ -266,6 +268,8 @@ class AnitorrentDownloadSession(
         override fun updatePriority() {
             logger.info { "[$handleId] Set file priority to $requestingPriority: $relativePath" }
             downloadOrder.request(this, requestingPriority)
+            // 停下了 (暂停、关掉): 之后可能很久不再写续传数据, 现在就记下下到哪了
+            if (requestingPriority == null) resumeSaver.saveSoon()
         }
 
         val downloadedBytes: MutableStateFlow<Long> = MutableStateFlow(initialDownloadedBytes)
@@ -344,6 +348,18 @@ class AnitorrentDownloadSession(
     }
 
     private val actualTorrentInfo = CompletableDeferred<TorrentInfo>()
+
+    /**
+     * 会话关完了 (见 [close]). 等种子信息的 ([getName] / [getFiles]) 同时等它: 会话关了种子信息就再也不会来,
+     * 不能让调用方一直等 (安卓上那是 BT 服务里一个挂着的回调, 应用那边一条线程跟着等).
+     */
+    private val sessionClosed = CompletableDeferred<Unit>()
+
+    /** 等种子信息; 会话先关了就抛 [TorrentSessionClosedException] */
+    private suspend fun awaitTorrentInfo(): TorrentInfo = select {
+        actualTorrentInfo.onAwait { it }
+        sessionClosed.onAwait { throw TorrentSessionClosedException("Session $handleId closed before its torrent info arrived") }
+    }
 
     @TestOnly
     val isActualTorrentInfoCompleted get() = actualTorrentInfo.isCompleted
@@ -461,7 +477,13 @@ class AnitorrentDownloadSession(
         val metadataReady = state?.isMetadataReady() == true
         if (actualTorrentInfo.isActive && handleIsValid && metadataReady) {
             logger.info { "[$handleId] reloadFiles" }
-            val info = handle.reloadFile() // split to multiple lines for debugging
+            val info = try {
+                handle.reloadFile() // split to multiple lines for debugging
+            } catch (_: TorrentHandleReleasedException) {
+                // 刚看过还有效, 读文件信息前会话关了、句柄释放了: 不再读
+                logger.info { "[$handleId] reloadFiles: the handle was released meanwhile" }
+                return false
+            }
             if (info.fileCount == 0 && !force) {
                 logger.debug { "[$handleId] reloadFiles fileCount is 0, actualTorrentInfo=$actualTorrentInfo handleIsValid=$handleIsValid, state=$state, metadataReady=$metadataReady" }
                 return false
@@ -567,15 +589,36 @@ class AnitorrentDownloadSession(
 
     fun onSaveResumeData(data: TorrentResumeData) {
         logger.info { "[$handleId] saving resume data to: ${fastResumeFile.absolutePath}" }
-        data.saveToPath(fastResumeFile.path)
+        // 先写到旁边再换过去: 写到一半被杀时留下的是上一份完整的续传数据. 在原生层的回调里同步做完 (那里持着续传数据的锁, 见 TorrentFileDiscard)
+        val pending = fastResumeFile.resolveSibling(fastResumeFile.name + ".tmp")
+        try {
+            data.saveToPath(pending.path)
+            pending.moveTo(fastResumeFile)
+        } catch (e: Exception) {
+            logger.error(e) { "[$handleId] Failed to write resume data" }
+        }
         resumeDataSaved.tryEmit(Unit)
+    }
+
+    /** 上次落盘时各文件下了多少 (见 [syncWrittenFiles]); 只在写续传数据的那个协程里读写 */
+    private val syncedBytes = HashMap<String, Long>()
+
+    /** 这个种子上次落盘之后写过的文件 (下载量变了的, 有的话连同没选中的集所在的 .parts) 落盘, 见 [TorrentResumeSaver] */
+    private suspend fun syncWrittenFiles() = withContext(Dispatchers.IO_) {
+        val entries = actualTorrentInfo.takeIf { it.isCompleted }?.getCompleted()?.entries.orEmpty()
+        val downloaded = entries.associate { it.relativePath to it.downloadedBytes.value }
+        val changed = filesToSync(downloaded, syncedBytes)
+        if (changed.isEmpty()) return@withContext
+        val files = changed.map { saveDirectory.resolve(it) } +
+                saveDirectory.list().filter { it.name.endsWith(".parts") }.map { it.inSystem }
+        for (file in files) if (file.exists()) syncFileContents(file)
+        for (path in changed) syncedBytes[path] = downloaded.getValue(path)
     }
 
     /**
      * 立刻把续传数据 (哪些 piece 已经下完) 写进 [fastResumeFile], 写完才返回.
      *
-     * 平时只在种子下完、或上传量有变化时才写 (见 init). 只下不传的会话, 进度一直只在内存里 ——
-     * 关掉之前不先写一次, 上次写入之后下完的 piece 下次打开都要重下.
+     * 平时每隔几分钟有变化才写 (见 [TorrentResumeSaver]); 关掉之前不先写一次, 上次写入之后下完的 piece 下次打开都要重下.
      *
      * libtorrent 不一定回应 (句柄已失效、种子出错), 调用方要自己限时.
      *
@@ -592,9 +635,15 @@ class AnitorrentDownloadSession(
         }
     }
 
-    override suspend fun getName(): String = this.actualTorrentInfo.await().name
+    override suspend fun getName(): String = awaitTorrentInfo().name
 
-    override suspend fun getFiles(): List<TorrentFileEntry> = this.actualTorrentInfo.await().entries
+    /** 种子名; 还没拿到种子信息时为 null, 不等 (磁力链接没人做种时一直拿不到). 原生事件的线程上用它, 不用 [getName] */
+    fun nameIfKnown(): String? = actualTorrentInfo.takeIf { it.isCompleted }?.getCompleted()?.name
+
+    /** 已经开始关了 (见 [close]) */
+    val isClosing: Boolean get() = closed
+
+    override suspend fun getFiles(): List<TorrentFileEntry> = awaitTorrentInfo().entries
 
     override fun getPeers() = handle.getPeers()
 
@@ -621,16 +670,21 @@ class AnitorrentDownloadSession(
 
         logger.info { "[$handleId] closing" }
         onClose(this)
-        try {
-            withTimeout(7500L) {
-                closingDeferred.await() // 收到 on_torrent_removed 事件时返回
+        // 调用方中途被取消也要关完: 收尾 (onPostClose 把会话移出会话表) 不做的话, 这个会话一直算「正在关」,
+        // 同一个种子到进程退出前都开不了新会话 (见 AnitorrentTorrentDownloader.startDownloadIn). 最多等 7.5 秒
+        withContext(NonCancellable) {
+            try {
+                withTimeout(7500L) {
+                    closingDeferred.await() // 收到 on_torrent_removed 事件时返回
+                }
+            } catch (timeout: TimeoutCancellationException) {
+                logger.warn { "[$handleId] timeout on closing this session, force to mark as closed." }
+                closingDeferred.complete(Unit)
             }
-        } catch (timeout: TimeoutCancellationException) {
-            logger.warn { "[$handleId] timeout on closing this session, force to mark as closed." }
-            closingDeferred.complete(Unit)
+            scope.cancel()
+            sessionClosed.complete(Unit)
+            onPostClose(this@AnitorrentDownloadSession)
         }
-        scope.cancel()
-        onPostClose(this)
     }
 
     fun onTorrentRemoved() {
@@ -716,6 +770,9 @@ class AnitorrentDownloadSession(
         for (tracker in trackers) handle.addTracker(tracker, 0, 0)
         logger.info { "[$handleId] Added ${trackers.size} trackers" }
     }
+
+    /** 网络恢复后重新连 peer, 见 [TorrentHandle.reconnectPeers] */
+    fun reconnectPeers(): Boolean = handle.reconnectPeers()
 
     private fun createPiecePriorities(): PiecePriorities {
         return object : PiecePriorities {
@@ -808,3 +865,6 @@ private fun TorrentHandleState.isMetadataReady(): Boolean {
         TorrentHandleState.CHECKING_RESUME_DATA -> false
     }
 }
+
+/** 会话在种子信息到之前就关了 (见 [AnitorrentDownloadSession.close]), 种子信息不会再来 */
+class TorrentSessionClosedException(message: String) : IllegalStateException(message)

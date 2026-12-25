@@ -34,7 +34,7 @@ class LabelFirstRawTitleParser : RawTitleParser() {
     ) {
         Session(builder).run {
             val words = mutableListOf<String>()
-            for (s in text.splitWords()) {
+            for (s in text.withoutVolumeNumbers().splitWords()) {
                 if (s.isBlank()) continue
                 if (newAnime.matches(s)) {
                     builder.tags.add(s)
@@ -48,9 +48,10 @@ class LabelFirstRawTitleParser : RawTitleParser() {
             for (word in words) {
                 parseWord(word)
             }
+            bonusEpisodeOf(text, words, builder.episodeRange)?.let { builder.episodeRange = it }
 
-            // 第二遍, 如果没有解析到剧集, 找是不是有 "BDRip", 判定为季度全集
-            if (builder.episodeRange == null) {
+            // 第二遍, 如果没有解析到剧集, 找是不是有 "BDRip", 判定为季度全集 (单独发布的特典不是, 见 isBonusTitle)
+            if (builder.episodeRange == null && !isBonusTitle(text)) {
                 words.forEach { word ->
                     if (word.contains("Movie", ignoreCase = true)
                         || word.contains("电影", ignoreCase = true)
@@ -58,8 +59,8 @@ class LabelFirstRawTitleParser : RawTitleParser() {
                     ) {
                         // #1193
                         builder.episodeRange = EpisodeRange.unknownSeason()
-                    } else if (word.contains("BD", ignoreCase = true)
-                        || word.contains("Blu-Ray", ignoreCase = true)
+                    } else if ((word.contains("BD", ignoreCase = true)
+                                || word.contains("Blu-Ray", ignoreCase = true)) && !isVolumeTitle(text) // BD 分卷不是季度全集
                     ) {
                         builder.episodeRange = EpisodeRange.unknownSeason()
                     }

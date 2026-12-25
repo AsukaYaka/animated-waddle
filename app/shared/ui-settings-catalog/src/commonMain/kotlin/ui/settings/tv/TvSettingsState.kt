@@ -31,9 +31,11 @@ import me.him188.ani.app.data.models.preference.NoticeSoundKind
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.SettingsTab
+import me.him188.ani.app.ui.foundation.getPluralStringOffMain
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.logger
+import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.StringResource
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -67,6 +69,8 @@ class TvSettingsState(
     /** 一直要读的值 (分类的显示条件、说明栏二维码用到的, 如调试、Web 控制台地址). */
     extraKeys: List<TvSettingKey<*>> = emptyList(),
     private val loadTemplate: suspend (StringResource) -> String = { getStringOffMain(it) },
+    /** 分单复数的文案按数量读模板 (不填参数, 占位原样留着). */
+    private val loadPluralTemplate: suspend (PluralStringResource, Int) -> String = { res, quantity -> getPluralStringOffMain(res, quantity) },
 ) {
     val nav = MutableStateFlow(TvSettingsNav(categoryId = initialCategory))
 
@@ -76,7 +80,7 @@ class TvSettingsState(
     val pendingConfirm = MutableStateFlow<TvSettingsPendingConfirm?>(null)
 
     private val allKeys: List<TvSettingKey<*>> =
-        (catalog.flatMap { it.items.orEmpty() }.flatMap { it.flatten() }.flatMap { it.keys } + extraKeys).distinct()
+        (catalog.flatMap { it.items }.flatMap { it.flatten() }.flatMap { it.keys } + extraKeys).distinct()
 
     private val storedKeys = allKeys.filterIsInstance<TvSettingKey.Stored<*>>()
     private val platformKeys = allKeys.filterIsInstance<TvSettingKey.Platform<*>>()
@@ -86,6 +90,8 @@ class TvSettingsState(
     private val liveValues = MutableStateFlow<Map<TvSettingKey<*>, Any>>(emptyMap())
     private val templates = MutableStateFlow<Map<StringResource, String>>(emptyMap())
     private val loadingTemplates = HashSet<StringResource>()
+    private val pluralTemplates = MutableStateFlow<Map<Pair<PluralStringResource, Int>, String>>(emptyMap())
+    private val loadingPluralTemplates = HashSet<Pair<PluralStringResource, Int>>()
 
     private var env: TvSettingsEnv? = null
 
@@ -104,11 +110,12 @@ class TvSettingsState(
     }.stateIn(scope, SharingStarted.Eagerly, TvSettingsValues(emptyMap()))
 
     /** 建好的整页; 文案还没读齐时为 null. */
-    val content: StateFlow<TvSettingsContent?> = combine(values, nav, templates) { values, nav, templates ->
-        val resolver = TvTextResolver { templates[it] }
+    val content: StateFlow<TvSettingsContent?> = combine(values, nav, templates, pluralTemplates) { values, nav, templates, plurals ->
+        val resolver = TvTextResolver(plural = { res, quantity -> plurals[res to quantity] }) { templates[it] }
         val built = buildTvSettingsPage(catalog, values, nav, resolver)
-        if (resolver.missing.isEmpty()) built else {
+        if (resolver.missing.isEmpty() && resolver.missingPlurals.isEmpty()) built else {
             requestTemplates(resolver.missing)
+            requestPluralTemplates(resolver.missingPlurals)
             null
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -166,6 +173,18 @@ class TvSettingsState(
         }
     }
 
+    private fun requestPluralTemplates(resources: Set<Pair<PluralStringResource, Int>>) {
+        val toLoad = resources.filter { it !in loadingPluralTemplates }
+        if (toLoad.isEmpty()) return
+        loadingPluralTemplates += toLoad
+        scope.launch {
+            val loaded = toLoad.associateWith { (res, quantity) ->
+                runCatching { loadPluralTemplate(res, quantity) }.getOrElse { "" }
+            }
+            pluralTemplates.update { it + loaded }
+        }
+    }
+
     // ---- 页面上的操作 ----
 
     /** 焦点换到中栏的 [rowId] (null = 不在中栏): 上一行的焦点任务取消, 这一行有的话停一会儿再起. */
@@ -210,12 +229,27 @@ class TvSettingsState(
         return true
     }
 
-    /** 中栏 (或没有新样式的分类那一行) 按了确定. */
-    fun onRowClicked(rowId: String) {
-        TvSettingsRowIds.parseLegacy(rowId)?.let { id ->
-            SettingsTab.entries.firstOrNull { it.name == id }?.let { overlay.value = TvSettingsOverlay.Legacy(it) }
-            return
+    /** 锚点为 [anchor] 的那一行 (只找各分类最外一层, 见 [TvSettingItem.anchor]): 分类 id 与行 id; 没有为 null. 打开时落在它上面用. */
+    fun rowOf(anchor: String): Pair<String, String>? = findTvSettingRow(catalog, anchor)
+
+    /**
+     * 直接进锚点为 [anchor] 的那一组 (见 [TvSettingItem.Group.anchor]), 同在它那一行上按了确定 (进去时做的事照做).
+     * 在当前分类里找, 找不到在全部分类里找 (并切过去). 找到了返回 true.
+     */
+    fun openGroup(anchor: String): Boolean {
+        val categories = catalog.sortedByDescending { it.tab.name == nav.value.categoryId }
+        for (category in categories) {
+            val group = category.items.asSequence().flatMap { it.flatten() }
+                .firstOrNull { it is TvSettingItem.Group && it.anchor == anchor } ?: continue
+            if (nav.value.categoryId != category.tab.name) nav.value = TvSettingsNav(categoryId = category.tab.name)
+            onRowClicked(group.id)
+            return true
         }
+        return false
+    }
+
+    /** 中栏按了确定. */
+    fun onRowClicked(rowId: String) {
         val values = values.value
         TvSettingsRowIds.parseOption(rowId)?.let { (itemId, index) ->
             val item = findTvSettingItem(catalog, itemId) as? TvSettingItem.Choice<*> ?: return
@@ -261,6 +295,8 @@ class TvSettingsState(
                 if (item.confirm != null) pendingConfirm.value = TvSettingsPendingConfirm(item.confirm, commit) else commit()
             }
 
+            // 触屏页弹表单; 电视上在手机上填 (说明栏画控制台的码), 按确定什么都不做
+            is TvSettingItem.Form -> if (deps.touch != null) overlay.value = TvSettingsOverlay.Form(item)
             is TvSettingItem.Entries<*>, is TvSettingItem.Header, null -> {}
         }
     }

@@ -173,6 +173,19 @@ class SourceContinuationsTest {
     }
 
     @Test
+    fun `only a source that opens subject pages can open the place of a web lineage`() = runTest {
+        val lineage = WebSourceLineage("site", "赛博朋克：边缘行者 第二季", "线路2", subjectUrl = pageUrl)
+        val source = PageSource(page = emptyList(), searched = emptyList())
+        assertTrue(pageContinuation(source).canOpen(lineage))
+        assertFalse(pageContinuation(source).canOpen(lineage.copy(subjectUrl = null)))
+        // 认不得条目页的源 (JSON 接口一类) 与停用了的源都打不开; 只看类型, 不发请求
+        val plain = TestMediaSource("site", mediaSourceId = "site", kind = MediaSourceKind.WEB)
+        assertFalse(WebSourceContinuation(flowOf(listOf(createTestMediaSourceInstance(plain)))).canOpen(lineage))
+        assertFalse(WebSourceContinuation(flowOf(listOf(createTestMediaSourceInstance(source, isEnabled = false)))).canOpen(lineage))
+        assertEquals(emptyList(), source.fetches)
+    }
+
+    @Test
     fun `web lineage without a subject page is not quick`() = runTest {
         val continuation = pageContinuation(PageSource(page = emptyList(), searched = emptyList()))
         assertFalse(continuation.isQuickToResolve(WebSourceLineage("site", "赛博朋克：边缘行者 第二季", "线路2")))
@@ -200,6 +213,22 @@ class SourceContinuationsTest {
         assertFalse(continuation.continues(lineage, torrent("e6d", EpisodeRange.single(EpisodeSort(6)), languages = listOf("CHS"))))
         // 认不出字幕组: 记不了
         assertNull(continuation.lineageOf(torrent("x", EpisodeRange.single(EpisodeSort(5)), alliance = "")))
+    }
+
+    @Test
+    fun `single torrents without a group tag continue with the title apart from the episode number`() = runTest {
+        val continuation = TorrentContinuation(flowOf(emptyList()))
+        fun ramparts(episode: Int, season: Int = 2) = torrent(
+            "s${season}e$episode", EpisodeRange.single(EpisodeSort(episode)),
+            alliance = "冰之城墙「氷の城壁」The Ramparts of Ice S0${season}E0$episode 1080p 日英双语-多国字幕",
+        )
+        val lineage = assertIs<TorrentLineage>(continuation.lineageOf(ramparts(5)))
+        // 各集是同一个版本
+        assertEquals(lineage.encodedKey(), continuation.lineageOf(ramparts(6))?.encodedKey())
+        assertTrue(continuation.continues(lineage, ramparts(6)))
+        assertFalse(continuation.continues(lineage, ramparts(6, season = 1)))
+        // 记下时带着集号的线索也顺得下去
+        assertTrue(continuation.continues(lineage.copy(alliance = ramparts(5).properties.alliance), ramparts(6)))
     }
 
     @Test

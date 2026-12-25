@@ -23,7 +23,9 @@ import kotlinx.io.IOException
 import me.him188.ani.app.domain.media.cache.engine.EnsureTorrentEngineIsAccessible
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.TorrentEngineAccess
+import me.him188.ani.app.domain.media.cache.engine.TorrentPlaybackSaveDir
 import me.him188.ani.app.domain.media.cache.engine.UnsafeTorrentEngineAccessApi
+import me.him188.ani.app.domain.media.cache.engine.startPlaybackDownload
 import me.him188.ani.app.domain.media.cache.engine.withServiceRequest
 import me.him188.ani.app.domain.media.player.data.MediaDataProvider
 import me.him188.ani.app.domain.media.player.data.TorrentMediaData
@@ -63,6 +65,7 @@ class TorrentMediaResolver(
     // Injected so a test can keep the open and its timeout on one virtual clock. With a real IO
     // dispatcher the timeout races the fake open, and a slow runner loses that race.
     private val ioDispatcher: CoroutineContext = Dispatchers.IO_,
+    private val playbackSaveDir: TorrentPlaybackSaveDir? = null,
 ) : MediaResolver {
     override fun supports(media: Media): Boolean {
         if (!engine.isSupported) return false
@@ -98,6 +101,8 @@ class TorrentMediaResolver(
                             },
                             cloudOpenTimeout = cloudOpenTimeout,
                             ioDispatcher = ioDispatcher,
+                            playbackSaveDir = playbackSaveDir,
+                            expectedVideos = WholeSeasonPack.expectedVideos(media.episodeRange, episode.sort, episode.ep, episode.mainEpisodeCount),
                         )
                     } catch (e: CancellationException) {
                         throw e
@@ -134,7 +139,7 @@ class TorrentMediaResolver(
     companion object {
         private val logger = logger<TorrentMediaResolver>()
 
-        private val DEFAULT_VIDEO_EXTENSIONS =
+        internal val DEFAULT_VIDEO_EXTENSIONS =
             setOf("mp4", "mkv", "avi", "mpeg", "mov", "flv", "wmv", "webm", "rm", "rmvb")
 
         /**
@@ -143,7 +148,7 @@ class TorrentMediaResolver(
          * 黑名单也有顺序, 在黑名单中的越靠前越容易被选择.
          */
         @Suppress("RegExpRedundantEscape")
-        private val BLACKLIST_WORDS = // 性能还可以, regex 只是让 70ms 变成了 150ms (不过它可能在指数的复杂度)
+        internal val BLACKLIST_WORDS = // 性能还可以, regex 只是让 70ms 变成了 150ms (不过它可能在指数的复杂度)
             setOf(
                 Regex("""\[SP[0-9]*\]"""),
                 Regex("""\[OVA[0-9]*\]"""),
@@ -160,11 +165,13 @@ class TorrentMediaResolver(
                 Regex("""\[OP[0-9]*\]"""),
                 Regex("""\[ED[0-9]*\]"""),
                 Regex("""\[CM[0-9]*\]"""),
-            )
+            ) + TorrentVideoOrder.EXTRA_WORDS
 
         /**
          * @param episodeSort 在系列中的集数, 例如第二季的第一集为 26
          * @param episodeEp 在当前季度中的集数, 例如第二季的第一集为 01
+         * @param getSize 文件大小, 几个文件对上同一集时先看大的 (见 [TorrentVideoOrder])
+         * @param expectedVideos 种子里至少该有几个正片视频 (见 [WholeSeasonPack.expectedVideos]), 0 = 不核对: 分集名、集号、SxxEyy 都对不上这一集而视频又不够的返回 `null`
          */
         fun <T> selectVideoFileEntry(
             entries: List<T>,
@@ -174,6 +181,8 @@ class TorrentMediaResolver(
             episodeEp: EpisodeSort?,
             videoExtensions: Set<String> = DEFAULT_VIDEO_EXTENSIONS,
             listingComplete: Boolean = true,
+            getSize: (T.() -> Long)? = null,
+            expectedVideos: Int = 0,
         ): T? {
             // Filter by file extension
             val videos = entries
@@ -181,17 +190,11 @@ class TorrentMediaResolver(
                     videoExtensions.any { fileType -> it.getPath().endsWith(fileType, ignoreCase = true) }
                 }
 
-            videos.sortByDescending {
-                BLACKLIST_WORDS.forEachIndexed { index, blacklistWord ->
-                    if (it.getPath().contains(blacklistWord)) {
-                        return@sortByDescending -index // 包含黑名单词的放到最后
-                    }
-                }
-                1
-            }
+            TorrentVideoOrder.sort(videos, BLACKLIST_WORDS, getPath, getSize) // 包含黑名单词的放到最后, 同一档大的在前
 
             // Find by name match
             for (episodeTitle in episodeTitles) {
+                if (episodeTitle.isBlank()) continue // 空的哪个文件都「含」
                 val entry = videos.singleOrNull {
                     it.getPath().contains(episodeTitle, ignoreCase = true)
                 }
@@ -229,6 +232,9 @@ class TorrentMediaResolver(
             }
 
             selectBySeasonEpisode(videos, getPath, episodeSort, episodeEp)?.let { return it }
+
+            // 要在照数字猜之前: 「10bit」「ASSx2」会被当成第 10 集、第 2 集
+            if (listingComplete && WholeSeasonPack.lacksEpisode(videos.map(getPath), expectedVideos, BLACKLIST_WORDS)) return null
 
             // 解析失败, 尽可能匹配一个
             episodeSort.toString().let { number ->
@@ -273,6 +279,9 @@ class TorrentMediaDataProvider(
     private val fallback: (suspend () -> MediaDataProvider<*>)? = null,
     private val cloudOpenTimeout: Duration = CLOUD_OPEN_TIMEOUT,
     private val ioDispatcher: CoroutineContext = Dispatchers.IO_,
+    private val playbackSaveDir: TorrentPlaybackSaveDir? = null,
+    /** 见 [WholeSeasonPack.expectedVideos] */
+    private val expectedVideos: Int = 0,
 ) : MediaDataProvider<MediaData>, TorrentBackedMediaDataProvider {
     override val engineKey: MediaCacheEngineKey get() = MediaCacheEngineKey(engine.type.id)
 
@@ -297,6 +306,7 @@ class TorrentMediaDataProvider(
 
         var torrentSession: TorrentSession? = null
         var fileHandle: TorrentFileHandle? = null
+        var sidecars: TorrentSidecarSubtitles.Download? = null
         val handle = try {
             // 云端打开的三步共用一个预算: 建 session (首播要登录并解析磁力), 列文件选文件, 等云端就绪.
             // 任何一步卡住都要在预算内回退到本地 BT 引擎, 单独给最后一步计时的话前两步卡住就永远等不到回退.
@@ -308,7 +318,7 @@ class TorrentMediaDataProvider(
                     logger.info {
                         "TorrentVideoSource '${episodeMetadata.title}' waiting for files"
                     }
-                    val session = downloader.startDownload(encodedTorrentInfo)
+                    val session = downloader.startPlaybackDownload(encodedTorrentInfo, playbackSaveDir)
                     torrentSession = session
                     // 等种子信息这段报连上了几个节点 (见 getFilesReportingPeers), 播放器的加载提示要用
                     val files = session.getFilesReportingPeers()
@@ -321,6 +331,8 @@ class TorrentMediaDataProvider(
                         episodeSort = episodeMetadata.sort,
                         episodeEp = episodeMetadata.ep,
                         listingComplete = listingComplete,
+                        getSize = { length },
+                        expectedVideos = expectedVideos,
                     )
                     selected?.also {
                         logger.info {
@@ -329,6 +341,7 @@ class TorrentMediaDataProvider(
                     }?.createHandle()?.also { handle ->
                         fileHandle = handle
                         handle.resume(FilePriority.HIGH)
+                        sidecars = TorrentSidecarSubtitles.start(handle.entry, files)
                         // 云端这条路在 SDK 内部重试, 网络断了也不会在这里抛错, 只会一直等下去.
                         (selected as? CloudReadiness)?.ensureCloudReady()
                     } ?: run {
@@ -364,6 +377,7 @@ class TorrentMediaDataProvider(
                 } catch (e: Throwable) {
                     logger.warn(e) { "Failed to release the ${engine.type} file handle" }
                 }
+                sidecars?.close()
             }
             // 如果上面发生了异常或被取消, 下面的 onClose 就永远不会被调用, 需要手动释放.
             @OptIn(UnsafeTorrentEngineAccessApi::class)
@@ -393,9 +407,11 @@ class TorrentMediaDataProvider(
             return fallback().open(scopeForCleanup)
         }
 
+        val sidecarDownload = sidecars
         return TorrentMediaData(
             handle,
             engineKey = engineKey,
+            extraFiles = sidecarDownload?.attachTo(extraFiles) ?: extraFiles,
             session = torrentSession,
             onClose = {
                 logger.info {
@@ -403,6 +419,7 @@ class TorrentMediaDataProvider(
                 }
                 scopeForCleanup.launch(NonCancellable + CoroutineName("TorrentMediaDataProvider.close")) {
                     try {
+                        sidecarDownload?.close()
                         handle.close()
                     } finally {
                         // 对应了上面的 requestUseEngine(true)

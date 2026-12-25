@@ -31,6 +31,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import me.him188.ani.app.data.network.protocol.ReleaseClass
+import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.platform.getAniUserAgent
 import me.him188.ani.utils.ktor.ScopedHttpClient
@@ -71,13 +72,12 @@ internal fun isInUpdateLine(version: String): Boolean =
 private const val JSDELIVR_UPDATE_LINE_RANGE = "%3C$UPDATE_LINE_MAJOR_EXCLUSIVE"
 
 /**
- * jsDelivr 的几个入口, 按顺序试. 版本范围的解析只含正式版 (实测 6.0.6-alpha01 存在时 `@latest` 仍解析到 6.0.5),
+ * jsDelivr 的几个入口, 按顺序试; 与应用里取别的 GitHub 文件同一份 ([GitHubFileSources.JSDELIVR_HOSTS], 顺序的理由在那里).
+ * 版本范围的解析只含正式版 (实测 6.0.6-alpha01 存在时 `@latest` 仍解析到 6.0.5),
  * 版本号在响应头 `x-jsd-version` 里; 解析结果有最长 12 小时的缓存, 刚发版时可能还是上一版.
- *
  * 不含 fastly 入口: 它在国内会 301 到 raw.githubusercontent.com, 真机上要么超时要么 10 秒才回, 且没有版本头.
- * cdn 入口在国内时好时坏 (同一台电视两次测试, 一次通一次同样 301 白等 20 秒), 放最后.
  */
-internal val JSDELIVR_HOSTS = listOf("gcore.jsdelivr.net", "testingcf.jsdelivr.net", "cdn.jsdelivr.net")
+internal val JSDELIVR_HOSTS get() = GitHubFileSources.JSDELIVR_HOSTS
 
 /** GitHub 连不上时依次查几个镜像: jsDelivr 的各个入口, 最后是 ghfast. */
 internal val UPDATE_CHECK_MIRROR_COUNT get() = JSDELIVR_HOSTS.size + 1
@@ -128,6 +128,7 @@ internal fun isUpdateCandidate(
  *
  * @param abis 设备的完整 ABI 列表, 见 [pickInstallableApks]; `null` = 非 Android, 不按 ABI 挑
  * @param legacy 低于正式包 minSdk 的设备只能装兼容包, 见 [LEGACY_APK_MARKER]
+ * @param ios iPad 上只认 IPA (`<前缀>-….ipa`), 没有 IPA 的版本不算: 安卓包在 iPad 上装不了, 提示了也没有东西可装
  */
 internal fun selectUsableRelease(
     releases: List<GitHubRelease>,
@@ -136,6 +137,7 @@ internal fun selectUsableRelease(
     assetPrefix: String,
     abis: List<String>?,
     legacy: Boolean = false,
+    ios: Boolean = false,
     isNewer: (candidate: String, current: String) -> Boolean,
     onSkip: (GitHubRelease) -> Unit = {},
 ): Pair<GitHubRelease, List<GitHubAsset>>? = releases
@@ -150,6 +152,14 @@ internal fun selectUsableRelease(
     .mapNotNull { release ->
         val candidate = release.tagName.removePrefix("v")
         if (!isUpdateCandidate(candidate, currentVersion, isNewer)) return@mapNotNull null
+        if (ios) {
+            val ipas = release.assets.filter { it.name.endsWith(".ipa") && it.name.startsWith("$assetPrefix-") }
+            if (ipas.isEmpty()) {
+                onSkip(release)
+                return@mapNotNull null
+            }
+            return@mapNotNull release to ipas
+        }
         val apks = release.assets.filter { it.name.endsWith(".apk") && it.name.startsWith("$assetPrefix-") }
         if (abis == null) return@mapNotNull release to apks
         val installable = apks.pickInstallableApks(abis, legacy)
@@ -176,7 +186,7 @@ private const val LEGACY_APK_MARKER = "-legacy-"
  * 正式包的 minSdk (gradle.properties 的 `android.min.sdk`). 低于它的设备只能装兼容包
  * (`-Pani.android.legacy=true` 构建, minSdk 23), 装正式包会 `INSTALL_FAILED_OLDER_SDK`.
  */
-private const val NORMAL_APK_MIN_SDK = 27
+internal const val NORMAL_APK_MIN_SDK = 27
 
 /**
  * 该资产是否是 [abi] 的包. release 资产名形如 `ani-<版本>-<架构>.apk`
@@ -316,6 +326,7 @@ class UpdateChecker(
             assetPrefix = currentAniBuildConfig.updateAssetPrefix,
             abis = android?.supportedAbis,
             legacy = android?.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false,
+            ios = currentPlatform() is Platform.Ios,
             isNewer = ::isNewerThan,
             onSkip = { logger.info { "Release ${it.tagName} has no package installable on this device, skipping" } },
         ) ?: return null
@@ -444,6 +455,8 @@ class UpdateChecker(
     }
 
     private fun newVersionFromMirror(release: MirrorRelease, currentVersion: String): NewVersion? {
+        // 镜像只给版本号, 安装包按安卓包的命名拼出来; iPad 包 (IPA) 有没有只有 GitHub 接口说得准 (见 selectUsableRelease 的 ios)
+        if (currentPlatform() is Platform.Ios) return null
         val versionName = release.version
         if (!isUpdateCandidate(versionName, currentVersion, ::isNewerThan)) {
             return null

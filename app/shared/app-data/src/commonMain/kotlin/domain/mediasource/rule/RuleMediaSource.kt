@@ -22,7 +22,6 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.request
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.TextContent
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -36,6 +35,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.data.repository.media.SelectorMediaSourceEpisodeCacheRepository
+import me.him188.ani.app.data.network.setCookieHeaders
 import me.him188.ani.app.domain.mediasource.KeywordSearchScope
 import me.him188.ani.app.domain.mediasource.codec.DefaultMediaSourceCodec
 import me.him188.ani.app.domain.mediasource.codec.DontForgetToRegisterCodec
@@ -63,7 +63,10 @@ import me.him188.ani.app.domain.mediasource.rememberedKeywords
 import me.him188.ani.app.domain.mediasource.search.SiteSearchMemory
 import me.him188.ani.app.domain.mediasource.search.SubjectMatch
 import me.him188.ani.app.domain.mediasource.search.SubjectSearchPlan
+import me.him188.ani.app.domain.mediasource.search.TranslatedPages
 import me.him188.ani.app.domain.mediasource.search.keywordStyle
+import me.him188.ani.app.domain.mediasource.search.nameAfterPageTitles
+import me.him188.ani.app.domain.mediasource.search.pagesToOpenBySiteBangumiId
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
 import me.him188.ani.app.domain.mediasource.web.asEpisodesOf
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
@@ -272,14 +275,13 @@ class RuleMediaSource(
      * 直连请求; GET 被站点验证 (Cloudflare 等) 挡住时先试自动过验证, 再用验证码会话加载.
      */
     private suspend fun request(request: RuleHttpRequest): RuleHttpResponse {
-        // 站点拉黑了这个网络: 冷却期内不再请求, 收到封禁页也不再接着试 (见 RuleSiteBlocks)
-        RuleSiteBlocks.throwIfBlocked(request.url)
+        // 收到封禁页就不再接着试 (见 SiteIpBlockedException); 之后多久不请求这个站由查源的冷却管
         val response = sendHttp(request).let { first ->
             // 站点偶尔回 5xx, 过一下再请求多半就好了: GET 重试一次
             if (first.status < 500 || request.method != "GET") first
             else delay(SERVER_ERROR_RETRY_DELAY).let { sendHttp(request) }
         }
-        RuleSiteBlocks.checkResponse(request.url, response.status, response.text)
+        throwIfIpBlockPage(request.url, response.status, response.text)
         if (request.method != "GET" || response.text.length > MAX_BLOCK_CHECK_LENGTH) return response
         val verdict = evaluator.evaluate(
             LoadedPage(finalUrl = response.finalUrl, html = response.text, status = response.status),
@@ -389,10 +391,17 @@ class RuleMediaSource(
             return null
         }
         val probe = query.freshnessProbe ?: SelectorEpisodeProbe(query.episodeSort, query.episodeEp, query.episodeName)
+        if (caches.isNotEmpty()) plan.awaitIdentity()
         val media = buildList {
             for (cache in caches) {
                 // 写缓存时名字表可能还没读进来, 那时认不出的别的作品的页也开了: 按现在的认部再判一次, 在线搜也不会开它
                 if (plan.identify(cache.webSubjectInfo.name) == SubjectMatch.OTHER) continue
+                // 同网页抓取数据源: 要新的而这一页记下得更早, 重开记住的这一页, 不从缓存出, 也不重新搜索
+                val refreshAfter = query.fetchedAfter
+                if (refreshAfter != null && cache.cachedAt < refreshAfter) {
+                    addAll(reopenedPage(cache.webSubjectInfo, query, subjectId, probe, notBefore = refreshAfter) ?: return null)
+                    continue
+                }
                 val episodes = cache.webEpisodeInfos.asEpisodesOf(query)
                 // 同网页抓取数据源: 页面没有已上映的最新一集时, 有当前这一集、又只查这一集才照用, 否则整个重搜 (不跳过它只用别的页)
                 if (episodes.findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) == null &&
@@ -413,8 +422,38 @@ class RuleMediaSource(
     }
 
     /**
+     * 重开搜索缓存里记着的条目页 [subject] (站点回应记忆里早于 [notBefore] 的不用), 写回缓存, 给出这一页的资源; 打不开为 null.
+     */
+    private suspend fun reopenedPage(
+        subject: WebSearchSubjectInfo,
+        query: SelectorSearchQuery,
+        subjectId: Int?,
+        probe: SelectorEpisodeProbe,
+        notBefore: Long,
+    ): List<DefaultMedia>? {
+        val episodes = try {
+            repository.siteMemory.page(
+                mediaSourceId, subject.fullUrl, rule.searchCacheTtlMillis.milliseconds,
+                isFresh = { it.findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) != null },
+                notBefore = notBefore,
+            ) { episodesOf(subject.fullUrl) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BlockedException) {
+            throw e
+        } catch (e: SiteIpBlockedException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn(e) { "RuleMediaSource '$mediaSourceId': failed to reopen subject page ${subject.fullUrl}" }
+            null
+        } ?: return null
+        repository.addCache(subjectId, mediaSourceId, query.subjectName, subject, episodes, sourceCacheTtl = rule.searchCacheTtlMillis.milliseconds)
+        return selectorEngine.selectFilteredMedia(episodes, matchConfig, query, mediaSourceId, subject.name)
+    }
+
+    /**
      * 最近给哪一部搜过、什么都没搜到的名字 (条目 id 与名字) → 搜的时刻. 搜索缓存只存搜到了条目的; 不记这个的话, 站点上没有这部番时
-     * 每换一集都把所有名字重搜一遍, 请求多了会被站点当成采集拉黑 (见 RuleSiteBlocks). 与搜到时的缓存留一样久 ([RuleConfig.searchCacheTtlMillis]).
+     * 每换一集都把所有名字重搜一遍, 请求多了会被站点当成采集拉黑 (见 SiteIpBlockedException). 与搜到时的缓存留一样久 ([RuleConfig.searchCacheTtlMillis]).
      *
      * 「没搜到」是认部、开页之后的结果, 只对这一部算数: 第二季拿系列名搜, 站点只有第一季的页被排除, 换去看第一季时同一个系列名照样要搜.
      * 有条目页没取到 (网络出错) 的那一轮不记, 下次照常重搜.
@@ -447,6 +486,13 @@ class RuleMediaSource(
     /** 搜一个关键词的结果; [allPagesLoaded] 为 false 时有条目页没取到 (出错), 「没搜到」不作数. */
     private class OnlineSearchResult(val media: List<DefaultMedia>, val allPagesLoaded: Boolean)
 
+    /** 打开的一个条目页: 条目 (名字可能已按页面标题换成这一部的), 全部剧集, 这一页的资源 */
+    private data class OpenedSubjectPage(
+        val subject: WebSearchSubjectInfo,
+        val episodes: List<WebSearchEpisodeInfo>,
+        val media: List<DefaultMedia>,
+    )
+
     /**
      * 向站点搜 [keyword] (搜索计划改写好的词), 打开可能是这一部的条目 ([SubjectSearchPlan.pagesToOpen], 最多 [RuleConfig.maxSubjects] 个).
      * 站点回应先查跨条目共用的记忆 ([SiteSearchMemory]).
@@ -465,11 +511,15 @@ class RuleMediaSource(
             PlayTimeline.mark("t_http", info.displayName)
             engine.search(keyword).also { PlayTimeline.mark("t_http_done", info.displayName) }
         }.orEmpty()
+        if (found.isNotEmpty()) plan.awaitIdentity()
         val subjects = withSiteAliasesIfNeeded(found, keyword, plan, ttl).map { it.toSubjectInfo(plan) }
         logger.info { "RuleMediaSource '$mediaSourceId': search '$keyword' -> ${subjects.size} subjects" }
         PlayTimeline.mark("search_results", "${info.displayName} '$keyword' ${subjects.size}")
-        val ordered = plan.pagesToOpen(subjects, matchConfig.autoMatch.preferShorterName) { it.name }
-            .take(rule.maxSubjects.coerceAtLeast(1))
+        val siteBangumiIds = found.associate { it.url to it.bangumiId }
+        val ordered = plan.pagesToOpenBySiteBangumiId(
+            subjects, subjectId, matchConfig.autoMatch.preferShorterName, openTranslated = true,
+            siteBangumiIdOf = { siteBangumiIds[it.fullUrl] }, nameOf = { it.name }, withName = { subject, name -> subject.copy(name = name) },
+        ).take(rule.maxSubjects.coerceAtLeast(1))
         PlayTimeline.mark("pages_open", "${info.displayName} ${ordered.size}/${subjects.size}")
         val probe = query.freshnessProbe ?: SelectorEpisodeProbe(query.episodeSort, query.episodeEp, query.episodeName)
         // 几页同时取 (最多 PAGE_CONCURRENCY 页), 每取完一页就先交出这一页的资源 ([KeywordSearchScope.emitEarly]); 返回的仍按搜索计划排的顺序
@@ -497,16 +547,20 @@ class RuleMediaSource(
                             null
                         }.also { PlayTimeline.mark("page_loaded", "${info.displayName} ${subject.name} ${it?.size ?: "失败"}") }
                             ?.let { episodes ->
-                                if (episodes.isEmpty()) return@let episodes to emptyList()
+                                if (episodes.isEmpty()) return@let OpenedSubjectPage(subject, episodes, emptyList())
+                                // 认中文译名才开的页按页面标题再认: 认出是这一部的换成这一部的名字, 认不出的不用 (见 TranslatedPages)
+                                val name = plan.nameAfterPageTitles(subject.name, subject.fullUrl)
+                                    ?: return@let OpenedSubjectPage(subject, emptyList(), emptyList())
+                                val opened = if (name == subject.name) subject else subject.copy(name = name)
                                 // 开完一页就写进搜索缓存, 再交出这一页的资源: 交出去的被选中后搜索可能马上被暂停 (取消),
                                 // 等全部页开完再写就写不上了, 下一集也就用不上这一页的缓存
                                 repository.addCache(
-                                    subjectId, mediaSourceId, query.subjectName, subject, episodes,
+                                    subjectId, mediaSourceId, query.subjectName, opened, episodes,
                                     sourceCacheTtl = rule.searchCacheTtlMillis.milliseconds,
                                 )
-                                val selected = selectorEngine.selectFilteredMedia(episodes, matchConfig, query, mediaSourceId, subject.name)
+                                val selected = selectorEngine.selectFilteredMedia(episodes, matchConfig, query, mediaSourceId, opened.name)
                                 if (selected.isNotEmpty()) scope?.emitEarly(selected)
-                                episodes to selected
+                                OpenedSubjectPage(opened, episodes, selected)
                             }
                     } finally {
                         gate.release()
@@ -515,8 +569,8 @@ class RuleMediaSource(
             }.awaitAll()
         }
         val media = buildList {
-            for ((subject, loaded) in ordered.zip(pages)) {
-                val (episodes, selected) = loaded ?: continue
+            for (loaded in pages) {
+                val (subject, episodes, selected) = loaded ?: continue
                 logger.info { "RuleMediaSource '$mediaSourceId': ${subject.fullUrl} -> ${episodes.size} episodes" }
                 if (episodes.isEmpty()) continue
                 // 这一页没有要的那一集时也留一条这个条目的资源, 关键词链靠它判断这个关键词搜到了名字对得上的条目
@@ -541,8 +595,9 @@ class RuleMediaSource(
         return selectorEngine.selectFilteredMedia(episodes, matchConfig, request.selectorSearchQuery(subjectName), mediaSourceId, subjectName)
     }
 
+    /** 一个条目页的全部剧集; 页面标题记进 [TranslatedPages] (认中文译名的页用) */
     private suspend fun episodesOf(subjectUrl: String): List<WebSearchEpisodeInfo> =
-        engine.detail(subjectUrl).flatMap { channel ->
+        engine.detailPage(subjectUrl).also { TranslatedPages.remember(subjectUrl, it.pageTitles) }.channels.flatMap { channel ->
             channel.episodes.map { episode ->
                 WebSearchEpisodeInfo(
                     channel = channel.name,
@@ -656,7 +711,11 @@ class RuleMediaSource(
                     logger.warn(e) { "RuleMediaSource '$mediaSourceId': play failed for $pageUrl" }
                     RulePlayResult.Failed
                 }
-                logger.info { "RuleMediaSource '$mediaSourceId': play $pageUrl -> $result" }
+                // 请求头只记名字: 规则可以把会话 Cookie 写进播放头
+                logger.info {
+                    "RuleMediaSource '$mediaSourceId': play $pageUrl -> " +
+                        if (result is RulePlayResult.Direct) "Direct(${result.url}, headers=${result.headers.keys})" else "$result"
+                }
                 // 站点明确说要登录: 开 WebView 也嗅不到视频, 直接算这次开播失败 (画像记一次), 换下一个资源
                 if (result is RulePlayResult.LoginRequired) throw MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE)
                 SourceProfiles.noteWebView(mediaSourceId, webView = result !is RulePlayResult.Direct)
@@ -721,7 +780,7 @@ private suspend fun HttpResponse.toRuleResponse() = RuleHttpResponse(
     finalUrl = request.url.toString(),
     status = status.value,
     text = runCatching { bodyAsText() }.getOrDefault("").let(::unwrapJsonEncodedHtml),
-    cookies = headers.getAll(HttpHeaders.SetCookie).orEmpty()
+    cookies = setCookieHeaders()
         .map { it.substringBefore(';').trim() }
         .filter { it.substringBefore('=', "").isNotBlank() },
 )

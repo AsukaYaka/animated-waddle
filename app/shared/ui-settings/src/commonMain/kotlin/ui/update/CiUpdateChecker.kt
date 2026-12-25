@@ -79,10 +79,10 @@ internal fun isCiNewer(candidate: String, current: String): Boolean =
     isAppVersionNewer(candidate, current)
 
 /** 该版本是否来自 Actions Artifact，决定下载时需要 token 及 ZIP 解包。 */
-internal fun NewVersion.isCiArtifact(): Boolean =
+fun NewVersion.isCiArtifact(): Boolean =
     downloadUrlAlternatives.singleOrNull()?.let { "/actions/artifacts/" in it && Url(it).parameters["name"] != null } == true
 
-internal fun NewVersion.detailsUrl(): String = downloadUrlAlternatives.singleOrNull()
+fun NewVersion.detailsUrl(): String = downloadUrlAlternatives.singleOrNull()
     ?.takeIf { "/actions/artifacts/" in it }
     ?.parametersOrNull("run")
     ?: "https://github.com/$FORK_OWNER/$FORK_REPO/releases/tag/v$name"
@@ -117,8 +117,12 @@ class CiUpdateChecker(
                 if (!isCiNewer(selected.version, currentVersion)) return null
                 val commit = runCatching { getJson<CiCommit>(apiSources("commits/${run.headSha}")[index]) }.getOrNull()
                 val runUrl = "https://github.com/$repository/actions/runs/${run.id}"
-                val body = "## CI 测试构建\n\n${commit?.commit?.message?.lineSequence()?.firstOrNull().orEmpty()}\n\n" +
-                        "运行 [#${run.id}]($runUrl) · `${run.headSha.take(8)}`"
+                // 带「## 本次更新」标题, 电视通知右栏 (fullChanges) 与应用内详情弹窗都能直接显示正文.
+                val summary = commit?.commit?.message?.lineSequence()?.firstOrNull().orEmpty().ifBlank { "CI 测试构建" }
+                val body = "## 本次更新\n\n" +
+                    "- $summary\n" +
+                    "- 这是每日构建测试包（CI Actions Artifact），安装后与正式版同包名、同签名，可直接覆盖安装\n\n" +
+                    "运行 [#${run.id}]($runUrl) · `${run.headSha.take(8)}`"
                 return NewVersion(
                     name = selected.version,
                     changelogs = listOf(Changelog(selected.version, run.createdAt.orEmpty(), body)),

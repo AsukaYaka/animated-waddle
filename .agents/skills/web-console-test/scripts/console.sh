@@ -24,7 +24,7 @@ cmd_url() {
   line=$(adb -s "$SERIAL" logcat -d -v brief 2>/dev/null | grep -E "\( *$pid\).*Remote control reachable at" | tail -1 || true)
   if [ -z "$line" ]; then
     # logcat rotated: the package's own app.log (debuggable builds only), whose last line belongs to the running process
-    line=$(adb -s "$SERIAL" exec-out run-as "$pkg" cat files/logs/app.log 2>/dev/null | grep "Remote control reachable at" | tail -1 || true)
+    line=$(adb -s "$SERIAL" exec-out run-as "$pkg" cat files/logs/app.log 2>/dev/null | grep -a "Remote control reachable at" | tail -1 || true)
   fi
   [ -n "$line" ] || die "pid $pid has not logged its console address (restart the app, or open the console page once)"
   echo "$line" | grep -oE "http://[^ ]+/" > "$URL_FILE"
@@ -146,7 +146,7 @@ items = d.get("debug")
 if items is None:
     print("no debug group: not a debug build"); sys.exit()
 if not items:
-    print("debug group is empty: declare switches in DevSwitches (app-platform) or register settings in RemoteSettingsCatalog.debugItems")
+    print("debug group is empty: declare switches in DevSwitches (app-platform) or register settings in RemoteDebugSettings.items")
 for g in items:
     kind = g.get("editor")
     if kind == "number" and "min" in g:
@@ -181,7 +181,71 @@ for x in hls:
 EOF
 }
 
+# The generic screen interface of debug builds (api/debug/ui...): read what is on screen, press remote keys, click by text.
+# Each call prints the focus, its row, the windows and the recent toasts; the raw answer stays in $STATE_DIR/ui.json.
+ui_print() {
+  py "$STATE_DIR/ui.json" <<'EOF'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+if not d.get("ok"):
+    print("failed:", d.get("message")); sys.exit(1)
+extra = [f"{k}={d[k]}" for k in ("sent", "settled", "matches", "via", "found", "waitedMs") if k in d]
+if extra:
+    print(" ".join(extra))
+def flags(e):
+    f = [k for k in ("selected", "disabled") if e.get(k)]
+    if e.get("checked"):
+        f.append("checked=" + e["checked"])
+    return " [" + ",".join(f) + "]" if f else ""
+def label(e):
+    return e.get("text") or ("(" + e["desc"] + ")" if e.get("desc") else "<" + e.get("role", "?") + ">")
+focus = d.get("focus")
+if focus:
+    print(f"focus: {label(focus)}{flags(focus)}  window {focus['window']} {focus['bounds']}")
+    if focus.get("row"):
+        print("  row: " + " | ".join((">" if r.get("focused") else "") + (r["text"] or "?") + flags(r) for r in focus["row"]))
+else:
+    print("focus: none" + ("" if d.get("front") else " (the app is not in front)"))
+for i, w in enumerate(d["windows"]):
+    print(f"window {i}: {w['kind']}{' (takes keys)' if w.get('focused') else ''} {w['bounds']}")
+    if "elements" in w:
+        for e in w["elements"]:
+            mark = ">" if e.get("focused") else "*" if e.get("interactive") else " "
+            print(f"  {mark} {label(e)}{flags(e)}" + (f"  <{e['role']}>" if e.get("role") else "") + f"  {e['bounds']}")
+    else:
+        print("  " + " / ".join(w.get("head", [])) + f"  ({w.get('elementCount')} elements)")
+for t in d.get("toasts", []):
+    print(f"toast {t['agoMs'] / 1000:.1f}s ago: {t['text']}")
+EOF
+}
+
+# ui_post <path> <field> <text> [k=v...]: values may be Chinese, which a Windows command line mangles, so each goes through a file
+ui_post() {
+  local path="$1" field="$2" args=() i=0; printf '%s' "$3" > "$STATE_DIR/ui-arg.txt"; shift 3
+  for kv in "$@"; do
+    i=$((i + 1)); printf '%s' "${kv#*=}" > "$STATE_DIR/ui-arg-$i.txt"
+    args+=(--data-urlencode "${kv%%=*}@$STATE_DIR/ui-arg-$i.txt")
+  done
+  curl -s --max-time 75 -X POST --data-urlencode "$field@$STATE_DIR/ui-arg.txt" "${args[@]}" "$(base)$path" > "$STATE_DIR/ui.json"
+  [ -s "$STATE_DIR/ui.json" ] || die "no reply from $path"
+  ui_print
+}
+
+# ui [brief]: every window with its elements (> focused, * can take focus); "brief" = the head of each window only
+cmd_ui() {
+  cmd_get "api/debug/ui$([ "${1:-}" = brief ] && echo '?brief=1')" > "$STATE_DIR/ui.json"
+  ui_print
+}
+
 case "${1:-help}" in
+  ui) shift; cmd_ui "$@" ;;
+  # key "DOWN,RIGHT*3,OK@800" [expect=<text on the focused element>] [gap=120] [full=1]: press remote keys, then print the focus
+  key) shift; ui_post api/debug/ui/key keys "$@" ;;
+  # click <text> [exact=1] [nth=1] [press=0]: move the focus onto the element with this text and press OK
+  click) shift; ui_post api/debug/ui/click text "$@" ;;
+  # wait <text> [timeout=8000] | wait-gone <text>: until the text shows up on screen (or in a toast) / goes away
+  wait) shift; ui_post api/debug/ui/wait text "$@" ;;
+  wait-gone) shift; ui_post api/debug/ui/wait gone "$@" ;;
   url) shift; cmd_url "$@" ;;
   get) shift; cmd_get "$@" ;;
   post) shift; cmd_post "$@" ;;
@@ -194,5 +258,5 @@ case "${1:-help}" in
   open-player) cmd_post api/player/open ;;
   devswitch) shift; cmd_devswitch "$@" ;;
   probes) cmd_probes ;;
-  *) sed -n '2,3p' "$0"; echo "commands: url <pkg> | state | candidates <source> | select <source> [i] | control <action> [v] | seek-measure back|abs <s> | history-play <subjectId> | open-player | devswitch [key value] | probes | get <path> | post <path> [k=v...]" ;;
+  *) sed -n '2,3p' "$0"; echo "commands: url <pkg> | ui [brief] | key <keys> | click <text> | wait <text> | wait-gone <text> | state | candidates <source> | select <source> [i] | control <action> [v] | seek-measure back|abs <s> | history-play <subjectId> | open-player | devswitch [key value] | probes | get <path> | post <path> [k=v...]" ;;
 esac

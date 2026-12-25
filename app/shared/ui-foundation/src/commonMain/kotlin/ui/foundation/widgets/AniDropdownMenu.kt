@@ -65,6 +65,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 
 /**
  * 下拉菜单. 焦点导航 (TV) 上与弹窗同一套外观: 面板色、[CENTERED_PANEL_SHAPE] 圆角、不画阴影 (弹窗都是平的,
@@ -96,7 +98,8 @@ fun AniDropdownMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
-            modifier = modifier,
+            // 高度上限: iOS 转屏时菜单不被量成无限高 (见 menuHeightCap)
+            modifier = modifier.menuHeightCap(),
             offset = offset,
             properties = properties,
             content = content,
@@ -106,7 +109,9 @@ fun AniDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
+        // 菜单是独立窗口: 遥控器的播放/暂停与全局长按接回主窗口 (见 tvOverlayWindowKeys)
+        // 高度上限: iOS 转屏时菜单不被量成无限高 (见 menuHeightCap)
+        modifier = modifier.menuHeightCap().tvOverlayWindowKeys(onDismissRequest),
         offset = offset,
         properties = properties,
         shape = CENTERED_PANEL_SHAPE,
@@ -150,7 +155,8 @@ private fun TvPositionedMenu(
             label = "alpha",
         ) { if (it) 1f else 0f }
         Surface(
-            Modifier.graphicsLayer {
+            // 菜单是独立窗口: 遥控器的播放/暂停与全局长按接回主窗口 (见 tvOverlayWindowKeys)
+            Modifier.tvOverlayWindowKeys(onDismissRequest).graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha
@@ -167,6 +173,7 @@ private fun TvPositionedMenu(
             ProvideScrollFadeFocusMargin(MENU_SCROLL_FADE) {
                 Column(
                     modifier
+                        .menuHeightCap()
                         .padding(vertical = 8.dp)
                         .width(IntrinsicSize.Max)
                         .aniVerticalScrollFade(scroll, MENU_SCROLL_FADE)
@@ -198,7 +205,7 @@ private class TvOriginReportingPositionProvider(
 /**
  * 菜单从离锚点最近的那一边长出来 (同 M3 菜单的算法): 在锚点右边就从左缘、左边就从右缘; 与锚点重叠的方向取重叠段的中点.
  */
-internal fun tvMenuTransformOrigin(anchor: IntRect, menu: IntRect): TransformOrigin {
+fun tvMenuTransformOrigin(anchor: IntRect, menu: IntRect): TransformOrigin {
     val pivotX = when {
         menu.left >= anchor.right -> 0f
         menu.right <= anchor.left -> 1f
@@ -262,6 +269,9 @@ fun rememberTvBesideAnchorPositionProvider(gap: Dp = 20.dp, margin: Dp = 24.dp):
  *
  * 其余平台是 M3 [DropdownMenuItem], [selected] 按手机端原有的写法把文字与图标染成主题色.
  *
+ * [danger]: 取消、删除这类动作 (取消收藏、取消订阅): 字与图标是错误色; 聚焦时底填错误色、字与图标反白 (同 TvCapsuleButton 的 danger),
+ *   红字压在聚焦底色 (主色或详情页取的颜色) 上读不清.
+ *
  * 焦点按 onFocusChanged 记: M3 菜单项靠 ripple 收交互事件画焦点, 菜单一打开焦点就落在第一项上,
  * 那次事件可能早于收集开始, 于是"焦点在、高亮不在" (见 FocusHighlight.kt 开头).
  */
@@ -274,6 +284,7 @@ fun AniDropdownMenuItem(
     trailingIcon: @Composable (() -> Unit)? = null,
     selected: Boolean = false,
     enabled: Boolean = true,
+    danger: Boolean = false,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     if (!LocalAniUiBehavior.current.focusDrivenNavigation) {
@@ -284,7 +295,13 @@ fun AniDropdownMenuItem(
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             enabled = enabled,
-            colors = if (selected) {
+            colors = if (danger) {
+                MenuDefaults.itemColors(
+                    textColor = colorScheme.error,
+                    leadingIconColor = colorScheme.error,
+                    trailingIconColor = colorScheme.error,
+                )
+            } else if (selected) {
                 MenuDefaults.itemColors(
                     textColor = colorScheme.primary,
                     leadingIconColor = colorScheme.primary,
@@ -297,8 +314,18 @@ fun AniDropdownMenuItem(
         return
     }
     var focused by remember { mutableStateOf(false) }
-    val container = if (focused) aniFocusContainerColor() else Color.Transparent
-    val contentColor = (if (focused) aniFocusContentColor() else colorScheme.onSurface)
+    // 触屏 (平板模式) 不画聚焦底, 同 AniFocusActionButton: 菜单一打开初始焦点就落在一项上, 铺着底看着像选中了它 (当前值只打勾)
+    val showFocus = focused && !LocalTvTouchInputEnabled.current
+    val container = when {
+        !showFocus -> Color.Transparent
+        danger -> colorScheme.error
+        else -> aniFocusContainerColor()
+    }
+    val contentColor = when {
+        danger -> if (showFocus) colorScheme.onError else colorScheme.error
+        showFocus -> aniFocusContentColor()
+        else -> colorScheme.onSurface
+    }
         .let { if (enabled) it else it.copy(alpha = DISABLED_CONTENT_ALPHA) }
     Row(
         modifier
@@ -309,6 +336,7 @@ fun AniDropdownMenuItem(
             .background(container)
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, onClick = onClick)
+            .then(if (selected) Modifier.selectedSemantics(true) else Modifier)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -345,7 +373,7 @@ private val MENU_ITEM_CHECK_SIZE = 18.dp
 private const val DISABLED_CONTENT_ALPHA = 0.38f
 
 /** 菜单底色的不透明度, 见 [AniDropdownMenu]. */
-private const val MENU_CONTAINER_ALPHA = 0.95f
+internal const val MENU_CONTAINER_ALPHA = 0.95f
 
 /** 菜单滚动时上下渐隐的那一条 (菜单项矮, 比弹窗里的 [ANI_SCROLL_FADE] 窄). */
 private val MENU_SCROLL_FADE = 20.dp

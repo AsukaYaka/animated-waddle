@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import me.him188.ani.app.domain.episode.EpisodeSession
 import me.him188.ani.app.domain.episode.MediaFetchSelectBundle
 import me.him188.ani.app.domain.media.DroppedFileMedia
+import me.him188.ani.app.domain.media.ExternalLinkMedia
 import me.him188.ani.app.domain.media.continuation.PlaybackLineageSelection
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
@@ -40,13 +41,13 @@ import me.him188.ani.app.domain.media.fetch.isPaused
 import me.him188.ani.app.domain.media.resolver.WebViewDeferral
 import me.him188.ani.app.domain.media.selector.MediaAutoSelector
 import me.him188.ani.app.domain.media.selector.MediaSelector
+import me.him188.ani.app.domain.media.selector.MediaSelectorAutoSelectUseCase
 import me.him188.ani.app.domain.media.selector.MediaSelectorSourceTiers
 import me.him188.ani.app.domain.mediasource.GetMediaSelectorSourceTiersUseCase
 import me.him188.ani.app.domain.player.VideoLoadingState
-import me.him188.ani.app.domain.player.SeekPreviewDecoderFault
-import me.him188.ani.app.domain.player.isDecoderPreempted
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsFlowUseCase
 import me.him188.ani.app.domain.settings.GetVideoScaffoldConfigUseCase
+import me.him188.ani.app.platform.NetworkStatus
 import me.him188.ani.datasources.api.CachedMedia
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
@@ -70,8 +71,10 @@ class SwitchMediaOnPlayerErrorExtension(
     private val getVideoScaffoldConfigUseCase: GetVideoScaffoldConfigUseCase by koin.inject()
     private val getMediaSelectorSettingsFlowUseCase: GetMediaSelectorSettingsFlowUseCase by koin.inject()
     private val lineageSelection: PlaybackLineageSelection by koin.inject()
+    private val autoSelect: MediaSelectorAutoSelectUseCase by koin.inject()
     private val getSourceTiersUseCase: GetMediaSelectorSourceTiersUseCase by koin.inject()
     private val mediaCacheManager: MediaDownloadManager by koin.inject()
+    private val network: NetworkStatus = koin.getOrNull<NetworkStatus>() ?: NetworkStatus.AlwaysAvailable
 
 
     override fun onStart(
@@ -108,6 +111,7 @@ class SwitchMediaOnPlayerErrorExtension(
             switchOnLineage = { session, selector, blacklist, failed ->
                 lineageSelection.switchOnError(context.subjectId, session, selector, blacklist, failed)
             },
+            selectAsUsual = { session, selector -> autoSelect(session, selector) },
         )
 
         coroutineScope {
@@ -123,8 +127,8 @@ class SwitchMediaOnPlayerErrorExtension(
                 getVideoScaffoldConfigUseCase().map { it.autoSwitchMediaOnPlayerError }
                     .collectLatest { autoSwitchMediaOnPlayerError ->
                         if (!autoSwitchMediaOnPlayerError) {
-                            // 设置关闭, 不要自动切换
-                            return@collectLatest
+                            // 设置关闭, 不要自动切换; 不换源的处理 (原地重载、重新取地址、等网) 照做
+                            return@collectLatest handler.recoverInPlaceOnly(mediaFetchSessionFlow, videoLoadingStateFlow, playerStateFlow)
                         }
 
                         coroutineScope {
@@ -134,11 +138,20 @@ class SwitchMediaOnPlayerErrorExtension(
                                 )
                             }
 
+                            val recovery = PlaybackFailureRecovery(context, network)
+                            launch {
+                                recovery.trackPlayback(mediaFetchSessionFlow, canSwitch = { handler.switchesAutomatically(it) }) {
+                                    handler.switchUnreachable(it)
+                                }
+                            }
+                            launch { handler.observeHandoverFailures(mediaFetchSessionFlow) }
+
                             launch {
                                 handler.observeLoadErrorAndHandle(
                                     mediaFetchSessionFlow,
                                     videoLoadingStateFlow,
                                     playerStateFlow,
+                                    recovery,
                                 )
                             }
 
@@ -261,16 +274,61 @@ class SwitchMediaOnPlayerErrorExtension(
         }
     }
 
+    /**
+     * 正在播的确认接不上了 (见 [PlaybackFailureRecovery.trackPlayback]): 不等缓冲放完报错, 照常换源 (拉黑、选下一条);
+     * 旧的接着放已缓冲的, 新的在后台装好再换下来 (见 PlaybackHandover). 能不能这样换见 [PlayerLoadErrorHandler.switchesAutomatically].
+     */
+    private suspend fun PlayerLoadErrorHandler.switchUnreachable(bundle: MediaFetchSelectBundle) {
+        val media = bundle.mediaSelector.selected.value ?: return
+        handleError(bundle.mediaFetchSession, bundle.mediaSelector, PlayerLoadError("source unreachable (mediaId=${media.mediaId})", null))
+    }
+
+    /**
+     * 后台换源时新的那条在换下来之前就装不成 (解析、打开失败; 旧的还在放, 见 PlaybackHandover.failures): 拉黑它、照常选下一条,
+     * 旧的接着放. 断网时新的当然装不上, 不是它的错: 不拉黑, 旧的接着放, 缓冲放完后按断网处理.
+     */
+    private suspend fun PlayerLoadErrorHandler.observeHandoverFailures(mediaFetchSessionFlow: Flow<MediaFetchSelectBundle?>) {
+        val handover = context.playbackHandover ?: return
+        mediaFetchSessionFlow.collectLatest { bundle ->
+            if (bundle == null) return@collectLatest
+            handover.failures.collect { failure ->
+                if (bundle.mediaSelector.selected.value != failure.media) return@collect
+                if (!PlayerLoadErrorHandler.canRecoverBySwitching(failure.state)) return@collect
+                // 重新解析被拒的那条也会走到这里: 不能自动换的照旧等它报错, 按原来的办法处理
+                if (!switchesAutomatically(failure.media)) return@collect
+                val error = PlayerLoadError(failure.state.toString(), (failure.state as? VideoLoadingState.UnknownError)?.cause, failure.state)
+                if (network.confirmNetworkDownFor(error)) {
+                    logger.info { "${failure.media.mediaId} failed to load while the network is down, not switching further" }
+                    return@collect
+                }
+                handleError(bundle.mediaFetchSession, bundle.mediaSelector, error)
+            }
+        }
+    }
+
+    /**
+     * 「播放失败时自动换源」关着时: [PlaybackFailureRecovery] 照常处理不用换源的失败 (解码器被抢、地址过期、断网等, 原地重载同一条资源),
+     * 要换源的停在报错上.
+     */
+    private suspend fun PlayerLoadErrorHandler.recoverInPlaceOnly(
+        mediaFetchSessionFlow: Flow<MediaFetchSelectBundle?>,
+        videoLoadingStateFlow: Flow<VideoLoadingState>,
+        playerStateFlow: Flow<PlayerState>,
+    ): Unit = coroutineScope {
+        val recovery = PlaybackFailureRecovery(context, network)
+        launch { recovery.trackPlayback(mediaFetchSessionFlow) }
+        observeLoadErrorAndHandle(mediaFetchSessionFlow, videoLoadingStateFlow, playerStateFlow, recovery, switchSource = false)
+    }
+
     private suspend fun PlayerLoadErrorHandler.observeLoadErrorAndHandle(
         mediaFetchSessionFlow: Flow<MediaFetchSelectBundle?>,
         videoLoadingStateFlow: Flow<VideoLoadingState>,
-        playerStateFlow: Flow<PlayerState>
+        playerStateFlow: Flow<PlayerState>,
+        recovery: PlaybackFailureRecovery,
+        switchSource: Boolean = true,
     ) {
         mediaFetchSessionFlow.collectLatest { bundle ->
             if (bundle == null) return@collectLatest
-
-            // 因解码器被收回而原地重载过的资源, 每个只重载一次, 再出同样的错就照常换源
-            var reloadedMediaId: String? = null
 
             combine(
                 videoLoadingStateFlow, // 解析链接出错 (未匹配到链接)
@@ -280,10 +338,18 @@ class SwitchMediaOnPlayerErrorExtension(
                 // 还是播放器解码失败, 也拿不到 ExoPlayer 的错误码 (issue #12).
                 val mediaStatus = playerState.mediaStatus
                 when {
+                    // 等网时还算失败着: 变成没有失败的话, 下面的 collectLatest 会把正在等的取消掉
+                    videoLoadingState == VideoLoadingState.WaitingForNetwork -> PlayerLoadError(
+                        videoLoadingState.toString(),
+                        null,
+                        videoLoadingState,
+                    )
+
                     videoLoadingState is VideoLoadingState.Failed &&
                             PlayerLoadErrorHandler.canRecoverBySwitching(videoLoadingState) -> PlayerLoadError(
                         videoLoadingState.toString(),
                         (videoLoadingState as? VideoLoadingState.UnknownError)?.cause,
+                        videoLoadingState,
                     )
 
                     mediaStatus is MediaStatus.Error -> PlayerLoadError(
@@ -295,31 +361,11 @@ class SwitchMediaOnPlayerErrorExtension(
                 }
             }.distinctUntilChangedBy { it != null }
                 .collectLatest { error ->
-                    if (error != null) {
-                        val media = bundle.mediaSelector.selected.value
-                        when {
-                            error.isPlayerLifecycleError() -> {
-                                // 离开播放页时释放 Surface 超时之类, 跟这条源能不能播无关, 见 isPlayerLifecycleError
-                                logger.info {
-                                    "Player errored (${error.description}), but it is a player lifecycle error, keeping current media"
-                                }
-                            }
-
-                            // 拖动预览换输出弄坏了解码器 (见 SeekPreviewDecoderFault): 换哪个源都一样坏, 原地重载, 不拉黑
-                            SeekPreviewDecoderFault.isFault(error.cause) && media != null && context.reloadAfterSeekPreviewDecoderFault() -> {
-                                logger.warn(error.cause) { "Player errored (${error.description}), decoder broken by the seek preview, reloading ${media.mediaId} in place" }
-                            }
-
-                            // 解码器被抢走 (见 isDecoderPreempted) 是设备上的事, 这条源本身没问题: 原地重载, 不拉黑
-                            isDecoderPreempted(error.cause) && media != null && media.mediaId != reloadedMediaId &&
-                                    context.reloadCurrentMedia(context.player.currentPositionMillis.value) -> {
-                                reloadedMediaId = media.mediaId
-                                logger.warn(error.cause) {
-                                    "Player errored (${error.description}), decoder preempted, reloading ${media.mediaId} in place"
-                                }
-                            }
-
-                            else -> handleError(bundle.mediaFetchSession, bundle.mediaSelector, error)
+                    if (error != null && !recovery.recover(error, bundle.mediaSelector.selected.value)) {
+                        if (switchSource) {
+                            handleError(bundle.mediaFetchSession, bundle.mediaSelector, error)
+                        } else {
+                            logger.info { "Player errored (${error.description}), automatic switching is off, keeping the error" }
                         }
                     } // else: cancel selection
                 }
@@ -344,6 +390,8 @@ class SwitchMediaOnPlayerErrorExtension(
 internal class PlayerLoadError(
     val description: String,
     val cause: Throwable?,
+    /** 来自加载状态的失败是哪个状态; 播放器报的错为 `null`. */
+    val state: VideoLoadingState? = null,
 )
 
 internal class PlayerLoadErrorHandler(
@@ -351,6 +399,8 @@ internal class PlayerLoadErrorHandler(
     private val getSourceTiers: suspend () -> MediaSelectorSourceTiers,
     /** 先在播放线索上换 (见 [PlaybackLineageSelection.switchOnError]), 换了返回 true */
     private val switchOnLineage: suspend (MediaFetchSession, MediaSelector, Set<String>, Media?) -> Boolean = { _, _, _, _ -> false },
+    /** 照常选源 (别处交来的地址播不了、它又没顶掉别的资源时, 见 [ExternalLinkMedia.recoverFromError]) */
+    private val selectAsUsual: suspend (MediaFetchSession, MediaSelector) -> Unit = { _, _ -> },
 ) {
     /**
      * 不可变集合本身可以安全共享, 但 `x = x.add(...)` 是读-改-写三步, 而拉黑来自三条并发的路
@@ -373,6 +423,13 @@ internal class PlayerLoadErrorHandler(
     /** 本次会话拉黑的资源, 换源时不选 */
     internal val blacklistedMedia: Set<String> get() = blacklistedMediaIds
 
+    /**
+     * [media] 确认接不上时能不能趁缓冲还在播就自动换 (见 [PlaybackFailureRecovery.trackPlayback]). 拖入的文件、别处交来的地址出错时各有办法,
+     * 不优先在线源时报错也不自动换 (见 [handleError]): 这些照旧等它报错, 按原来的办法处理.
+     */
+    suspend fun switchesAutomatically(media: Media): Boolean =
+        !DroppedFileMedia.isDroppedFile(media) && !ExternalLinkMedia.isExternalLink(media) && getPreferKind() == MediaSourceKind.WEB
+
     suspend fun observeMediaSelectorBlacklist(
         mediaSelectorFlow: Flow<MediaSelector>
     ) {
@@ -394,6 +451,9 @@ internal class PlayerLoadErrorHandler(
             // 用户拖入的本地文件: 用户明确要播放这个文件, 保留报错, 不替换为其他资源
             logger.info { "Player errored on a dropped file, skip automatic switch" }
             return
+        }
+        if (failedMedia != null && ExternalLinkMedia.isExternalLink(failedMedia)) {
+            return ExternalLinkMedia.recoverFromError(failedMedia, mediaSelector) { selectAsUsual(session, mediaSelector) }
         }
 
         // 播放出错了
@@ -460,9 +520,11 @@ internal class PlayerLoadErrorHandler(
          *
          * 网页引擎不可用是环境问题而不是资源问题, 换源只会让每个网页资源以同样的方式失败一遍,
          * 并且把真正的原因藏在一串"自动切换"之后. 此时保留报错让用户看到.
+         *
+         * 已取消不是失败: 换集、离开播放页或改选时加载被取消, 这时选中的可能已经是新选的那条, 接着加载的也已经有人负责.
          */
         fun canRecoverBySwitching(state: VideoLoadingState.Failed): Boolean =
-            state !is VideoLoadingState.WebEngineUnavailable
+            state !is VideoLoadingState.WebEngineUnavailable && state !is VideoLoadingState.Cancelled
     }
 
     @VisibleForTesting

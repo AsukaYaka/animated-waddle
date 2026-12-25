@@ -59,6 +59,7 @@ import me.him188.ani.app.ui.foundation.animation.LocalAniMotionScheme
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_source_cancel
 import me.him188.ani.app.ui.lang.settings_media_source_delete_confirm
@@ -78,6 +79,7 @@ import me.him188.ani.app.ui.lang.settings_media_source_subscription_unsupported_
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_update_now
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_website
 import me.him188.ani.app.ui.lang.settings_media_source_view_config
+import me.him188.ani.app.ui.lang.source_deep_test
 import me.him188.ani.app.ui.settings.SettingsDetailPaneScope
 import me.him188.ani.app.ui.settings.SettingsTab
 import me.him188.ani.app.ui.settings.framework.ConnectionTesterRunner
@@ -176,6 +178,8 @@ internal fun SettingsScope.MediaSourceSubscriptionPage(
             mediaSources.forEach { item ->
                 val openConfiguration = { navigator.openMediaSourceConfiguration(item, editState) }
                 var showMoreDropdown by remember { mutableStateOf(false) }
+                var showDeepTest by remember { mutableStateOf(false) }
+                if (showDeepTest) SourceDeepTestDialog(item, onDismissRequest = { showDeepTest = false })
                 MediaSourceItem(
                     item,
                     Modifier
@@ -193,7 +197,7 @@ internal fun SettingsScope.MediaSourceSubscriptionPage(
                                 contentDescription = stringResource(Lang.settings_media_source_more),
                             )
                         }
-                        DropdownMenu(showMoreDropdown, onDismissRequest = { showMoreDropdown = false }) {
+                        DropdownMenu(showMoreDropdown, onDismissRequest = { showMoreDropdown = false }, modifier = Modifier.menuHeightCap()) {
                             ToggleEnabledMenuItem(
                                 item,
                                 onEnabledChange = { editState.toggleMediaSourceEnabled(item, it) },
@@ -204,6 +208,13 @@ internal fun SettingsScope.MediaSourceSubscriptionPage(
                                 onClick = {
                                     showMoreDropdown = false
                                     openConfiguration()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Lang.source_deep_test)) },
+                                onClick = {
+                                    showMoreDropdown = false
+                                    showDeepTest = true
                                 },
                             )
                         }
@@ -324,7 +335,7 @@ internal fun MediaSourceSubscriptionPageActions(
         IconButton({ showMenu = true }) {
             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(Lang.settings_media_source_more))
         }
-        DropdownMenu(showMenu, onDismissRequest = { showMenu = false }) {
+        DropdownMenu(showMenu, onDismissRequest = { showMenu = false }, modifier = Modifier.menuHeightCap()) {
             DropdownMenuItem(
                 text = { Text(stringResource(Lang.settings_media_source_subscription_enable_all)) },
                 onClick = {

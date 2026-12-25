@@ -18,9 +18,10 @@ plugins {
     id("ani.build-config")
 }
 
-val dandanplayAppId = getPropertyOrNull("ani.dandanplay.app.id") ?: ""
-val dandanplayAppSecret = getPropertyOrNull("ani.dandanplay.app.secret") ?: ""
-val tmdbApiToken = getPropertyOrNull("ani.tmdb.api.token") ?: ""
+// 弹弹 play 凭据、TMDB token、交流群可能要换: 走加密的应用配置 (仓库 lists 分支的密文, 应用运行时也会取最新的), 见 build-logic 的 appConfig.kt
+val dandanplayAppId = appConfigValue("dandanplay.app.id")
+val dandanplayAppSecret = appConfigValue("dandanplay.app.secret")
+val tmdbApiToken = appConfigValue("tmdb.api.token")
 
 // 直连 bangumi 的 OAuth 应用 (fork 自己注册的). 回调地址 `http://127.0.0.1:41890/callback`.
 // 没配置时为空串 —— 登录页会直接告诉用户"这个构建没带凭据", 而不是跳到一个必然报错的授权页.
@@ -30,10 +31,11 @@ val bangumiOauthClientSecret = getPropertyOrNull("ani.bangumi.oauth.client.secre
 val bangumiOauthRelayClientId = getPropertyOrNull("ani.bangumi.oauth.relay.client.id") ?: ""
 val bangumiOauthRelayClientSecret = getPropertyOrNull("ani.bangumi.oauth.relay.client.secret") ?: ""
 val sentryDsn = getPropertyOrNull("ani.sentry.dsn") ?: ""
-// 交流群: 只给装了应用的人看, 不写进源码 (GitHub 上谁都能翻到); 本机放 local.properties, CI 由 secret 写进去. 没配就是空, 界面上不显示
-val chatQqGroupId = getPropertyOrNull("ani.chat.qq.id") ?: ""
-val chatQqGroupLink = getPropertyOrNull("ani.chat.qq.link") ?: ""
-val chatTelegramLink = getPropertyOrNull("ani.chat.telegram.link") ?: ""
+// 交流群: 只给装了应用的人看, 明文不进仓库与 CI. 没配就是空, 界面上不显示
+val chatQqGroupId = appConfigValue("chat.qq.id")
+val chatQqGroupLink = appConfigValue("chat.qq.link")
+val chatTelegramLink = appConfigValue("chat.telegram.link")
+val appConfigKey = appConfigKey()
 val analyticsKey = getPropertyOrNull("ani.analytics.key") ?: ""
 val distroChannel = getPropertyOrNull("ani.distro.channel") ?: "default"
 
@@ -144,6 +146,15 @@ buildConfig {
         stringField("gitCommitTime", currentGitInfo.commitTime)
     }
 
+    // iOS: 版本号与 git 信息不编进去, 运行时从 Info.plist 读 (app/ios 的 patchInfoPlist 写进去, 见 iosMain 的 IosBundleInfo)。
+    // 同一份代码不管从哪个提交、按什么版本号编, 编出来的 framework 都一样: 发版打 tag 时全优化的链接 (要几个小时) 直接用之前编好的
+    fun BuildConfigPlatform.iosBundleFields() {
+        expressionField("versionName", "IosBundleInfo.versionName")
+        expressionField("gitBranch", "IosBundleInfo.string(IosBundleInfo.GIT_BRANCH)")
+        expressionField("gitCommitSha", "IosBundleInfo.string(IosBundleInfo.GIT_COMMIT_SHA)")
+        expressionField("gitCommitTime", "IosBundleInfo.string(IosBundleInfo.GIT_COMMIT_TIME)")
+    }
+
     platform("desktop") {
         stringField("versionName", project.version.toString())
         expressionField(
@@ -166,6 +177,7 @@ buildConfig {
         stringField("chatQqGroupId", chatQqGroupId)
         stringField("chatQqGroupLink", chatQqGroupLink)
         stringField("chatTelegramLink", chatTelegramLink)
+        stringField("appConfigKey", appConfigKey)
 
         firebaseFields()
     }
@@ -190,6 +202,7 @@ buildConfig {
         stringField("chatQqGroupId", chatQqGroupId)
         stringField("chatQqGroupLink", chatQqGroupLink)
         stringField("chatTelegramLink", chatTelegramLink)
+        stringField("appConfigKey", appConfigKey)
 
         booleanField("analyticsEnabled", enableFirebase)
         booleanField("devConsole", devConsole)
@@ -198,11 +211,19 @@ buildConfig {
     // iOS platform configuration (only if enabled)
     if (enableIos) {
         platform("ios") {
-            stringField("versionName", project.version.toString())
+            iosBundleFields()
             booleanField("isDebug", false)
             stringField("dandanplayAppId", dandanplayAppId)
             stringField("dandanplayAppSecret", dandanplayAppSecret)
             stringField("tmdbApiToken", tmdbApiToken)
+            // 交流群、应用配置的钥匙、项目与更新仓库: 同安卓 (没写的话取 AniBuildConfig 的默认值 —— 交流群为空串, 「关于」里不列)
+            stringField("chatQqGroupId", chatQqGroupId)
+            stringField("chatQqGroupLink", chatQqGroupLink)
+            stringField("chatTelegramLink", chatTelegramLink)
+            stringField("appConfigKey", appConfigKey)
+            stringField("projectRepository", projectRepository)
+            stringField("updateAssetPrefix", updateAssetPrefix)
+            stringField("updateRepository", updateRepository)
         stringField("bangumiOauthClientId", bangumiOauthClientId)
         stringField("bangumiOauthClientSecret", bangumiOauthClientSecret)
         stringField("bangumiOauthRelayClientId", bangumiOauthRelayClientId)
@@ -212,7 +233,6 @@ buildConfig {
             val sentryEnabled = (getPropertyOrNull("ani.sentry.ios") ?: "true").toBooleanStrict()
             booleanField("sentryEnabled", sentryEnabled)
             stringField("distroChannel", distroChannel)
-            gitFields()
 
             firebaseFields()
         }

@@ -10,7 +10,6 @@
 package me.him188.ani.app.ui.comment
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -78,6 +76,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import me.him188.ani.app.tools.formatDateTime
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalIsPreviewing
 import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -230,7 +229,7 @@ fun CommentItem(
                     comment.content.withDefaultFontSize(CommentItemDefaults.ContentFontSize)
                 }
                 // 允许划选复制正文. 长按选择文本会优先于长按唤出菜单, 菜单仍可通过正文以外的区域长按或右键唤出.
-                SelectionContainer {
+                AniSelectionContainer {
                     RichText(
                         elements = scaledContent.elements,
                         modifier = Modifier.fillMaxWidth(),
@@ -497,7 +496,7 @@ object CommentItemDefaults {
     /**
      * 贴纸 chip, 对应 Figma "StickerChip".
      *
-     * 未贴: 透明底 + outlineVariant 描边; 已贴: secondaryContainer 实底无描边.
+     * 未贴: 透明底 + outlineVariant 描边; 已贴: secondaryContainer 实底无描边 (另一套画法见 [LocalCommentItemStyle]).
      */
     @Composable
     fun StickerChip(
@@ -506,15 +505,11 @@ object CommentItemDefaults {
         modifier: Modifier = Modifier,
         onClick: (() -> Unit)? = null,
     ) {
-        val selected = reaction.selected
-        val backgroundColor by animateColorAsState(
-            if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        )
-        val contentColor =
-            if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant
-        val border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        val shape = RoundedCornerShape(8.dp)
+        val look = stickerChipLook(reaction.selected)
+        val backgroundColor by animateColorAsState(look.container)
+        val contentColor = look.content
+        val border = look.border
+        val shape = look.shape
 
         val chipContent: @Composable () -> Unit = {
             Row(
@@ -774,7 +769,7 @@ object CommentItemDefaults {
 /**
  * 将默认字号的文本缩放到 [target], BBCode 显式指定的字号按同比例缩放.
  */
-internal fun UIRichText.withDefaultFontSize(target: Float): UIRichText {
+fun UIRichText.withDefaultFontSize(target: Float): UIRichText {
     val factor = target / RichTextDefaults.FontSize
     if (factor == 1f) return this
     return UIRichText(elements.map { it.scaleFontSize(factor) })

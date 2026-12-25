@@ -9,33 +9,25 @@
 
 package me.him188.ani.app.ui.exploration.schedule.grid
 
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.BringIntoViewSpec
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,7 +39,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -63,6 +54,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
@@ -74,7 +66,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.number
 import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.TmdbMatchHints
 import me.him188.ani.app.data.repository.subject.SetSubjectCollectionTypeOrDeleteUseCase
@@ -83,6 +74,7 @@ import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.exploration.schedule.AiringScheduleColumnItem
 import me.him188.ani.app.ui.exploration.schedule.AiringScheduleItemPresentation
 import me.him188.ani.app.ui.exploration.schedule.ScheduleDay
@@ -93,22 +85,19 @@ import me.him188.ani.app.ui.foundation.tv.tvPosterWallGrid
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallScaled
 import me.him188.ani.app.ui.foundation.TvPageRefreshHandler
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
-import me.him188.ani.app.ui.foundation.focus.TvFocusKey
-import me.him188.ani.app.ui.foundation.focus.TvFocusScope
-import me.him188.ani.app.ui.foundation.focus.rememberTvFocusRail
+import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
 import me.him188.ani.app.ui.foundation.focus.rememberTvGridFocus
-import me.him188.ani.app.ui.foundation.focus.tvFocusMoveRateLimit
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
-import me.him188.ani.app.ui.foundation.focus.tvFocusRailKeys
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.navigation.OnReturnToForeground
+import me.him188.ani.app.ui.foundation.session.TV_TOUCH_BACK_END
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_FADE_DISTANCE
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_HERO_BACKDROP_GEOMETRY
 import me.him188.ani.app.ui.foundation.tv.TV_FULLSCREEN_BACKDROP_DIM_ALPHA
-import me.him188.ani.app.ui.foundation.tv.TV_GLASS_FOCUS_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_GRID_TOP_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_LOCK_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BOTTOM_BLEED
@@ -131,13 +120,11 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageMetrics
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeWallBackdropSpec
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeWallBackdropTarget
 import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeGridPageState
-import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeIcon
+import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvIconImage
 import me.him188.ani.app.ui.foundation.tv.prefetchTvBackdrop
 import me.him188.ani.app.ui.foundation.tv.rememberTvHeroMediaPipeline
 import me.him188.ani.app.ui.foundation.tv.rememberTvRailWallSelection
 import me.him188.ani.app.ui.foundation.tv.rememberTvSettledHeroProvider
-import me.him188.ani.app.ui.foundation.tv.tvGlassBackground
-import me.him188.ani.app.ui.foundation.tv.tvGridBleed
 import me.him188.ani.app.ui.foundation.tv.tvGridNeighborsOf
 import me.him188.ani.app.ui.foundation.tv.tvHeroBackdropUrl
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
@@ -168,8 +155,9 @@ import me.him188.ani.app.ui.lang.exploration_schedule_weekday_wednesday
 import me.him188.ani.app.ui.lang.exploration_tv_schedule_empty
 import me.him188.ani.app.ui.lang.exploration_tv_schedule_today
 import me.him188.ani.app.ui.search.LoadErrorCard
-import me.him188.ani.app.ui.subject.collection.TvCollectionGlassRailTab
 import me.him188.ani.app.ui.subject.collection.components.EditCollectionTypeDropDown
+import me.him188.ani.app.ui.subject.details.layout.TvRewatchMenuItem
+import me.him188.ani.app.ui.subject.details.layout.rememberTvRewatches
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.utils.analytics.Analytics
 import me.him188.ani.utils.analytics.AnalyticsEvent.Companion.SubjectEnter
@@ -178,6 +166,12 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.main.TouchPhonePullRefreshIndicator
+import me.him188.ani.app.ui.main.rememberTouchPhonePullRefresh
+import me.him188.ani.app.ui.main.touchPhonePullRefresh
 
 /**
  * TV 新番时间表: 顶上一排日期 (玻璃胶囊, 15 天: 上周同日 ~ 下周同日) + 选中那天从早到晚的海报墙 (原生, 同追番页的卡片墙: 聚焦只放大加投影,
@@ -205,6 +199,8 @@ fun TvScheduleGridPage(
     presentation: SchedulePagePresentation,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 顶上要让开的地方 (手机上的安全区与标题那一行, 见 TvScheduleSlot): 底色照铺到屏顶, 日期行与海报墙从它下面排起. */
+    topInset: Dp = 0.dp,
 ) {
     val navigator = LocalNavigator.current
     val tmdb = remember { GlobalKoin.get<TmdbImageService>() }
@@ -299,7 +295,6 @@ fun TvScheduleGridPage(
     val focus = rememberTvFocusScope()
     val gridFocus = rememberTvGridFocus(focus)
     val nativeState = rememberTvNativeGridPageState()
-    val dateListState = rememberLazyListState()
     val errorCardFocusRequester = remember { FocusRequester() }
     var anyFocusObtained by remember { mutableStateOf(false) }
     // 当前聚焦的卡片下标 (跨导航保存: 从详情页返回本页时恢复); 日期行上换天时清掉
@@ -318,16 +313,22 @@ fun TvScheduleGridPage(
             displayedDayIndex = day
         },
     )
+    // 日期行 (见 TvScheduleDateRow; 安卓上是挂在原生网格页上的玻璃签栏, 日期与海报墙之间的焦点都在原生里走)
+    val dateRow = rememberTvScheduleDateRow(dates, focus)
+    // 焦点给选中的那天 (还没排出来时日期行记下, 排好再给; 同时滚到居中)
     val focusSelectedDate: () -> Unit = {
-        val index = dates.selected
-        focus.request(ScheduleDateFocus(index))
-        // 胶囊还没组合出来: 先滚过去, 附着后请求自己送达 (聚焦时再居中, 见 TvScheduleCenterBringIntoView)
-        if (dateListState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-            scope.launch { runCatching { dateListState.scrollToItem(index) } }
-        }
+        dateRow.focusSelected()
     }
     // 进页恢复期间 (组合 → 送焦有结果): 返回键按"在海报墙里"算, 见下方返回分层
     val restoreCardIndex = remember { lastFocusedCard }
+    // 新进本页落在选中的那天: 组合当帧就记到日期行上 —— 焦点从外面进原生网格页时网格先照它给, 不先落到第一张卡上再跳上来
+    val dateEntryRegistered = remember { booleanArrayOf(false) }
+    SideEffect {
+        if (restoreCardIndex < 0 && !dateEntryRegistered[0]) {
+            dateEntryRegistered[0] = true
+            focusSelectedDate()
+        }
+    }
     var restorePending by remember { mutableStateOf(restoreCardIndex >= 0) }
 
     // ---- 整屏背景 (见类说明): 聚焦那部的图, 停下来才换 (同其余页面的 hero 背景, 连发期间一次都不换) ----
@@ -397,11 +398,6 @@ fun TvScheduleGridPage(
     OnReturnToForeground("schedule") {
         if (!anyFocusObtained) return@OnReturnToForeground
         if (lastFocusedCard >= 0) gridFocus.focusItem(lastFocusedCard) else focusSelectedDate()
-    }
-    // 日期行初始位置: 选中的那天居中 (从详情页返回时可能是跨天走到的某一天). 等一帧再算: 首帧 layoutInfo 还是空的
-    LaunchedEffect(days.size) {
-        withFrameNanos { }
-        runCatching { dateListState.scrollToCenter(dates.selected) }
     }
     // 数据到了但这一天是空的, 目标卡永远不会出现: 取消在途的送焦请求 (焦点停放在海报墙上时随之交回日期行, 见 TvNativeGridPageHost)
     LaunchedEffect(dayCards, presentation.isPlaceholder) {
@@ -495,9 +491,8 @@ fun TvScheduleGridPage(
         val target = displayedDayIndex + delta
         if (target in days.indices) {
             gridFocus.focusItem(if (toLastCard) (cardCountOf(target) - 1).coerceAtLeast(0) else 0)
+            // 日期行跟着选中滚到居中 (见 TvScheduleDateRow), 之后按上 / 返回回日期行落在它上面
             dates.select(target, fromRail = false)
-            // 日期行不含焦点, 不会自己跟着滚: 把新选中的那天带回视野, 之后按上 / 返回回日期行才落得上
-            scope.launch { runCatching { dateListState.scrollToCenter(target) } }
         }
     }
     // 下键从日期行进海报墙 (见 enterWall): 日期行上的换天还在等方向键松开就当场换; 换过天 (或这一天从没进过) 落首卡,
@@ -512,8 +507,18 @@ fun TvScheduleGridPage(
         )
     }
 
+    // 日期行往上滚走多少 (见上方 railReturn; 同下方错误横幅那一层)
+    val dateRowScrollAway: () -> Float = { if (gridHasFocus) nativeState.contentScroll.toFloat() else railReturnFrom * railReturn.value }
+    val onDateRowFocused: () -> Unit = {
+        anyFocusObtained = true
+        // 日期是本页的系统兜底落点 (同追番页的标签)
+        focus.notifyFocusFallbackSettled()
+    }
+
     // 返回键逐层往回: 海报墙非首卡 → 首卡 (远跳, 见 wallFarJump) → 日期行 → 退出本页 (最后一步不启用, 交给导航返回).
+    // 平板模式没有日期行那一层 (日期只点选、不拿焦点): 首卡上按返回就退出本页.
     // 三段接力判"在海报墙里": 组合 → 派出落点 (restorePending) → 焦点落位 (switching) → 之后 (gridHasFocus). derivedStateOf 收窄成布尔
+    val touchInput = LocalTvTouchInputEnabled.current
     var wallFarJump by remember { mutableStateOf(false) }
     LaunchedEffect(gridFocus) {
         snapshotFlow { gridFocus.switching }.collect { if (!it) wallFarJump = false }
@@ -523,32 +528,39 @@ fun TvScheduleGridPage(
     val backToDates by remember { derivedStateOf { inGrid && lastFocusedCard <= 0 } }
     BackHandler(enabled = !navLocked && backToFirstCard) {
         // 回首卡还在滚又按了返回 (多半是嫌慢): 当场落到首卡, 同途中按方向键
-        if (nativeState.view?.landFarJump() == true) return@BackHandler
+        if (nativeState.surface?.landFarJump() == true) return@BackHandler
         wallFarJump = true
         gridFocus.focusItem(0)
     }
-    BackHandler(enabled = !navLocked && backToDates) {
+    BackHandler(enabled = !navLocked && backToDates && !touchInput) {
         gridFocus.cancel()
         focusSelectedDate()
     }
 
     // 长按卡片的收藏菜单 (锚在原生网格报上来的封面框旁边); 打开后吞掉长按残余的确认键, 避免误触第一项.
     // remember 无 key: 工厂交给原生网格的接线, 每次新实例都会让它跟着重组. 收藏类型在菜单里现读
+    // 末尾的「重温」见 TvRewatches: 重温中收藏类型那几项都不勾
+    val rewatches = rememberTvRewatches()
     val collectionMenuFor: (AiringScheduleItemPresentation) -> @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit = remember {
         { item ->
             { expanded, onDismiss ->
+                val type = collectionTypes[item.subjectId] ?: UnifiedCollectionType.NOT_COLLECTED
+                val rewatch = rewatches.of(item.subjectId)
+                val hereFlow = LocalTvSubscribeFlow.current
                 EditCollectionTypeDropDown(
-                    currentType = collectionTypes[item.subjectId] ?: UnifiedCollectionType.NOT_COLLECTED,
+                    currentType = type.takeUnless { rewatch.rewatching },
                     expanded = expanded,
                     onDismissRequest = onDismiss,
                     onClick = { action ->
                         scope.launch {
-                            runCatching { setCollectionTypeUseCase(item.subjectId, action.type) }
+                            runCatching { hereFlow.changeCollectionHere(item.subjectId, item.subjectTitle, toaster) { setCollectionTypeUseCase(item.subjectId, action.type) } }
                                 .onFailure { toaster.showLoadError(LoadError.fromException(it)) }
                         }
                     },
                     modifier = Modifier.consumeHeldConfirmKey(),
                     positionProvider = rememberTvBesideAnchorPositionProvider(),
+                    trailingItems = { TvRewatchMenuItem(rewatch, type, onDismiss) },
+                    leadingItems = { TvSubscribeMenuItem(item.subjectId, item.subjectTitle, onDismiss) },
                 )
             }
         }
@@ -556,6 +568,8 @@ fun TvScheduleGridPage(
 
     // 动作面板「刷新本页」= 重拉整张时间表; 播放键短按播聚焦那一集 (挂在页面根上: 焦点在日期行时也能刷)
     TvPageRefreshHandler(onRetry)
+    // 手机上往下拉同「刷新本页」(见 TouchPhonePullRefresh)
+    val pullRefresh = rememberTouchPhonePullRefresh(onRefresh = onRetry, busy = { presentation.isPlaceholder })
     val playKeyModifier = tvPlayKeyShortPress(
         onPlay = {
             dayItems.getOrNull(lastFocusedCard)?.let { navigateToPlay(it); true } ?: false
@@ -581,7 +595,7 @@ fun TvScheduleGridPage(
     // 海报墙大小 (同探索 / 追番 / 搜索): 卡片 (封面、番名、间距、角标) 按它缩放, 日期行与两侧留白不变 (见 TvPosterWallScaled)
     val wallScale = LocalThemeSettings.current.effectivePosterWallScale
     val cardDensity = remember(density, wallScale) { Density(density.density * wallScale, density.fontScale) }
-    val badgeIcon = rememberTvNativeIcon(Icons.Rounded.Favorite, TV_SCHEDULE_BADGE_ICON_SIZE * wallScale, tvHeroContentColor())
+    val badgeIcon = rememberTvIconImage(Icons.Rounded.Favorite, TV_SCHEDULE_BADGE_ICON_SIZE * wallScale, tvHeroContentColor())
     val badgeBackground = MaterialTheme.colorScheme.surface.copy(alpha = TV_SCHEDULE_BADGE_BACKGROUND_ALPHA).toArgb()
     val badge = remember(badgeIcon, badgeBackground, cardDensity) {
         with(cardDensity) {
@@ -594,8 +608,17 @@ fun TvScheduleGridPage(
     // 所以卡格比封面宽两份空隙、格距比列距窄两份空隙、网格起点往外让一份空隙. 封面最小宽、列距与聚焦框空隙都乘海报墙大小 (见 tvPosterWallGrid) ----
     val windowSize = LocalWindowInfo.current.containerSize
     val pageWidth = with(density) { if (windowSize.width > 0) windowSize.width.toDp() else 960.dp }
-    val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp }
-    val coverContentWidth = pageWidth - TV_SCHEDULE_SIDE_PAD * 2
+    // 手机上底栏在这一页上照样在 (见 LocalTouchPhoneBarInset): 页面按到它上沿为止排, 卡片从它下面透过去, 末行滚得出来 (同追番页)
+    val barInset = LocalTouchPhoneBarInset.current
+    val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp } - barInset
+    // 手机屏窄: 左右留白收小; 日期行贴在标题那一行 ([topInset] 让开了它) 下面. 平板触屏上日期行与左上角「返回」同一高度、从它右边排起
+    val phone = isTouchPhone()
+    val sidePad = if (phone) TV_SCHEDULE_PHONE_SIDE_PAD else TV_SCHEDULE_SIDE_PAD
+    val topPad = (if (phone) TV_SCHEDULE_PHONE_TOP_PAD else TV_SCHEDULE_TOP_PAD) + topInset
+    val datesBesideBack = touchInput && !phone
+    // 日期行的高: 手机上是周条 (星期 + 号数两行), 别处是一排胶囊
+    val dateRailHeight = if (phone) TOUCH_PHONE_SCHEDULE_WEEK_STRIP_HEIGHT else TV_SCHEDULE_DATE_RAIL_HEIGHT
+    val coverContentWidth = pageWidth - sidePad * 2
     val wallGrid = with(density) { tvPosterWallGrid(coverContentWidth, wallScale) }
     val columns = wallGrid.columns
     val coverWidth = wallGrid.cardWidth
@@ -605,7 +628,7 @@ fun TvScheduleGridPage(
     // tvScheduleCoverHeightPx. 番名块定高随系统字号, 现算
     val labelHeight = tvPosterWallLabelHeight()
     val cardHeight = with(density) {
-        val gridTopPx = (TV_SCHEDULE_TOP_PAD + TV_SCHEDULE_DATE_RAIL_HEIGHT + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx()
+        val gridTopPx = (topPad + dateRailHeight + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx()
         val gridHeightPx = pageHeight.roundToPx() - gridTopPx
         // 100% 时的封面宽高比: 调过海报墙大小时按它挑行数, 卡片缩小时封面形状不变、一屏排得更多行
         val referenceRatio = if (wallScale == 1f) {
@@ -640,14 +663,16 @@ fun TvScheduleGridPage(
         TvNativeGridPageMetrics(
             pageWidthPx = pageWidth.roundToPx(),
             pageHeightPx = pageHeight.roundToPx(),
-            gridTopPx = (TV_SCHEDULE_TOP_PAD + TV_SCHEDULE_DATE_RAIL_HEIGHT + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx() +
+            gridTopPx = (topPad + dateRailHeight + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx() +
                 if (presentation.error != null) errorCardHeightPx else 0,
+            // 手机上标题与日期行固定, 卡片滚到日期行下面为止
+            clipGridTop = phone,
             grid = TvNativeGridMetrics(
                 columns = columns,
-                startPx = (TV_SCHEDULE_SIDE_PAD - cardGap).roundToPx(),
-                endPx = (TV_SCHEDULE_SIDE_PAD - cardGap).roundToPx(),
+                startPx = (sidePad - cardGap).roundToPx(),
+                endPx = (sidePad - cardGap).roundToPx(),
                 topBleedPx = TV_GRID_TOP_BLEED.roundToPx(),
-                bottomBleedPx = TV_POSTER_WALL_BOTTOM_BLEED.roundToPx(),
+                bottomBleedPx = (TV_POSTER_WALL_BOTTOM_BLEED + barInset).roundToPx(),
                 endMarginPx = tvPosterWallEndMargin(cardHeight, TV_POSTER_WALL_CARD_FOCUS_STYLE.focusScale).roundToPx(),
                 heroLinePx = 0,
                 fadeDistancePx = TV_CARD_FADE_DISTANCE.toPx(),
@@ -675,7 +700,8 @@ fun TvScheduleGridPage(
             .background(background)
             // 方向 / 确认键即取消在途送焦; 全页只在这一处上报
             .tvFocusNavSignal(focus)
-            .then(playKeyModifier),
+            .then(playKeyModifier)
+            .touchPhonePullRefresh(pullRefresh),
     ) {
         // 卡片样式与原生网格按海报墙大小建 (见 rememberTvNativeWallStyle; 改了整个重建)
         TvPosterWallScaled(wallScale) {
@@ -684,7 +710,8 @@ fun TvScheduleGridPage(
                 metrics = metrics,
                 cardWidth = cardWidth,
                 gridKey = displayedDayIndex,
-                slideDirection = { from, to -> if (to > from) 1 else -1 },
+                // 手机上换天不横滑 (两天的卡挤在一排里滑过, 看着像闪), 当场换成那一天; 电视照遥控器左右的方向滑
+                slideDirection = { from, to -> if (phone) 0 else if (to > from) 1 else -1 },
                 items = dayItems,
                 cards = cards,
                 focusableCount = { if (presentation.isPlaceholder) 0 else dayItems.size },
@@ -722,10 +749,10 @@ fun TvScheduleGridPage(
                         // 时间是一条线: 行末按右接下一行行首, 行首按左接上一行行末, 走到全天两端再跨天. 已是第一天 / 最后一天也吃掉这一下
                         val count = dayItems.size
                         if (direction > 0) {
-                            if (row < (count - 1) / columns) nativeState.view?.focusItem((row + 1) * columns)
+                            if (row < (count - 1) / columns) nativeState.surface?.focusItem((row + 1) * columns)
                             else switchDay(1, false)
                         } else {
-                            if (row > 0) nativeState.view?.focusItem(row * columns - 1)
+                            if (row > 0) nativeState.surface?.focusItem(row * columns - 1)
                             else switchDay(-1, true)
                         }
                         true
@@ -739,12 +766,14 @@ fun TvScheduleGridPage(
                 wallBackdrop = wallBackdrop,
                 // 返回本页恢复的那张 (见上方进页恢复): 建网格时就按住聚焦态
                 landingIndex = restoreCardIndex,
-                // 日期行 (连同错误横幅) 跟着海报墙一起滚走, 整块滚出屏幕为止
-                topBarScrollAwayPx = metrics.gridTopPx,
+                // 日期行 (连同错误横幅) 跟着海报墙一起滚走, 整块滚出屏幕为止; 手机上不滚走 (上面还有标题那一行, 两行都固定)
+                topBarScrollAwayPx = if (phone) 0 else metrics.gridTopPx,
                 columnSpacing = TV_POSTER_WALL_COLUMN_SPACING - TvFocusRing.Gap * 2,
                 cardHeight = cardHeight,
                 // 番名压在整屏模糊背景上: 照 tvOS 的 vibrancy 画
                 labelVibrancy = true,
+                // 日期行 (安卓上挂在网格页上, 见 TvScheduleDateRow)
+                extensions = dateRow.wallExtensions,
             ) {
                 // 空态: 这一天确实没有新番 (占位 / 出错各有自己的表现)
                 if (cards.isEmpty() && !presentation.isPlaceholder && presentation.error == null) {
@@ -762,6 +791,21 @@ fun TvScheduleGridPage(
             }
         }
 
+        // 日期行: 电视上、手机上整行从屏幕左缘起 (第一天离边留一截), 平板上从左上角「返回」右边起、滑过去的切在那里.
+        // 不放在下面那个会跟着滚走的 Column 里: 滚走与淡没由日期行自己按给它的进度做
+        dateRow.Content(
+            days = days,
+            scrollAway = dateRowScrollAway,
+            fade = { nativeState.wallFade },
+            onDown = enterGrid,
+            onFocused = onDateRowFocused,
+            // 平板触屏上左上角有「返回」(TvScheduleSlot 画), 日期行从它右边排起
+            startInset = if (datesBesideBack) 0.dp else sidePad,
+            modifier = Modifier.fillMaxWidth()
+                .padding(top = topPad)
+                .ifThen(datesBesideBack) { padding(start = TV_TOUCH_BACK_END + TV_SCHEDULE_TOUCH_BACK_GAP) }
+                .height(dateRailHeight),
+        )
         Column(
             Modifier.fillMaxWidth()
                 // 点开时日期行跟着卡片淡没; 焦点在海报墙里时跟着内容 1:1 往上滚走 (照 tvOS 标签栏: 内容只有一个主视图时标签栏随内容滚出屏幕),
@@ -770,28 +814,17 @@ fun TvScheduleGridPage(
                     alpha = 1f - nativeState.wallFade
                     translationY = -(if (gridHasFocus) nativeState.contentScroll.toFloat() else railReturnFrom * railReturn.value)
                 }
-                .padding(start = TV_SCHEDULE_SIDE_PAD, top = TV_SCHEDULE_TOP_PAD),
+                .padding(start = sidePad, top = topPad),
         ) {
-            TvScheduleDateRail(
-                days = days,
-                selection = dates,
-                focus = focus,
-                listState = dateListState,
-                onAnyFocused = {
-                    anyFocusObtained = true
-                    // 日期胶囊是本页的系统兜底落点 (同追番页的标签)
-                    focus.notifyFocusFallbackSettled()
-                },
-                onNavigateDown = enterGrid,
-                modifier = Modifier.fillMaxWidth().height(TV_SCHEDULE_DATE_RAIL_HEIGHT),
-            )
+            // 日期行占的地方 (签那一排是原生的, 见上方): 错误横幅排在它下面
+            Spacer(Modifier.fillMaxWidth().height(dateRailHeight))
             val error = presentation.error
             if (error != null) {
                 LoadErrorCard(
                     error,
                     onRetry = onRetry,
                     Modifier.onSizeChanged { errorCardHeightPx = it.height }
-                        .padding(top = TV_SCHEDULE_DATES_TO_GRID_GAP, end = TV_SCHEDULE_SIDE_PAD)
+                        .padding(top = TV_SCHEDULE_DATES_TO_GRID_GAP, end = sidePad)
                         // 请求器挂容器上, requestFocus 委托给子树第一个焦点目标 (重试按钮); 按上键显式送回日期行
                         .focusRequester(errorCardFocusRequester)
                         .onPreviewKeyEvent { event ->
@@ -805,92 +838,8 @@ fun TvScheduleGridPage(
                 )
             }
         }
+        TouchPhonePullRefreshIndicator(pullRefresh, Modifier.padding(top = topInset))
     }
-}
-
-/**
- * 日期行: 15 天各一枚玻璃胶囊 (同追番页的标签: 选中垫浅灰片、聚焦浅色实底配黑字并抬起), 写「今天 / 周三 / 上周三」加日期; 放不下时横向滚,
- * 聚焦的那枚滚到居中 (两端夹住). **聚焦即选中**, 海报墙等方向键松开才换 (见 [TvRailWallSelection]). 左右键显式在胶囊间移动, 两端与上键
- * 都吃掉 (本行已是最上面一层, 左边没有侧边栏).
- *
- * 各胶囊自己判断选没选中 (见 TvCollectionGlassRailTab): 换天时只有选中态变了的两枚重组, 调用方与整行都不重组.
- */
-@Composable
-private fun TvScheduleDateRail(
-    days: List<ScheduleDay>,
-    selection: TvRailWallSelection<Int>,
-    focus: TvFocusScope,
-    listState: LazyListState,
-    onAnyFocused: () -> Unit,
-    onNavigateDown: () -> Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val scope = rememberCoroutineScope()
-    // 胶囊可能还没组合出来 (那时 requestFocus 是静默 no-op): 走 scope 请求 (悬挂到附着再送), 不在屏上时先滚过去
-    val rail = rememberTvFocusRail(
-        scope = focus,
-        keyAt = { index -> ScheduleDateFocus(index) },
-        onMove = { target ->
-            focus.request(ScheduleDateFocus(target))
-            if (listState.layoutInfo.visibleItemsInfo.none { it.index == target }) {
-                scope.launch { runCatching { listState.scrollToItem(target) } }
-            }
-        },
-    )
-    CompositionLocalProvider(LocalBringIntoViewSpec provides TvScheduleCenterBringIntoView) {
-        LazyRow(
-            modifier
-                // 往左出血到屏幕左缘 (行首位置不变): 滑过去的胶囊切在屏幕边上, 不切在留白线上; 聚焦的那枚放大、投影伸出胶囊外也不被裁
-                .tvGridBleed(start = TV_SCHEDULE_SIDE_PAD)
-                // 长按方向键的移动频率上限 (全局上限, 高于系统连发; 同追番页的标签行)
-                .tvFocusMoveRateLimit()
-                .tvFocusRailKeys(
-                    state = rail,
-                    itemCount = { days.size },
-                    onNavigateDown = onNavigateDown,
-                    onNavigateUp = { true },
-                ),
-            state = listState,
-            contentPadding = PaddingValues(start = TV_SCHEDULE_SIDE_PAD, end = TV_GLASS_FOCUS_BLEED),
-            horizontalArrangement = Arrangement.spacedBy(TV_SCHEDULE_DATE_SPACING),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            itemsIndexed(days, key = { _, day -> day.date.toString() }) { index, day ->
-                TvCollectionGlassRailTab(
-                    rail = rail,
-                    index = index,
-                    item = index,
-                    selection = selection,
-                    label = renderTvScheduleWeekday(day),
-                    detail = "${day.date.month.number}/${day.date.day}",
-                    // 胶囊照 tvOS 标签栏的高度 (见 TV_SCHEDULE_DATE_RAIL_HEIGHT), 字竖向居中
-                    modifier = Modifier.height(TV_SCHEDULE_DATE_RAIL_HEIGHT).tvGlassBackground(CircleShape),
-                    onFocusChanged = { f -> if (f) onAnyFocused() },
-                )
-            }
-        }
-    }
-}
-
-private data class ScheduleDateFocus(val index: Int) : TvFocusKey
-
-/** 日期行: 聚焦的胶囊滚到居中 (LazyRow 在两端自己夹住), 不按默认的"最小滚动到可见" —— 那样落位取决于上一次滚到哪, 观感随机. */
-private val TvScheduleCenterBringIntoView = object : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-        offset + size / 2f - containerSize / 2f
-}
-
-/** 把第 [index] 项滚到居中 (不在屏上先滚到它, 下一帧按实际宽度对中; 两端夹住). */
-private suspend fun LazyListState.scrollToCenter(index: Int) {
-    if (index < 0) return
-    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
-        scrollToItem(index)
-        withFrameNanos { }
-    }
-    val info = layoutInfo
-    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-    scrollBy((item.offset + item.size / 2f - center).roundToInt().toFloat())
 }
 
 /** 番名: 非中文界面查到过的 TMDB 标题 (见 [tvTmdbSubjectTitle]), 否则原名或中文名 (见 [tvUseOriginalTitle]). */
@@ -912,7 +861,7 @@ private fun rememberEpisodeLabel(item: AiringScheduleItemPresentation): String {
 
 /** "上周三" / "今天" / "周三" / "下周三". */
 @Composable
-private fun renderTvScheduleWeekday(day: ScheduleDay): String {
+internal fun renderTvScheduleWeekday(day: ScheduleDay): String {
     if (day.kind == ScheduleDay.Kind.TODAY) return stringResource(Lang.exploration_tv_schedule_today)
     val weekday = when (day.dayOfWeek) {
         DayOfWeek.MONDAY -> stringResource(Lang.exploration_schedule_weekday_monday)
@@ -958,7 +907,7 @@ private val TV_SCHEDULE_FOLLOWED_TYPES = setOf(UnifiedCollectionType.DOING, Unif
  * 页面两侧留白 (到封面边): 本页没有侧边栏, 照 tvOS 安全区左右 80pt (HIG Layout; 1080p 下 1pt = 0.5dp). 日期行从这里排起, 与封面左缘对齐;
  * 滚动时两头都铺到屏幕边缘.
  */
-private val TV_SCHEDULE_SIDE_PAD = 40.dp
+internal val TV_SCHEDULE_SIDE_PAD = 40.dp
 
 /** 封面宽高比的上下限 (卡格高按首屏放下整数行现算, 见 [tvScheduleCoverHeightPx]): 最窄 2:3 (tvOS 海报), 最宽 3:4. */
 private const val TV_SCHEDULE_COVER_RATIO_NARROWEST = 2f / 3f
@@ -993,17 +942,27 @@ internal fun tvScheduleCoverHeightPx(
     )
 }
 
-/** 页顶到日期行: 照 tvOS 标签栏, 顶边离屏幕顶 46pt (HIG Tab bars 的 tvOS 一节; 1080p 下 1pt = 0.5dp). */
+/**
+ * 页顶到日期行: 照 tvOS 标签栏, 顶边离屏幕顶 46pt (HIG Tab bars 的 tvOS 一节; 1080p 下 1pt = 0.5dp).
+ * 平板触屏上日期行与左上角「返回」(TV_RAIL_BACK_TOP 处、TV_RAIL_ITEM_SIZE 见方) 上下居中对齐.
+ */
 private val TV_SCHEDULE_TOP_PAD = 23.dp
 
+/** 手机上的左右留白, 与日期行离上面标题那一行 (TvScheduleSlot) 的距离。 */
+private val TV_SCHEDULE_PHONE_SIDE_PAD = 16.dp
+private val TV_SCHEDULE_PHONE_TOP_PAD = 4.dp
+
 /** 日期行 (胶囊) 的高度: 照 tvOS 标签栏高 68pt. */
-private val TV_SCHEDULE_DATE_RAIL_HEIGHT = 34.dp
+internal val TV_SCHEDULE_DATE_RAIL_HEIGHT = 34.dp
 
 /** 日期行 (及错误横幅) 到海报墙顶线. 聚焦卡放大时顶边向上伸出 7.6~9dp, 这段要盖得住. */
 private val TV_SCHEDULE_DATES_TO_GRID_GAP = 16.dp
 
 /** 日期胶囊之间的间距. */
-private val TV_SCHEDULE_DATE_SPACING = 8.dp
+internal val TV_SCHEDULE_DATE_SPACING = 8.dp
+
+/** 平板模式日期行离左上角「返回」右缘的距离. */
+private val TV_SCHEDULE_TOUCH_BACK_GAP = 12.dp
 
 /** 在追角标: 直径、离封面上缘与右缘、图标、底色不透明度 (压在海报上要托得住图标). */
 private val TV_SCHEDULE_BADGE_SIZE = 18.dp

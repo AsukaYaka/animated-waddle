@@ -186,8 +186,7 @@ phone 变体的合并清单里 `LEANBACK_LAUNCHER` / `android:banner` / `AniDrea
 
 产物:`app/android/build/outputs/apk/defaultTv/debug/android-default-tv-<abi>-debug.apk`。
 
-包名:`applicationId` 保持上游的 `me.him188.ani`,tv flavor 靠 `applicationIdSuffix = ".tv"`
-得到 `me.him188.ani.tv`(debug 为 `me.him188.ani.tv.debug2`),与拆分前的 fork 版本一致,可原地升级。
+包名:正式版与 CI 兼容包的 `applicationId` 为 `io.github.asukayaka.animated.tv`(`applicationId` 为 `io.github.asukayaka.animated` + tv flavor 的 `applicationIdSuffix = ".tv"`),debug 默认后缀 `.debug2`。CI 包与正式版同包名、同签名、`versionCode` 取 UTC 分钟时间戳,可直接互相覆盖安装。
 
 **`assembleDefaultDebug` / `compileDefaultDebugKotlin` 这些名字已经不存在**(Gradle 会报
 ambiguous),CI 与文档都必须写全变体名。
@@ -207,6 +206,12 @@ ambiguous),CI 与文档都必须写全变体名。
 - **兼容包**: `LEGACY_ANDROID_MIN_SDK` 决定兼容包下限与自动更新选包规则。
 - **API 24/25 调用**: 兼容包 minSdk 降到 23 后, 新增代码要避免直接用 24/25 才有的 API, 或在
   `Build.VERSION.SDK_INT` 判断后再用; lint 的 NewApi 会指出不安全的调用。
+
+### 同步上游基线说明
+
+- 本仓库采用快照导入方式跟踪上游（不把上游全量历史并入本仓库 git 图，避免仓库膨胀数 GB）。仓库根目录的 `.upstream-base` 记录上次同步到的上游提交 SHA：本次为 `42dcddd`（`1.1.0-alpha03`）。
+- 后续再同步上游时：浅拉上游最新提交 `NEW` 后，以 `.upstream-base` 里的 `OLD` 为三方合并基线执行 `git merge-tree --write-tree --merge-base=OLD HEAD NEW`，解冲突后作为普通新提交提交，并把 `.upstream-base` 更新为 `NEW`（无需 force push）。
+- 同步时保留的本 fork 要点：Android 6（API 23）legacy 兼容（`LegacyTrust`、`TorrentCacheMover` 回退、镜像 `agm.lat` 优先、ECH 并发 DoH）、Animated 品牌与图标、`io.github.asukayaka.animated.tv` 包名、`android-tv-ci.yml` 与 `release.yml`（不构建安装助手 `app/installer` 与旧上游工作流）、CI 测试包应用内更新（`CiUpdateChecker` / Token 弹窗 / 手动文件管理器安装入口）、自动选源失败重试（移植在新版 `SourceSelectionExtension` 中）。
 
 ## 五、fork 新增文件 (rebase 零冲突)
 

@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.a
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeQrView
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTestHost
 import me.him188.ani.app.ui.foundation.tv.nativeview.testTextStyle
 import me.him188.ani.app.ui.lang.Lang
@@ -44,6 +45,15 @@ class TvSettingsViewTest {
     private val fake = TvSettingKey.Stored<Fake>("fake") { error("not used") }
     private val list = TvSettingKey.Live<List<String>>("list") { error("not used") }
 
+    /** 「代理」那一类里要打字的一项 (表单行, 打开表单由宿主办) */
+    private val proxyForm = TvSettingsForm(
+        key = "proxy",
+        page = TvFormPage.Network,
+        fields = listOf(TvFormField.Text("url", null)),
+        load = { TvFormData(mapOf("url" to "")) },
+        save = { tvFormOk(null) },
+    )
+
     private val catalog = tvSettingsCatalog {
         category(SettingsTab.APPEARANCE, Lang.settings_tab_appearance) {
             header(Lang.settings_theme_title)
@@ -70,7 +80,9 @@ class TvSettingsViewTest {
                 toggle(fake, Lang.settings_theme_title, read = { it.other }, write = { copy(other = it) })
             }
         }
-        legacy(SettingsTab.PROXY, Lang.settings_tab_proxy)
+        category(SettingsTab.PROXY, Lang.settings_tab_proxy) {
+            form(Lang.settings_tab_proxy, form = proxyForm)
+        }
         category(SettingsTab.PLAYER, Lang.settings_tab_player) {
             toggle(fake, Lang.settings_theme_title, read = { it.other }, write = { copy(other = it) })
             entries(
@@ -191,8 +203,8 @@ class TvSettingsViewTest {
     }
 
     /** 说明栏的二维码视图 (在主线程上调, 如 waitUntil 的条件里). */
-    private fun qrView(): TvSettingsQrView =
-        (0 until view.childCount).map { view.getChildAt(it) }.filterIsInstance<TvSettingsQrView>().single()
+    private fun qrView(): TvNativeQrView =
+        (0 until view.childCount).map { view.getChildAt(it) }.filterIsInstance<TvNativeQrView>().single()
 
     @Test
     fun `a row with a qr code shows it in the info column`() {
@@ -310,16 +322,16 @@ class TvSettingsViewTest {
     }
 
     @Test
-    fun `legacy category opens through its single row`() {
+    fun `a form row takes focus and confirm hands it to the host`() {
         waitFocus("cat:APPEARANCE")
         host.press(KeyEvent.KEYCODE_DPAD_DOWN)
         waitFocus("cat:THEME")
         host.press(KeyEvent.KEYCODE_DPAD_DOWN)
         waitFocus("cat:PROXY")
         host.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        waitFocus("legacy:PROXY")
+        waitFocus("PROXY.0")
         host.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        host.waitUntil("点了打开原来的设置页") { clicked.lastOrNull() == "legacy:PROXY" }
+        host.waitUntil("按确定交给宿主开表单") { clicked.lastOrNull() == "PROXY.0" }
     }
 
     @Test

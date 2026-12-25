@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.devicemigration
 import me.him188.ani.app.data.models.danmaku.DanmakuRegexFilter
 import me.him188.ani.app.data.repository.media.ManualBrowseMemories
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
+import me.him188.ani.app.domain.media.continuation.SubjectSourcesState
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceSave
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSubscription
@@ -24,9 +25,10 @@ import me.him188.ani.app.domain.torrent.peer.PeerFilterSubscription
  */
 internal object DeviceMigrationMerge {
     /**
-     * 跟着设备走的设置, 留新电视自己的: 缓存目录 (`MediaCacheSettings`, 路径是这台设备上的).
+     * 跟着设备走的设置, 留新电视自己的: 缓存目录 (`MediaCacheSettings`, 路径是这台设备上的);
+     * 一起看 (`TogetherSettings`: 设备号即自己的房间号、成员编号, 两台电视用同一份会打开同一个房间、互相把对方的消息当成自己的).
      */
-    val DEVICE_PREFERENCE_KEYS = setOf("cachePreferences")
+    val DEVICE_PREFERENCE_KEYS = setOf("cachePreferences", "togetherSettings")
 
     /** 设置: 旧电视的整份, 只有 [keep] 里的键留新电视自己的. */
     fun preferences(
@@ -93,4 +95,15 @@ internal object DeviceMigrationMerge {
         ManualBrowseMemories(existing.bySubjectId + incoming.bySubjectId)
 
     fun nsfwSubjects(incoming: List<Int>, existing: List<Int>): List<Int> = (existing + incoming).distinct()
+
+    /** 番 × 源的表: 旧电视的每一行并进新电视的表; 两边都有的番, 线索取最近播过的那边. */
+    fun subjectSources(incoming: SubjectSourcesState, existing: SubjectSourcesState): SubjectSourcesState {
+        val rows = existing.rows.toMutableMap()
+        for ((subjectId, moved) in incoming.rows) {
+            val own = rows[subjectId]
+            val movedPlayedLater = moved.played != null && (own?.played == null || moved.lastPlayedMillis > own.lastPlayedMillis)
+            if (own == null || movedPlayedLater) rows[subjectId] = moved
+        }
+        return SubjectSourcesState(rows.filterValues { !it.isEmpty })
+    }
 }

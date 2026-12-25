@@ -66,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.foundation.VersionExpiryService
+import me.him188.ani.app.domain.media.cache.CachePlayRequests
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.SettingsTab
@@ -78,6 +79,7 @@ import me.him188.ani.app.ui.adaptive.navigation.AniNavigationSuiteLayout
 import me.him188.ani.app.ui.exploration.ExplorationPageViewModel
 import me.him188.ani.app.ui.download.DownloadManagementScreen
 import me.him188.ani.app.ui.download.DownloadManagementViewModel
+import me.him188.ani.app.ui.download.SubscriptionsPageSlot
 import me.him188.ani.app.ui.download.createDownloadManagementViewModel
 import me.him188.ani.app.ui.exploration.ExplorationScreen
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
@@ -119,6 +121,7 @@ import me.him188.ani.app.ui.settings.tabs.AniHelperDestination
 import me.him188.ani.app.ui.subject.collection.CollectionPage
 import me.him188.ani.app.ui.subject.collection.UserCollectionsViewModel
 import me.him188.ani.app.ui.update.AppUpdateViewModel
+import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
 import me.him188.ani.app.ui.update.UpdateNotifier
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import me.him188.ani.utils.platform.isAndroid
@@ -288,9 +291,10 @@ private fun MainScreenNavigationLayout(
             val immersiveShell = LocalAniUiBehavior.current.immersiveShell
             // 切走的 tab 还要淡出一会儿, 期间焦点常还在它的卡片上 (新 tab 首帧组合重, 送焦要等几帧): 吞掉按键,
             // 免得返回后立刻按确认点开一张看不见的卡片 (2026-09-14 审查). 按键时读最新的当前页
-            val currentPage by rememberUpdatedState(page)
+            val shownPage = LocalMainScreenPageOverride.current ?: page // 手机外壳按标签指定 (见 LocalMainScreenPageOverride)
+            val currentPage by rememberUpdatedState(shownPage)
             AnimatedContent(
-                page,
+                shownPage,
                 Modifier.fillMaxSize(),
                 transitionSpec = {
                     if (immersiveShell) {
@@ -336,11 +340,11 @@ private fun MainScreenNavigationLayout(
                         )
                     }
 
-                    MainScreenPage.CacheManagement -> {
+                    MainScreenPage.CacheManagement -> ProvideTouchUpstreamUi {
                         DownloadManagementScreen(
                             downloadManagementViewModel,
                             selfInfo = selfInfo,
-                            onPlay = { navigator.navigateEpisodeDetails(it.subjectId, it.episodeId) },
+                            onPlay = { CachePlayRequests.mark(it.subjectId, it.episodeId); navigator.navigateEpisodeDetails(it.subjectId, it.episodeId) },
                             onNavigateCacheDetail = { navigator.navigateCacheDetails(it) },
                             onClickLogin = onLogin,
                             // 外壳的侧边栏盖在页面上时让开它 (见 LocalShellContentStartInset), 其余形态是 0
@@ -349,6 +353,8 @@ private fun MainScreenNavigationLayout(
                             windowInsets = pageWindowInsets,
                         )
                     }
+
+                    MainScreenPage.Subscriptions -> SubscriptionsPageSlot(Modifier.fillMaxSize())
                 }
                 }
             }
@@ -429,6 +435,8 @@ private fun MainScreenNavigationLayout(
                                     MainScreenPage.CacheManagement -> {
                                         // downloadManagementViewModel.lazyGridState.animateScrollToItem(0)
                                     }
+
+                                    MainScreenPage.Subscriptions -> Unit
                                 }
                             }
                         },
@@ -521,7 +529,7 @@ internal fun BottomNotifierStack(
 @Composable
 private fun BoxScope.UpdateNotifierWithVersionExpiryCheck() {
     // Force check when version expired
-    val updateVm = viewModel { AppUpdateViewModel() }
+    val updateVm = LocalAppUpdateViewModel.current ?: viewModel { AppUpdateViewModel() }
     val versionExpiryService = remember { KoinPlatform.getKoin().get<VersionExpiryService>() }
     val expired by versionExpiryService.state.collectAsStateWithLifecycle(null)
     LaunchedEffect(expired) {
@@ -593,5 +601,5 @@ private fun BoxScope.UpdateNotifierWithVersionExpiryCheck() {
             }
         }
     }
-    UpdateNotifier(viewModel = updateVm)
+    if (LocalAppUpdateViewModel.current == null) UpdateNotifier(viewModel = updateVm)
 }

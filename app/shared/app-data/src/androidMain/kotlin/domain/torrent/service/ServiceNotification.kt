@@ -41,7 +41,11 @@ class ServiceNotification(
     private val channelId: String = TORRENT_NOTIFICATION_CHANNEL_ID,
     private val buildStopServiceIntent: (Context) -> Intent = { ctx ->
         Intent(ctx, AniTorrentService.actualServiceClass)
-            .apply { putExtra(AniTorrentService.INTENT_STOP_EXTRA, true) }
+            .apply {
+                putExtra(AniTorrentService.INTENT_STOP_EXTRA, true)
+                // 应用自己不用服务时发的停止不带它, 见 TorrentServiceUserStop
+                putExtra(AniTorrentService.INTENT_STOP_BY_USER_EXTRA, true)
+            }
     },
 ) {
     private val notificationService by lazy { context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager }
@@ -215,7 +219,8 @@ class ServiceNotification(
         private const val TORRENT_NOTIFICATION_ID = 114
         private const val TORRENT_NOTIFICATION_CHANNEL_ID =
             "me.him188.ani.app.domain.torrent.service.AniTorrentService"
-        private val logger = logger<ServiceNotification>()
+        // 建通知 (挂前台通知) 时不拿 logger: 第一次拿会初始化日志 (见 TorrentServiceLogging)
+        private val logger by lazy { logger<ServiceNotification>() }
 
         private val defaultNotificationAppearance = NotificationAppearance(
             name = "Animated BT 引擎服务",

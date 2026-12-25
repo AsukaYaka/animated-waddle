@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
@@ -35,6 +34,8 @@ import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.engine.cacheCreateRejectionOf
+import me.him188.ani.app.domain.media.cache.engine.isUnsupportedMedia
 import me.him188.ani.app.domain.media.download.DownloadOperation
 import me.him188.ani.app.domain.media.download.DownloadOperations
 import me.him188.ani.app.domain.media.download.DownloadRequestSession
@@ -42,6 +43,7 @@ import me.him188.ani.app.domain.media.download.DownloadRequestSessionFactory
 import me.him188.ani.app.domain.media.download.DownloadRequestState
 import me.him188.ani.app.domain.media.download.DownloadSnapshot
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.download.supervisor.DownloadProblem
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.selector.MediaSelector
@@ -49,6 +51,7 @@ import me.him188.ani.app.domain.mediasource.GetPreferredWebMediaSourceUseCase
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
 import me.him188.ani.app.ui.download.DownloadOperationRunner
 import me.him188.ani.app.ui.download.components.toDownloadItem
+import me.him188.ani.app.ui.download.components.toItemProblem
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
 import me.him188.ani.app.ui.mediaselect.manual.ManualBrowseState
 import me.him188.ani.app.ui.mediaselect.manual.ManualBrowseTarget
@@ -61,6 +64,7 @@ import me.him188.ani.utils.coroutines.childScope
  * 由页面 ViewModel 创建, [close] 取消其作用域与进行中的选源会话; 已交给应用作用域的持久化与批量操作不受影响.
  *
  * @param initialTitle 已知的条目名, 在条目信息加载完成前作为标题.
+ * @param problems 各份下载 (按 cacheId) 的问题 (见 DownloadSupervisor.problems); 不给时都没有
  */
 class SubjectDownloadsPresenter(
     val subjectId: Int,
@@ -76,6 +80,7 @@ class SubjectDownloadsPresenter(
     private val browseMemory: ManualBrowseMemoryRepository,
     private val getPreferredWebMediaSource: GetPreferredWebMediaSourceUseCase,
     initialTitle: String? = null,
+    problems: Flow<Map<String, DownloadProblem>> = flowOf(emptyMap()),
 ) : AutoCloseable {
     private val scope = parentScope.childScope()
     private val reloadCount = MutableStateFlow(0)
@@ -94,6 +99,7 @@ class SubjectDownloadsPresenter(
 
     private val subject = reloadCount.flatMapLatest { subjects.subjectCollectionFlow(subjectId).asLoadState(subjectLoad) }
     private val downloads = reloadCount.flatMapLatest { downloadManager.snapshots(subjectId).asLoadState(downloadsLoad) }
+        .combine(problems) { downloads, problems -> downloads to problems }
 
     /**
      * 有 BT 建缓存请求停在等服务连上 (见 [TorrentMediaCacheEngine.isCreateAwaitingService]); 没有 BT 存储时恒为 false.
@@ -105,12 +111,12 @@ class SubjectDownloadsPresenter(
     val uiState: StateFlow<SubjectDownloadsUiState> =
         combine(
             subject, downloads, histories.flow, requestState, torrentCreateAwaitingService,
-        ) { subject, downloads, histories, request, torrentCreateAwaitingService ->
+        ) { subject, (downloads, problems), histories, request, torrentCreateAwaitingService ->
             val info = subject.value
             val historyByEpisode = histories.associateBy { it.episodeId }
             val items = downloads.value.orEmpty().map { snapshot ->
                 val history = snapshot.metadata.episodeId.toIntOrNull()?.let { historyByEpisode[it] }
-                snapshot.toDownloadItem(info?.collectionType, history)
+                snapshot.toDownloadItem(info?.collectionType, history, problems[snapshot.id]?.toItemProblem())
             }
             SubjectDownloadsUiState(
                 title = info?.subjectInfo?.nameCnOrName ?: initialTitle,
@@ -233,7 +239,7 @@ class SubjectDownloadsPresenter(
                 episodePicker = DownloadEpisodePickerState(episodeId, chosen, options),
             )
 
-            is DownloadRequestState.Finished -> if (error == null) null else DownloadRequestDialogState(failed = true)
+            is DownloadRequestState.Finished -> if (error == null) null else DownloadRequestDialogState(failed = true, rejection = cacheCreateRejectionOf(error), unsupported = isUnsupportedMedia(error))
             is DownloadRequestState.Preparing, is DownloadRequestState.Creating -> DownloadRequestDialogState()
         }
     }
@@ -283,12 +289,7 @@ class SubjectDownloadsPresenter(
         ) { memory, preferred -> memory?.mediaSourceId ?: preferred },
         rememberSelection = flowOf(false),
         onRememberSelectionChange = {},
-        onPlay = { pick, _ ->
-            val others = fetchSession.request.first().episodes
-                .filter { it.episodeId != episodeId.toString() }
-                .mapNotNull { pick.createMediaFor(it.sort) }
-            selectMedia(episodeId, pick.media, others)
-        },
+        onPlay = { pick, _ -> selectBrowsed(episodeId, fetchSession, pick) },
         backgroundScope = pickerScope,
     )
 }
@@ -336,10 +337,12 @@ class SubjectDownloadsPresenterFactory(
     private val webSessions: WebSessionManager,
     private val browseMemory: ManualBrowseMemoryRepository,
     private val getPreferredWebMediaSource: GetPreferredWebMediaSourceUseCase,
+    /** 见 [SubjectDownloadsPresenter] 的同名参数 */
+    private val problems: Flow<Map<String, DownloadProblem>> = flowOf(emptyMap()),
 ) {
     fun create(subjectId: Int, parentScope: CoroutineScope, initialTitle: String? = null): SubjectDownloadsPresenter =
         SubjectDownloadsPresenter(
             subjectId, parentScope, subjects, histories, settings, sources, downloadManager, sessionFactory, operations,
-            webSessions, browseMemory, getPreferredWebMediaSource, initialTitle,
+            webSessions, browseMemory, getPreferredWebMediaSource, initialTitle, problems,
         )
 }

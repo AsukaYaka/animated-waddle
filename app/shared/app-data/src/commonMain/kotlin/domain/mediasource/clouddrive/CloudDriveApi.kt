@@ -31,6 +31,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import me.him188.ani.app.data.network.setCookieHeadersJoined
+import me.him188.ani.app.data.network.splitSetCookieHeaders
 import me.him188.ani.app.domain.media.MediaAvFeatures
 import me.him188.ani.app.domain.media.MediaDynamicRange
 import me.him188.ani.app.domain.media.probe.MediaStreamProbe
@@ -38,6 +40,7 @@ import me.him188.ani.app.domain.mediasource.directapi.DataNode
 import me.him188.ani.app.domain.mediasource.directapi.JsonNode
 import me.him188.ani.app.domain.mediasource.directapi.selectByPath
 import me.him188.ani.app.domain.mediasource.directapi.stringByPath
+import me.him188.ani.utils.ktor.LocalNetworkGatePlugin
 import me.him188.ani.utils.ktor.getPlatformKtorEngine
 import me.him188.ani.utils.ktor.registerLogging
 import me.him188.ani.utils.logging.logger
@@ -134,16 +137,47 @@ internal class CloudDriveApi(
         if (p.isLocalFolder) return fileIds.map { DriveDownload(it, LocalFolderDrive.nameOf(it), LocalFolderDrive.parentIdOf(it), LocalFolderDrive.urlOf(it)) }
         val op = p.api.download ?: throw CloudDriveUnsupportedException("download")
         val root = send("download", op.request, mapOf("fileIds" to fileIds.json, "fileId" to fileIds.first().json))
-        return root.selectByPath(op.items).mapNotNull { item ->
-            val url = item.stringByPath(op.url)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        return downloadsIn(root, op, p)
+    }
+
+    /** 网盘能不转存、直接取分享里文件的直链 (协议有 [DriveApiConfig.downloadFromShare]). */
+    val supportsShareDownload: Boolean get() = protocol().api.downloadFromShare != null
+
+    /**
+     * 不转存, 直接取分享里 [files] 的直链 (要登录). 文件的凭证要与分享令牌 [token] 配对 (同 [saveFromShare]).
+     * 没给出地址的文件不在结果里; 条目没有 id 时按 [files] 的顺序对应.
+     */
+    suspend fun downloadsFromShare(shareId: String, passcode: String, token: String, files: List<DriveFile>): List<DriveDownload> {
+        if (files.isEmpty()) return emptyList()
+        val p = protocol()
+        val op = p.api.downloadFromShare ?: throw CloudDriveUnsupportedException("downloadFromShare")
+        val vars = mapOf(
+            "shareId" to shareId.json,
+            "passcode" to passcode.json,
+            "shareToken" to token.json,
+            "fileIds" to files.map { it.fid }.json,
+            "fileTokens" to files.map { it.shareToken }.json,
+            "shareRootId" to p.share.rootFolderId.json,
+        )
+        return downloadsIn(send("downloadFromShare", op.request, vars), op, p) { index -> files.getOrNull(index)?.fid.orEmpty() }
+    }
+
+    /** 取直链的响应 [root] 里的各条; 条目没有 id 时用 [fallbackId] (第几条) 补上. */
+    private fun downloadsIn(
+        root: DataNode,
+        op: DriveDownloadOp,
+        p: CloudDriveProtocol,
+        fallbackId: (index: Int) -> String = { "" },
+    ): List<DriveDownload> =
+        root.selectByPath(op.items).mapIndexedNotNull { index, item ->
+            val url = item.stringByPath(op.url)?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
             DriveDownload(
-                fid = item.stringByPath(p.file.id).orEmpty(),
+                fid = item.stringByPath(p.file.id).orEmpty().ifEmpty { fallbackId(index) },
                 fileName = p.file.name.ifBlank { null }?.let { item.stringByPath(it) }.orEmpty(),
                 parentFid = p.file.parentId.ifBlank { null }?.let { item.stringByPath(it) }.orEmpty(),
                 url = url,
             )
         }
-    }
 
     /** 转码后的播放地址, 各档能不能用见 [DriveTranscodedVideo.accessible]. */
     suspend fun transcodedVideos(fileId: String): List<DriveTranscodedVideo> {
@@ -232,6 +266,22 @@ internal class CloudDriveApi(
 
     /** [listShareFolder] 每页几个. */
     val shareListPageSize: Int get() = protocol().api.listShare?.pageSize ?: DEFAULT_PAGE_SIZE
+
+    /** 网盘能在分享里按名字搜 (协议有 [DriveApiConfig.searchShare]). */
+    val supportsShareSearch: Boolean get() = protocol().api.searchShare != null
+
+    /** 在分享 [shareId] 里 (各层) 按名字 [keyword] 搜文件与文件夹, 第 [page] 页. 分享失效或令牌过期时抛 [CloudDriveShareUnavailableException]. */
+    suspend fun searchShare(shareId: String, passcode: String, token: String, keyword: String, page: Int = 1): DriveFileList {
+        val op = protocol().api.searchShare ?: throw CloudDriveUnsupportedException("searchShare")
+        val vars = mapOf(
+            "shareId" to shareId.json,
+            "passcode" to passcode.json,
+            "shareToken" to token.json,
+            "keyword" to keyword.json,
+            "page" to page.json,
+        )
+        return listPage("searchShare", op, vars, share = true)
+    }
 
     /**
      * 把分享里的 [files] 转存到自己网盘的 [toFolderId] 下, 返回转存后的文件 id (转存一个文件时就是它的 id). 需要登录.
@@ -487,6 +537,7 @@ internal class CloudDriveApi(
          */
         fun createHttpClient(): HttpClient = HttpClient(getPlatformKtorEngine()) {
             install(HttpTimeout)
+            install(LocalNetworkGatePlugin) // 局域网里的 WebDAV: 安卓 17 起先要「本地网络」权限, 见 LocalNetworkGate
             expectSuccess = false
             followRedirects = true
         }.apply {
@@ -497,8 +548,9 @@ internal class CloudDriveApi(
         fun parseSetCookies(response: HttpResponse): Map<String, String> =
             parseSetCookieHeaders(response.headers.getAll(HttpHeaders.SetCookie).orEmpty())
 
-        fun parseSetCookieHeaders(headers: List<String>): Map<String, String> = buildMap {
-            for (header in headers) {
+        /** [headers] 是 `Set-Cookie` 头的原文; 并成一行的 (iOS) 先拆回一条一项 (见 splitSetCookieHeaders). */
+        fun parseSetCookieHeaders(headers: List<String>, joined: Boolean = setCookieHeadersJoined): Map<String, String> = buildMap {
+            for (header in splitSetCookieHeaders(headers, joined)) {
                 val pair = header.substringBefore(';').trim()
                 val name = pair.substringBefore('=', missingDelimiterValue = "").trim()
                 if (name.isEmpty()) continue

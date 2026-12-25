@@ -150,6 +150,8 @@ class CloudDriveService internal constructor(
     )
 
     internal val browser = object : DriveBrowser {
+        override val searchesIndex: Boolean get() = this@CloudDriveService.protocol.searchesLibrary
+
         /**
          * 只取第一页, 文件夹在前 (排序由协议的请求参数决定): 一部番常整个放在一个文件夹里, 而名字相同的单个文件 (各季、字幕、.nfo)
          * 能把第一页占满, 文件在前的话那个文件夹会被挤到后面几页. 没有服务端搜索时在媒体文件夹的索引里找.
@@ -459,6 +461,17 @@ class CloudDriveService internal constructor(
 
         override suspend fun listFolder(shareId: String, passcode: String, folderId: String): List<DriveFile> =
             listShareFolder(shareId, passcode, folderId, shareToken(shareId, passcode), throttled = false).files
+
+        override suspend fun searchFolders(shareId: String, passcode: String, keyword: String): List<DriveFile>? {
+            if (!api.supportsShareSearch) return null
+            val list = try {
+                api.searchShare(shareId, passcode, shareToken(shareId, passcode).token, keyword)
+            } catch (e: CloudDriveShareUnavailableException) {
+                // 缓存的令牌可能过期了, 换一个再试一次
+                api.searchShare(shareId, passcode, shareToken(shareId, passcode, refresh = true).token, keyword)
+            }
+            return list.files.filter { it.dir }
+        }
     }
 
     /**
@@ -548,12 +561,27 @@ class CloudDriveService internal constructor(
      *
      * 调用前刚列过自己网盘的转存文件夹, 登录是好的: 两次都被拒时按「这条分享转存不了」报 [CloudDriveShareUnavailableException], 不算没登录.
      */
-    private suspend fun saveFromShare(ref: DriveShareFileRef, files: List<DriveFile>, folder: String): List<String> {
+    private suspend fun saveFromShare(ref: DriveShareFileRef, files: List<DriveFile>, folder: String): List<String> = try {
+        withShareTokens(ref, files, "Saving") { token, paired -> api.saveFromShare(ref.shareId, ref.passcode, token, paired, folder) }
+    } catch (e: CloudDriveAuthException) {
+        throw CloudDriveShareUnavailableException(e.code, "网盘拒绝转存 ${ref.fileName}: ${e.message}", saveRefused = true, displayMessage = "拒绝转存：${e.displayMessage}")
+    }
+
+    /**
+     * 拿分享令牌与配对的文件凭证做 [block] (转存、取直链): 先用当前令牌与配对的凭证; 被拒时换新令牌、重新列这些文件所在的文件夹再做一次.
+     * 第二次仍被拒时抛出 [CloudDriveAuthException].
+     */
+    private suspend fun <T> withShareTokens(
+        ref: DriveShareFileRef,
+        files: List<DriveFile>,
+        action: String,
+        block: suspend (token: String, files: List<DriveFile>) -> T,
+    ): T {
         val token = shareToken(ref.shareId, ref.passcode)
         try {
-            return api.saveFromShare(ref.shareId, ref.passcode, token.token, withPairedFileTokens(ref.shareId, token.token, files), folder)
+            return block(token.token, withPairedFileTokens(ref.shareId, token.token, files))
         } catch (e: CloudDriveAuthException) {
-            logger.warn { "Saving $driveId share ${ref.key} was rejected, refreshing share tokens: ${e.message}" }
+            logger.warn { "$action $driveId share ${ref.key} was rejected, refreshing share tokens: ${e.message}" }
         }
         shareToken(ref.shareId, ref.passcode, refresh = true)
         if (shareBrowser.needsFileToken) {
@@ -567,11 +595,7 @@ class CloudDriveService internal constructor(
         }
         // 重新列文件夹时令牌可能又换过一次, 取缓存里最新的
         val refreshed = shareToken(ref.shareId, ref.passcode)
-        return try {
-            api.saveFromShare(ref.shareId, ref.passcode, refreshed.token, withPairedFileTokens(ref.shareId, refreshed.token, files), folder)
-        } catch (e: CloudDriveAuthException) {
-            throw CloudDriveShareUnavailableException(e.code, "网盘拒绝转存 ${ref.fileName}: ${e.message}", saveRefused = true, displayMessage = "拒绝转存：${e.displayMessage}")
-        }
+        return block(refreshed.token, withPairedFileTokens(ref.shareId, refreshed.token, files))
     }
 
     private val saveLock = Mutex()
@@ -607,13 +631,17 @@ class CloudDriveService internal constructor(
     }
 
     /**
-     * 播放分享里的一个文件: 转存到自己网盘的 [SAVE_FOLDER_NAME] 再取地址 (分享里的文件不能直接取直链).
-     * 视频旁边的外挂字幕在同一次转存里一起存过去. 同一个文件只转存一次; 文件夹里的视频超过 [MAX_SAVED_FILES] 个、
-     * 字幕超过 [MAX_SAVED_SUBTITLES] 个时删掉最早转存的.
+     * 播放分享里的一个文件. 网盘能直接取分享里文件的直链 ([DriveApiConfig.downloadFromShare]) 且播原文件时先这样取 ([sharePlaybackWithoutSaving]):
+     * 省掉转存的等待, 也不占网盘空间 (空间满了转存会失败). 取不到时转存到自己网盘的 [SAVE_FOLDER_NAME] 再取地址.
+     * 视频旁边的外挂字幕与视频一起取 (一起转存). 同一个文件只转存一次; 网盘放不下时先删掉文件夹里最早转存的副本 (见 [makeRoom]).
+     * 这台设备放不了原文件的容器 ([preferTranscoded], 如 iOS 上的 mkv) 时不直接取: 分享的直链只有原文件, 照转存再取地址那一路先试转码流.
      */
-    suspend fun resolveSharePlayback(ref: DriveShareFileRef): CloudDrivePlayback {
+    suspend fun resolveSharePlayback(ref: DriveShareFileRef, preferTranscoded: Boolean = false): CloudDrivePlayback {
         requireLoggedIn()
         val sidecars = shareSidecars(ref)
+        if (api.supportsShareDownload && currentAccount().playbackMode == CloudDrivePlaybackMode.ORIGINAL && !preferTranscoded) {
+            sharePlaybackWithoutSaving(ref, sidecars)?.let { return it }
+        }
         val sidecarFiles = sidecars.orEmpty().map { it.file }
         val fileId = saveLock.withLock {
             savedFiles[ref.key]?.takeIf { sidecarFiles.all { savedFiles.containsKey(shareKey(ref.shareId, it.fid)) } }
@@ -635,7 +663,7 @@ class CloudDriveService internal constructor(
         // 转存的副本被删了会重新转存成另一个文件, 内容不变: 按分享里的文件标识存本机数据
         val cacheKey = "$driveId-share:${ref.key}"
         val playback = try {
-            resolvePlayback(fileId, subtitles, shareSubtitleKey(ref), cacheKey)
+            resolvePlayback(fileId, subtitles, shareSubtitleKey(ref), cacheKey, preferTranscoded)
         } catch (e: CancellationException) {
             throw e
         } catch (e: CloudDriveAuthException) {
@@ -647,9 +675,45 @@ class CloudDriveService internal constructor(
                 savedFiles.remove(ref.key)
                 sidecarFiles.forEach { savedFiles.remove(shareKey(ref.shareId, it.fid)) }
             }
-            resolvePlayback(saveShareFile(ref, sidecarFiles), subtitles, shareSubtitleKey(ref), cacheKey)
+            resolvePlayback(saveShareFile(ref, sidecarFiles), subtitles, shareSubtitleKey(ref), cacheKey, preferTranscoded)
         }
         return playback
+    }
+
+    /**
+     * 不转存, 直接取分享里视频 [ref] 与它的外挂字幕 [sidecars] 的直链来播. 网盘拒绝或没给出视频的直链时返回 null (只记日志), 由调用方转存再播.
+     * 分享里没法找字幕 ([sidecars] 为 null) 时只带手动挂上的字幕.
+     */
+    private suspend fun sharePlaybackWithoutSaving(
+        ref: DriveShareFileRef,
+        sidecars: List<DriveSidecarSubtitles.Match<DriveFile>>?,
+    ): CloudDrivePlayback? {
+        val video = DriveFile(fid = ref.fid, fileName = ref.fileName, size = ref.size, isVideo = true, shareToken = ref.shareToken)
+        val files = listOf(video) + sidecars.orEmpty().map { it.file }
+        val links = try {
+            withShareTokens(ref, files, "Getting links of") { token, paired ->
+                api.downloadsFromShare(ref.shareId, ref.passcode, token, paired)
+            }.associate { it.fid to it.url }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn { "Getting links of $driveId share ${ref.key} without saving failed, saving it instead: $e" }
+            return null
+        }
+        val url = links[ref.fid] ?: run {
+            logger.warn { "$driveId gave no link of share ${ref.key} without saving, saving it instead" }
+            return null
+        }
+        val found = sidecars.orEmpty().mapNotNull { match ->
+            match.takeIf { links.containsKey(it.file.fid) }?.let { DriveSidecarSubtitles.Match(it.file.fid, it.mimeType, it.label, it.language) }
+        }
+        val subtitles = subtitlesOf(ref.fid, null, SubtitleLookup.Known { found }, shareSubtitleKey(ref), knownUrls = links)
+        val account = currentAccount()
+        logger.info {
+            "Cloud drive $driveId playback of share ${ref.key} without saving: tier=${account.tier.ifBlank { "unknown" }}, " +
+                    "original, ${parallelConnectionsFor(account.tier)} connections"
+        }
+        return originalPlayback(url, subtitles, "$driveId-share:${ref.key}", account)
     }
 
     /**
@@ -713,30 +777,18 @@ class CloudDriveService internal constructor(
         }
         if (missing.isEmpty()) return savedFiles.getValue(ref.key)
 
+        val needed = missing.sumOf { it.size.coerceAtLeast(0) }
+        makeRoom(existing, reused, needed, ref)
         val saved = try {
-            try {
-                saveFromShare(ref, missing, folder)
-            } catch (e: CloudDriveApiException) {
-                if (!e.isCapacityLimit) throw e
-                // 网盘满了: 转存文件夹里的都是之前播放时转存的副本, 清掉这次用不到的腾出地方, 再转存一次
-                val needed = missing.sumOf { it.size.coerceAtLeast(0) }
-                freeSaveFolder(existing.filter { it.fid !in reused }, needed, ref)
-                try {
-                    saveFromShare(ref, missing, folder)
-                } catch (e: CloudDriveApiException) {
-                    if (!e.isCapacityLimit) throw e
-                    throw CloudDriveCapacityException("网盘空间不够: 清掉「$SAVE_FOLDER_NAME」里的副本后仍放不下 ${ref.fileName} (${needed / MB} MB)", needed)
-                }
-            }
+            saveFromShare(ref, missing, folder)
         } catch (e: CancellationException) {
             throw e
         } catch (e: CloudDriveAuthException) {
             throw e
         } catch (e: CloudDriveShareUnavailableException) {
             throw e
-        } catch (e: CloudDriveCapacityException) {
-            throw e
         } catch (e: CloudDriveApiException) {
+            if (e.isCapacityLimit) throw CloudDriveCapacityException("网盘空间不够, 转存不下 ${ref.fileName} (${needed / MB} MB)", needed)
             if (missing.size == 1 && video in missing) throw e
             logger.warn { "Saving ${missing.size} files of ${ref.key} failed, saving the video alone: ${e.message}" }
             if (video !in missing) return savedFiles.getValue(ref.key)
@@ -754,50 +806,30 @@ class CloudDriveService internal constructor(
             }
         }
         logger.info { "Saved ${missing.size} files of $driveId share ${ref.key} (${ref.fileName})" }
-        val newSubtitles = missing.count { DriveSidecarSubtitles.isSubtitle(it.fileName) }
-        val (reusedSubtitles, reusedVideos) = existing.filter { it.fid in reused }.partition { DriveSidecarSubtitles.isSubtitle(it.fileName) }
-        val stale = filesToPrune(
-            existing.filter { it.fid !in reused },
-            keep = MAX_SAVED_FILES - (missing.size - newSubtitles) - reusedVideos.size,
-            keepSubtitles = MAX_SAVED_SUBTITLES - newSubtitles - reusedSubtitles.size,
-        )
-        if (stale.isNotEmpty()) {
-            try {
-                api.deleteFiles(stale.map { it.fid })
-                val removed = stale.mapTo(HashSet()) { it.fid }
-                savedFiles.entries.removeAll { it.value in removed }
-                logger.info { "Removed ${stale.size} old files from $SAVE_FOLDER_NAME" }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                logger.warn(e) { "Failed to remove old files from $SAVE_FOLDER_NAME" }
-            }
-        }
         return savedFiles[ref.key] ?: throw CloudDriveApiException("转存后没找到 ${ref.fileName}")
     }
 
     /**
-     * 网盘满了转存不进去时, 删掉转存文件夹里够用的副本 (等删除完成) 腾出 [needed] 的空间, 挑哪些见 [pickSavedCopiesToFree];
-     * 删什么都没用 (空间被别的文件占着) 或算不清剩余空间时一个不删, 抛 [CloudDriveCapacityException].
+     * 转存 [needed] 之前腾地方: 网盘报的剩余空间放不下时, 删掉转存文件夹 [folder] 里够用的副本 (这次要用的 [keep] 不删),
+     * 等删除完成、剩余空间降下来再回去转存; 挑哪些见 [pickSavedCopiesToFree]. 那些副本全删掉也放不下时一个不删, 抛 [CloudDriveCapacityException].
+     * 读不到剩余空间 (协议没有这项) 或不知道文件多大时不删, 照常转存, 由转存的结果说了算.
      */
-    private suspend fun freeSaveFolder(clearable: List<DriveFile>, needed: Long, ref: DriveShareFileRef) {
-        val free = readFreeSpace()
-        val files = pickSavedCopiesToFree(clearable, needed, free)
-        val freeText = free?.let { "${it / MB} MB free" } ?: "free space unknown"
+    private suspend fun makeRoom(folder: List<DriveFile>, keep: Set<String>, needed: Long, ref: DriveShareFileRef) {
+        if (needed <= 0) return
+        val free = readFreeSpace() ?: return
+        if (free >= needed) return
+        val files = pickSavedCopiesToFree(folder, keep, needed, free)
         if (files.isEmpty()) {
-            val known = free != null && free < needed
             logger.warn {
-                "Cloud drive $driveId is full ($freeText), not removing any of the ${clearable.size} copies in $SAVE_FOLDER_NAME " +
-                    "(${clearable.sumOf { it.size } / MB} MB) to save ${ref.key} (${needed / MB} MB): " +
-                    if (known) "they would not make room" else "the free space does not tell whether they would help"
+                "Cloud drive $driveId has ${free / MB} MB free, not removing any copies in $SAVE_FOLDER_NAME " +
+                    "(${folder.sumOf { it.size } / MB} MB): they would not make room for ${ref.key} (${needed / MB} MB)"
             }
-            throw CloudDriveCapacityException(
-                if (known) "网盘空间不够, 清掉「$SAVE_FOLDER_NAME」里的副本也放不下 ${ref.fileName} (${needed / MB} MB)"
-                else "网盘空间不够, 转存不下 ${ref.fileName} (${needed / MB} MB)",
-                needed,
-            )
+            throw CloudDriveCapacityException("网盘空间不够, 清掉「$SAVE_FOLDER_NAME」里的副本也放不下 ${ref.fileName} (${needed / MB} MB)", needed)
         }
-        logger.warn { "Cloud drive $driveId is full ($freeText): removing ${files.size} of ${clearable.size} files (${files.sumOf { it.size } / MB} MB) from $SAVE_FOLDER_NAME to save ${ref.key} (${needed / MB} MB)" }
+        logger.info {
+            "Cloud drive $driveId has ${free / MB} MB free: removing ${files.size} files (${files.sumOf { it.size } / MB} MB) " +
+                "from $SAVE_FOLDER_NAME to save ${ref.key} (${needed / MB} MB)"
+        }
         api.deleteFiles(files.map { it.fid }, wait = true)
         val removed = files.mapTo(HashSet()) { it.fid }
         savedFiles.entries.removeAll { it.value in removed }
@@ -1005,48 +1037,78 @@ class CloudDriveService internal constructor(
     /**
      * 按当前的播放方式取一个文件的播放地址, 连同视频旁边的外挂字幕. 播放器请求这些地址时必须带上 [CloudDrivePlayback.headers].
      */
-    suspend fun resolvePlayback(fileId: String): CloudDrivePlayback =
-        resolvePlayback(fileId, SubtitleLookup.InFolder, fileSubtitleKey(fileId), "$driveId:$fileId")
+    suspend fun resolvePlayback(fileId: String, preferTranscoded: Boolean = false): CloudDrivePlayback =
+        resolvePlayback(fileId, SubtitleLookup.InFolder, fileSubtitleKey(fileId), "$driveId:$fileId", preferTranscoded)
 
     /**
      * @param subtitleKey 手动挂字幕的键 (见 [subtitleKeyOf])
      * @param cacheKey 原文件内容的固定标识, 播放器按它把下过的数据存在本机 (见 [PlaybackRequestHints.CACHE_KEY_HEADER])
+     * @param preferTranscoded 这台设备放不了原文件 (见 isContainerUnplayableOnThisPlatform): 设成播原文件时也先试转码流
      */
     private suspend fun resolvePlayback(
         fileId: String,
         subtitleLookup: SubtitleLookup,
         subtitleKey: String,
         cacheKey: String,
+        preferTranscoded: Boolean = false,
     ): CloudDrivePlayback {
         requireLoggedIn()
         val account = currentAccount()
         val transcoded = when (account.playbackMode) {
-            CloudDrivePlaybackMode.ORIGINAL -> null
+            CloudDrivePlaybackMode.ORIGINAL -> if (preferTranscoded) transcodedUrlOrNull(fileId) else null
             CloudDrivePlaybackMode.TRANSCODED -> if (protocol.supportsTranscoded) bestTranscodedUrl(api.transcodedVideos(fileId)) else null
         }
         val download = if (transcoded == null) api.download(fileId) else null
-        val url = transcoded ?: download!!.url
-        val headers = playbackHeaders(currentAccount())
         val subtitles = subtitlesOf(fileId, download, subtitleLookup, subtitleKey)
-        // 原文件直链每个连接常有速度上限, 一个连接跟不上码率时让播放器 (与缓存下载) 并发分块取, 路数按账号档位 (见 parallelConnectionsFor);
-        // 转码流本来就是一段段小分片, 不用. 档位每次都记: 设置里的值只在变了时才进日志, 用户发来的日志里要看得出是哪种账号
-        val connections = parallelConnectionsFor(account.tier)
+        // 档位每次都记: 设置里的值只在变了时才进日志, 用户发来的日志里要看得出是哪种账号
         logger.info {
-            val mode = if (transcoded == null) "original, $connections connections" else "transcoded"
+            val mode = if (transcoded == null) "original, ${parallelConnectionsFor(account.tier)} connections" else "transcoded"
             "Cloud drive $driveId playback of $fileId: tier=${account.tier.ifBlank { "unknown" }}, $mode"
         }
-        return CloudDrivePlayback(
-            url,
-            if (transcoded == null) {
-                headers + listOfNotNull(
-                    connections.takeIf { it > 1 }?.let { PlaybackRequestHints.PARALLEL_RANGE_HEADER to it.toString() },
-                    PlaybackRequestHints.CACHE_KEY_HEADER to cacheKey,
-                )
-            } else {
-                headers
-            },
-            subtitles,
+        return if (transcoded == null) {
+            originalPlayback(download!!.url, subtitles, cacheKey, currentAccount())
+        } else {
+            transcodedPlayback(transcoded, subtitles, currentAccount())
+        }
+    }
+
+    /**
+     * 转码地址 [url] 的播放. 转码流是一个整的文件时 (不是 m3u8), 节点同样按连接限速: 缓存时照账号档位的路数同时下几段
+     * ([PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER], iOS 播放时也认); 不存本机 (内容与原文件不同, 不能用原文件的标识).
+     */
+    private fun transcodedPlayback(url: String, subtitles: List<CloudDriveSubtitle>, account: CloudDriveAccount): CloudDrivePlayback {
+        val connections = parallelConnectionsFor(account.tier)
+        val segmented = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+        val headers = playbackHeaders(account) + listOfNotNull(
+            connections.takeIf { it > 1 && !segmented }?.let { PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER to it.toString() },
         )
+        return CloudDrivePlayback(url, headers, subtitles)
+    }
+
+    /**
+     * 原文件直链 [url] 的播放. 原文件直链每个连接常有速度上限, 一个连接跟不上码率时让播放器 (与缓存下载) 并发分块取,
+     * 路数按账号档位 (见 [parallelConnectionsFor]); 播放器按 [cacheKey] 把下过的数据存在本机. 转码地址见 [transcodedPlayback].
+     */
+    private fun originalPlayback(url: String, subtitles: List<CloudDriveSubtitle>, cacheKey: String, account: CloudDriveAccount): CloudDrivePlayback {
+        val connections = parallelConnectionsFor(account.tier)
+        val headers = playbackHeaders(account) + listOfNotNull(
+            connections.takeIf { it > 1 }?.let { PlaybackRequestHints.PARALLEL_RANGE_HEADER to it.toString() },
+            PlaybackRequestHints.CACHE_KEY_HEADER to cacheKey,
+        )
+        return CloudDrivePlayback(url, headers, subtitles)
+    }
+
+    /** 原文件放不了时退到的转码流: 网盘不支持转码、取不到 (如还在转码) 时为 null, 照旧播原文件. */
+    private suspend fun transcodedUrlOrNull(fileId: String): String? {
+        if (!protocol.supportsTranscoded) return null
+        return try {
+            bestTranscodedUrl(api.transcodedVideos(fileId))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn { "Cloud drive $driveId has no transcoded stream for $fileId, playing the original: ${e.message}" }
+            null
+        }
     }
 
     /** 账号档位 [tier] 播放原文件时并发几个连接 (见 [CloudDriveProtocol.tiers]). */
@@ -1078,8 +1140,15 @@ class CloudDriveService internal constructor(
      * 视频 [fileId] 的外挂字幕及其直链: 手动挂上的 (键 [subtitleKey]) 在前, 然后是自动找到的. 出错或超时就当没有, 不影响播放.
      *
      * @param video 已经取过的视频直链 (带着所在文件夹), 转码播放时没有
+     * @param knownUrls 已经取到直链的字幕文件 (文件 id → 直链), 不再去取
      */
-    private suspend fun subtitlesOf(fileId: String, video: DriveDownload?, lookup: SubtitleLookup, subtitleKey: String): List<CloudDriveSubtitle> {
+    private suspend fun subtitlesOf(
+        fileId: String,
+        video: DriveDownload?,
+        lookup: SubtitleLookup,
+        subtitleKey: String,
+        knownUrls: Map<String, String> = emptyMap(),
+    ): List<CloudDriveSubtitle> {
         val picked = pickedSubtitlesOf(subtitleKey).mapNotNull { DriveSidecarSubtitles.picked(it.fid, it.fileName) }
         val found = withSubtitleTimeout(fileId, "look for subtitles") {
             when (lookup) {
@@ -1089,9 +1158,13 @@ class CloudDriveService internal constructor(
         }.orEmpty()
         val matches = DriveSidecarSubtitles.numbered(picked + found.filter { match -> picked.none { it.file == match.file } })
         if (matches.isEmpty()) return emptyList()
-        val urls = withSubtitleTimeout(fileId, "get subtitle links") {
-            api.downloads(matches.map { it.file }).associate { it.fid to it.url }
-        } ?: return emptyList()
+        val missing = matches.map { it.file }.filter { it !in knownUrls }
+        val fetched = if (missing.isEmpty()) {
+            emptyMap()
+        } else {
+            withSubtitleTimeout(fileId, "get subtitle links") { api.downloads(missing).associate { it.fid to it.url } }.orEmpty()
+        }
+        val urls = knownUrls + fetched
         return matches.mapNotNull { match -> urls[match.file]?.let { CloudDriveSubtitle(it, match.mimeType, match.label, match.language) } }
             .also { subtitles -> logger.info { "Found ${subtitles.size} subtitles for $driveId file $fileId: ${subtitles.map { it.label }}" } }
     }
@@ -1131,12 +1204,6 @@ class CloudDriveService internal constructor(
         /** 播放分享时转存到网盘根目录下的这个文件夹. 只动这个文件夹里的东西. */
         const val SAVE_FOLDER_NAME = "Izuko 转存"
 
-        /** 转存文件夹里最多留几个视频, 多了删最早转存的. */
-        const val MAX_SAVED_FILES = 20
-
-        /** 转存文件夹里最多留几个字幕文件, 多了删最早转存的. */
-        const val MAX_SAVED_SUBTITLES = 60
-
         /** 删完转存副本后等网盘报的剩余空间降下来时多久查一次 (见 [awaitFreeSpace]). */
         private val FREE_SPACE_POLL_INTERVAL = 1.seconds
 
@@ -1169,15 +1236,6 @@ class CloudDriveService internal constructor(
         private val SHARE_TOKEN_TTL = 30.minutes
         private const val MAX_CACHED_SHARE_TOKENS = 64
         private const val MAX_LISTED_SHARE_FILES = 2000
-
-        /**
-         * 转存文件夹里还要再放文件时, [existing] 里该删掉哪些, 才能只留 [keep] 个视频与 [keepSubtitles] 个字幕: 各自先删最早的.
-         */
-        internal fun filesToPrune(existing: List<DriveFile>, keep: Int, keepSubtitles: Int): List<DriveFile> {
-            val (subtitles, others) = existing.partition { DriveSidecarSubtitles.isSubtitle(it.fileName) }
-            return others.sortedBy { it.updatedAt }.dropLast(keep.coerceAtLeast(0)) +
-                    subtitles.sortedBy { it.updatedAt }.dropLast(keepSubtitles.coerceAtLeast(0))
-        }
 
         /**
          * 把服务端下发的 Cookie 合并进现有的 Cookie 头, 保留原有顺序.

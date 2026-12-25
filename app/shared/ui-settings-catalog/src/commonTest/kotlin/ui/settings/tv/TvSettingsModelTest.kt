@@ -9,10 +9,11 @@
 
 package me.him188.ani.app.ui.settings.tv
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.Color
 import me.him188.ani.app.data.models.danmaku.DanmakuFilterConfig
 import me.him188.ani.app.data.models.danmaku.DanmakuRegexFilter
-import me.him188.ani.app.data.models.feedback.FeedbackKind
-import me.him188.ani.app.data.models.feedback.FeedbackRecord
 import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.app.data.models.preference.BangumiEndpointSettings
 import me.him188.ani.app.data.models.preference.DebugSettings
@@ -29,6 +30,9 @@ import me.him188.ani.app.data.models.preference.UISettings
 import me.him188.ani.app.data.models.preference.UpdateSettings
 import me.him188.ani.app.data.models.preference.VideoResolverSettings
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
+import me.him188.ani.app.domain.subscription.SubscribeConfirms
+import me.him188.ani.app.domain.subscription.SubscribeDefaults
+import me.him188.ani.app.domain.subscription.SubscriptionBindings
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSubscription
@@ -43,8 +47,6 @@ import me.him188.ani.app.ui.lang.settings_tab_appearance
 import me.him188.ani.app.ui.lang.settings_tab_player
 import me.him188.ani.app.ui.lang.settings_tab_proxy
 import me.him188.ani.app.ui.lang.settings_theme_title
-import me.him188.ani.app.ui.lang.tv_settings_legacy_hint
-import me.him188.ani.app.ui.lang.tv_settings_legacy_open
 import me.him188.ani.app.ui.lang.tv_settings_off
 import me.him188.ani.app.ui.lang.tv_settings_on
 import me.him188.ani.app.ui.settings.account.AccountSettingsState
@@ -77,6 +79,14 @@ class TvSettingsModelTest {
 
     private val fake = TvSettingKey.Stored<Fake>("fake") { error("not used") }
     private val rows = TvSettingKey.Live<List<String>>("rows") { error("not used") }
+
+    private val testForm = TvSettingsForm(
+        key = "test",
+        page = TvFormPage.Network,
+        fields = listOf(TvFormField.Text("url", null)),
+        load = { TvFormData(mapOf("url" to "")) },
+        save = { tvFormOk(null) },
+    )
 
     private val catalog = tvSettingsCatalog {
         section(Lang.settings_category_app_ui)
@@ -125,7 +135,9 @@ class TvSettingsModelTest {
                 write = { copy(order = it) },
             )
         }
-        legacy(SettingsTab.PROXY, Lang.settings_tab_proxy)
+        category(SettingsTab.PROXY, Lang.settings_tab_proxy) {
+            form(Lang.settings_theme_title, form = testForm, value = { tvText("addr") })
+        }
         category(SettingsTab.ABOUT, Lang.settings_tab_about) {
             group(Lang.settings_theme_title) {
                 header(Lang.settings_theme_title)
@@ -148,8 +160,6 @@ class TvSettingsModelTest {
             when (res) {
                 Lang.tv_settings_on -> "on"
                 Lang.tv_settings_off -> "off"
-                Lang.tv_settings_legacy_open -> "open"
-                Lang.tv_settings_legacy_hint -> "hint"
                 else -> "t"
             }
         }
@@ -297,17 +307,53 @@ class TvSettingsModelTest {
         assertEquals(listOf(image, TvImage(Res.drawable.a)), content.right.rows.map { content.info[it.id]?.image })
     }
 
+    /** 测试连接那样的行: 行首图标与行尾状态带到行上 (触屏页按它画), 行尾的字照旧给电视 */
     @Test
-    fun `legacy category has one row that opens the old page`() {
-        val content = build(TvSettingsNav(categoryId = "PROXY"))
-        val row = content.right.rows.single()
-        assertEquals("legacy:PROXY", row.id)
-        assertEquals("open", row.title)
-        assertEquals("hint", content.info[row.id]?.body)
+    fun `entries carry their row icon and status`() {
+        val icon = TvIcon(Icons.Default.Check, Color.Red)
+        val catalog = tvSettingsCatalog {
+            category(SettingsTab.ABOUT, Lang.settings_tab_about) {
+                entries(
+                    emptyList(),
+                    entries = { listOf("ok", "failed") },
+                    key = { it },
+                    title = { tvText(it) },
+                    value = { _, it -> tvText(it) },
+                    icon = { if (it == "ok") icon else null },
+                    status = { _, it -> if (it == "ok") TvRowStatus.Ok else TvRowStatus.Failed },
+                ) { emptyList() }
+            }
+        }
+        val rows = buildTvSettingsPage(catalog, TvSettingsValues(emptyMap()), TvSettingsNav(), resolver).right.rows
+        assertEquals(listOf(icon, null), rows.map { it.icon })
+        assertEquals(listOf(TvRowStatus.Ok, TvRowStatus.Failed), rows.map { it.status })
+        assertEquals(listOf("ok", "failed"), rows.map { it.value })
     }
 
     @Test
-    fun `unknown category falls back to the first one with items`() {
+    fun `rows are found by their anchor`() {
+        val catalog = tvSettingsCatalog {
+            category(SettingsTab.ABOUT, Lang.settings_tab_about) {
+                action(Lang.settings_theme_title) { emptyList() }
+                run(Lang.settings_theme_title, anchor = "target") {}
+            }
+        }
+        assertEquals("ABOUT" to "ABOUT.1", findTvSettingRow(catalog, "target"))
+        assertNull(findTvSettingRow(catalog, "missing"))
+    }
+
+    @Test
+    fun `form rows show their value and carry the console code of their page`() {
+        val content = build(TvSettingsNav(categoryId = "PROXY"))
+        val row = content.right.rows.single()
+        assertTrue(row.form)
+        assertEquals("addr", row.value)
+        // 控制台没在运行: 只写一句不可用, 码指的是表单所在的那一页
+        assertEquals(TvFormPage.Network.fragment, content.info[row.id]?.qr?.console)
+    }
+
+    @Test
+    fun `unknown category falls back to the first one`() {
         assertEquals("cat:APPEARANCE", build(TvSettingsNav(categoryId = "NOPE")).railKey)
     }
 
@@ -330,9 +376,6 @@ class TvSettingsModelTest {
                 TvAppSettingKeys.metered to false,
                 TvAppSettingKeys.perfStatus to TvOptionalText(null),
                 TvAppSettingKeys.perfLatest to TvOptionalText(null),
-                TvFeedbackRecordsKey to TvFeedbackList(
-                    listOf(FeedbackRecord(FeedbackKind.TICKET, issue = 3, summary = "黑屏", submittedAt = 0, unread = true)),
-                ),
                 TvSourceSettingKeys.selector to MediaSelectorSettings.Default,
                 TvSourceSettingKeys.preference to MediaPreference.PlatformDefault,
                 TvSourceSettingKeys.resolver to VideoResolverSettings.Default,
@@ -355,6 +398,10 @@ class TvSettingsModelTest {
                 TvNetworkSettingKeys.pikpak to PikPakConfig.Default.copy(enabled = true),
                 TvNetworkSettingKeys.pikpakUsage to PikPakDriveUsagePresentation.Idle,
                 TvNetworkSettingKeys.mediaCache to MediaCacheSettings.Default,
+                subscribeStyleKey to SubscribeStyle.TRACKED,
+                subscribeDefaultsKey to SubscribeDefaults(),
+                subscriptionBindingsKey to SubscriptionBindings(),
+                subscribeConfirmsKey to SubscribeConfirms(),
                 TvAboutSettingKeys.openSourceLibraries to TvOpenSourceLibraries(
                     listOf(
                         OpenSourceLibraryInfo(

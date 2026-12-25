@@ -98,15 +98,24 @@ class BangumiEndpointProvider(
     }
 
     /**
-     * 现在是不是在用官方直连: 按当前路由下请求最近落在哪条线路算, 还没有落点时看第一条线路是不是官方.
-     * 设置还没读出来时算是 (与以前一样先直连). 自家放在 Cloudflare 上的服务据此决定先直连还是先走加密直连 (见 [CloudflareServiceTransport]).
+     * 现在是不是在用官方直连: 当前路由下请求最近落在官方上 (官方真回应过), 或者只开着官方这一条.
+     * 官方后面还有别的线路、又还没有落点时不算: 官方被墙的人开着「官方 + 加密直连」时一个请求都还没成功过, 不能看排第一的是官方就当成在用它.
+     * 设置还没读出来时算是. 自家放在 Cloudflare 上的服务据此决定先直连还是先走加密直连 (见 [CloudflareServiceTransport]).
      */
     val usingOrigin: Boolean
         get() {
             val routing = routingState.value ?: return true
             val s = settled.value
             val active = s.route?.takeIf { s.routing === routing && it in routing.routes }
-            return (active ?: routing.routes.firstOrNull()) == BangumiRoute.Origin
+            return if (active != null) active == BangumiRoute.Origin else routing.routes == listOf(BangumiRoute.Origin)
+        }
+
+    /** 当前路由下请求最近落在的线路 (`null` = 还没有落点), 给网络体检看. */
+    val settledRoute: BangumiRoute?
+        get() {
+            val routing = routingState.value ?: return null
+            val s = settled.value
+            return s.route?.takeIf { s.routing === routing && it in routing.routes }
         }
 
     /** 由 [BangumiRoutingFeatureHandler] 在请求落到哪条线路变了时调用; [routing] 是这个请求用的路由, 见 [activeRoute]. */
@@ -230,16 +239,16 @@ class BangumiEndpointProvider(
 /**
  * 内置的镜像清单 —— **只是兜底**.
  *
- * 镜像域名的死亡率极高 (2026 年 5~10 月: `bgmmi.anibt.net` 与 `bangumi.rdd.moe` 停服,
- * `bangumi.one` 被 TLS 阻断, `bangumi.lol` 被人拿下, `bangumi.pro` 搬到 `bangumi.vip` 又搬到 `bangumi.lat`), 所以真正的清单要在
+ * 镜像域名的死亡率极高 (2026 年 5~11 月: `bgmmi.anibt.net` 与 `bangumi.rdd.moe` 停服,
+ * `bangumi.one` 被 TLS 阻断, `bangumi.lol` 被人拿下, `bangumi.pro` 搬到 `bangumi.vip`、`bangumi.lat` 又搬到 `bgm.lat`), 所以真正的清单要在
  * 运行期拉取 —— 见 `BangumiMirrorListRepository`. 这里这份只在"还没拉到过"时用.
  */
 object BangumiMirrorList {
     /**
      * 排在前面的先试.
      *
-     * `agm.lat`: Mirrox (Rust, MIT, `github.com/mirrox-dev/mirrox`) 搭的整族通配反代,
-     * 原先的 `bangumi.pro`、`bangumi.vip` 与 `bangumi.lat` 现在都把请求 301 到这里. 2026-12-19 实测匿名 v0 与 p1 请求都是 200.
+     * `agm.lat`: Mirrox (Rust, MIT, `github.com/mirrox-dev/mirrox`) 搭的整族通配反代, 与清单里的 `agm.lat` 一致 (部分网络下 `bgm.lat` 跳转会丢登录凭证且 DNS 被污染),
+     * 原先的 `bangumi.pro`、`bangumi.vip` 与 `bangumi.lat` 现在都把请求 301 到这里. 2026-11-21 实测带 token 的 v0 与 p1 请求都是 200.
      * **它会改写响应体** —— API 返回的封面地址直接就是镜像域名, 所以换了 API 域名等于图床也一起换了;
      * 这些地址随数据存进本地, 请求时会先换回原站再按当前设置走 (见 [BangumiRouting.knownRoutes]).
      *

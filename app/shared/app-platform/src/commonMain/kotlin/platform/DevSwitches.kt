@@ -91,13 +91,25 @@ class ChoiceSwitch(
     override fun parse(raw: String): String? = raw.takeIf { it in choices }
 }
 
+/** 一行文字 (地址等), 去掉两头空白; 空着是默认. */
+class TextSwitch(
+    key: String,
+    title: String,
+    default: String = "",
+    description: String? = null,
+    persistent: Boolean = false,
+) : DevSwitch<String>(key, title, default, description, persistent) {
+    override fun parse(raw: String): String = raw.trim()
+}
+
 /**
  * 调试开关登记处: 在本对象最下面声明, 例如
  * ```
  * val heroBlur = toggle("heroBlur", "hero 模糊背景", default = true)
  * val wallEdge = number("wallEdge", "海报墙左右边距 (dp)", default = 48f, range = 0f..160f)
  * ```
- * 用的地方读 `DevSwitches.heroBlur.value`. 要声明在本对象里: 写在别处的要等那段代码第一次被用到才登记, 网页上看不到.
+ * 用的地方读 `DevSwitches.heroBlur.value`. 只能声明在本对象里 (声明用的函数是私有的): 写在别处的要等那段代码第一次被用到才登记, 网页上看不到;
+ * 而且那时界面可能正在组合, 状态建在组合拿的快照之后, 组合一读就抛. 应用启动时先碰一下 [all], 把声明过的状态都建好.
  */
 object DevSwitches {
     // 下面的声明会往里加, 必须先初始化
@@ -118,7 +130,7 @@ object DevSwitches {
         }
     }
 
-    fun toggle(
+    private fun toggle(
         key: String,
         title: String,
         default: Boolean = false,
@@ -126,7 +138,7 @@ object DevSwitches {
         persistent: Boolean = false,
     ): ToggleSwitch = add(ToggleSwitch(key, title, default, description, persistent))
 
-    fun number(
+    private fun number(
         key: String,
         title: String,
         default: Float,
@@ -135,7 +147,7 @@ object DevSwitches {
         persistent: Boolean = false,
     ): NumberSwitch = add(NumberSwitch(key, title, default, range.start, range.endInclusive, description, persistent))
 
-    fun choice(
+    private fun choice(
         key: String,
         title: String,
         choices: List<String>,
@@ -143,6 +155,14 @@ object DevSwitches {
         description: String? = null,
         persistent: Boolean = false,
     ): ChoiceSwitch = add(ChoiceSwitch(key, title, choices, default, description, persistent))
+
+    private fun text(
+        key: String,
+        title: String,
+        default: String = "",
+        description: String? = null,
+        persistent: Boolean = false,
+    ): TextSwitch = add(TextSwitch(key, title, default, description, persistent))
 
     private fun <S : DevSwitch<*>> add(switch: S): S {
         require(list.none { it.key == switch.key }) { "DevSwitch key 重复: ${switch.key}" }
@@ -160,13 +180,36 @@ object DevSwitches {
         description = "本机: 电脑上在 tools/ticket-worker 跑 wrangler dev --env dev (假 GitHub), 再 adb reverse tcp:8787 tcp:8787",
     )
 
+    /** 应用发的请求都转给这个地址上的假服务器 (见 DebugFakeServer). 存在设备上: 重启、被系统叫醒后还走它 */
+    val fakeServer = text(
+        "fakeServer",
+        "测试: 请求转给假服务器",
+        description = "地址如 http://127.0.0.1:8899 (电脑上起假服务器, 再 adb reverse tcp:8899 tcp:8899), 空着照常联网",
+        persistent = true,
+    )
+
+    /** 手机与 iPad 的到点提醒都改排到那么多秒之后 (一条隔 2 秒), 用来测到点发出来、点开进详情; 0 = 照计划的时刻 (见 ui-tv 的 TouchSubscriptions) */
+    val touchReminderTestSeconds = number(
+        "touchReminderTestSeconds", "测试: 基础订阅的提醒改在 N 秒后", default = 0f, range = 0f..3600f,
+        description = "手机与 iPad 的到点系统通知都改排到 N 秒后 (回到前台时重排); 0 = 照计划的时刻",
+    )
+
     // 开播与搜索的可调项; 默认值是真机上量过选定的取值. 存在设备上, 冷启动也生效
 
     /** 记住的源 (自动选源的记忆源阶段只等它) 在同时查的名额里排到最前 */
     val searchMemoryFirst = toggle("searchMemoryFirst", "开播: 记忆源插队", persistent = true)
 
+    /** 开查时这部番记住的源排在开查先后的最前 (先拿搜索线程), 限流也排它到队首 (见 SourceStartOrder) */
+    val searchRememberedFirst = toggle("searchRememberedFirst", "开播: 记住的源开查就排最前 (先拿搜索线程)", default = true, persistent = true)
+
     /** 记忆源阶段最多等几秒, 到了就放开别的源; 0 为一直等 */
     val searchMemoryWaitCap = number("searchMemoryWaitCap", "开播: 记忆源最多等几秒 (0 = 一直等)", default = 0f, range = 0f..60f, persistent = true)
+
+    /** 固定分享合集的文件夹索引多少小时内直接用, 过了只在对上的文件夹还读得出这一部时用 (见 DriveShareSearchEngine) */
+    val driveShareIndexTtlHours = number("driveShareIndexTtlHours", "开播: 网盘合集索引几小时内直接用", default = 6f, range = 0f..48f, persistent = true)
+
+    /** 固定分享合集的索引过期或没有时, 在分享里按番名搜文件夹, 不在开播时重列; 关时照旧重列 (见 DriveShareSearchEngine) */
+    val driveShareFolderSearch = toggle("driveShareFolderSearch", "开播: 网盘合集索引过期时按番名搜文件夹 (关 = 重列)", default = true, persistent = true)
 
     /** 数据源查询用低优先级线程 (见 SearchDispatchers), 重启后生效 */
     val searchLowPriority = toggle("searchLowPriority", "开播: 数据源查询用低优先级线程 (重启生效)", default = true, persistent = true)
@@ -195,10 +238,20 @@ object DevSwitches {
     /** 播放器打开视频期间读取出错只重试一次, 关时按 Media3 默认重试 3 次 (见 OpeningLoadErrorPolicy) */
     val openFailFast = toggle("openFailFast", "开播: 打开视频出错少重试 (坏链接早换源)", default = true, persistent = true)
 
+    /** 在线视频的连接空久了或读到一半断了, 从断处重新请求接着读, 关时交给播放器的重试 (见 ResumingHttpDataSource) */
+    val resumeCutStreams = toggle("resumeCutStreams", "播放: 连接空久了或中途断了从断处接着读", default = true, persistent = true)
+
     /**
      * 开播诊断: 记开播时间线 (控制台 `api/debug/timeline`, 见 PlayTimeline)、自动选源每一步在等什么、共用客户端与播放请求的各段耗时、
      * 每个媒体出第一帧 (见 PlaybackPerfProbe);
      * 主线程卡住超过 4 秒时把栈打进日志 (重启后生效). 关着时这些都不记.
      */
     val playDiagnostics = toggle("playDiagnostics", "开播诊断: 时间线、选源追踪、请求耗时与主线程卡顿 (卡顿监视重启生效)", persistent = true)
+
+    /** 海报墙 / 详情页横排 / 全部选集换成 Compose 版 (iOS 上画的那一套, 见 ui-tv 的 foundation/tv/wall), 在安卓上对照用. */
+    val tvComposeWalls = toggle(
+        "tvComposeWalls",
+        "海报墙用 Compose 版 (iOS 那套)",
+        description = "探索 / 追番 / 搜索 / 新番时间表的海报墙, 详情页的关联作品与演职人员行, 全部选集; 切换后回到页面重进生效",
+    )
 }

@@ -11,6 +11,9 @@ package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import me.him188.ani.app.data.models.preference.BackgroundBehavior
 import me.him188.ani.app.data.models.preference.DISPLAY_MODE_FOLLOW_CONTENT
 import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.HlsAdFilteringMode
@@ -18,10 +21,12 @@ import me.him188.ani.app.data.models.preference.NoticeSoundKind
 import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.models.preference.SeekPreviewDisplay
 import me.him188.ani.app.data.models.preference.SkipOpEdMode
+import me.him188.ani.app.data.models.preference.TabletDoubleTap
 import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvEpisodeSpecialsPlacement
 import me.him188.ani.app.data.models.preference.TvExitBehavior
+import me.him188.ani.app.data.models.preference.TvContinueWatching
 import me.him188.ani.app.data.models.preference.TvExploreLayout
 import me.him188.ani.app.data.models.preference.TvLongPressAction
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
@@ -32,20 +37,20 @@ import me.him188.ani.app.data.models.preference.VideoEnhancementDefaultMode
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
 import me.him188.ani.app.domain.usecase.GlobalKoin
-import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.SettingsTab
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.ui.foundation.lan.TvRemoteSettingsBridge
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.lang.touch_danmaku_servers_description
+import me.him188.ani.app.ui.lang.touch_danmaku_servers_title
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.SupportedLocales
 import me.him188.ani.app.ui.lang.main_screen_page_cache_management
 import me.him188.ani.app.ui.lang.main_screen_page_collection
 import me.him188.ani.app.ui.lang.main_screen_page_exploration
+import me.him188.ani.app.ui.lang.main_screen_page_subscriptions
 import me.him188.ani.app.ui.lang.search_tv_remote_reset
-import me.him188.ani.app.ui.lang.search_tv_remote_unavailable
 import me.him188.ani.app.ui.lang.settings_app_danmaku_refresh_rate
 import me.him188.ani.app.ui.lang.settings_app_danmaku_refresh_rate_description
 import me.him188.ani.app.ui.lang.settings_app_display_mode_follow_content
@@ -62,28 +67,33 @@ import me.him188.ani.app.ui.lang.settings_app_nsfw_hide
 import me.him188.ani.app.ui.lang.settings_app_search
 import me.him188.ani.app.ui.lang.settings_app_subject_title
 import me.him188.ani.app.ui.lang.settings_app_use_original_title
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_description
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_fixed_focus
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_poster_wall
-import me.him188.ani.app.ui.lang.settings_tv_use_original_title_description
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_description
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_doing
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_next_episodes
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_subscriptions
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching
 import me.him188.ani.app.ui.lang.settings_category_app_ui
 import me.him188.ani.app.ui.lang.settings_category_data_playback
 import me.him188.ani.app.ui.lang.settings_category_network_storage
 import me.him188.ani.app.ui.lang.settings_category_others
 import me.him188.ani.app.ui.lang.settings_player
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_always
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_auto
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_description
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_off
 import me.him188.ani.app.ui.lang.settings_player_audio_time_stretch
 import me.him188.ani.app.ui.lang.settings_player_audio_time_stretch_description
 import me.him188.ani.app.ui.lang.settings_player_auto_mark_done
+import me.him188.ani.app.ui.lang.settings_player_background_behavior
+import me.him188.ani.app.ui.lang.settings_player_background_behavior_auto_pip
+import me.him188.ani.app.ui.lang.settings_player_background_behavior_background_playback
+import me.him188.ani.app.ui.lang.settings_player_background_behavior_description
+import me.him188.ani.app.ui.lang.settings_player_background_behavior_pause
 import me.him188.ani.app.ui.lang.settings_player_auto_play_next
 import me.him188.ani.app.ui.lang.settings_player_auto_skip_op_ed
 import me.him188.ani.app.ui.lang.settings_player_auto_skip_op_ed_description
 import me.him188.ani.app.ui.lang.settings_player_auto_switch_media_on_error
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_auto
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_always
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_off
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_description
 import me.him188.ani.app.ui.lang.settings_player_disk_cache
 import me.him188.ani.app.ui.lang.settings_player_disk_cache_description
 import me.him188.ani.app.ui.lang.settings_player_enable_regex_filter
@@ -95,6 +105,8 @@ import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_off
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_off_description
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_smart
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_smart_description
+import me.him188.ani.app.ui.lang.settings_player_hold_start_on_open
+import me.him188.ani.app.ui.lang.settings_player_hold_start_on_open_description
 import me.him188.ani.app.ui.lang.settings_player_idle_progress_bar
 import me.him188.ani.app.ui.lang.settings_player_idle_progress_bar_description
 import me.him188.ani.app.ui.lang.settings_player_idle_progress_bar_off
@@ -127,6 +139,12 @@ import me.him188.ani.app.ui.lang.settings_player_skip_op_ed_off
 import me.him188.ani.app.ui.lang.settings_player_start_playback_speed
 import me.him188.ani.app.ui.lang.settings_player_start_playback_speed_description
 import me.him188.ani.app.ui.lang.settings_player_start_playback_speed_remember
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_description
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_play_pause
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_side_seek
+import me.him188.ani.app.ui.lang.settings_player_tunneled_playback
+import me.him188.ani.app.ui.lang.settings_player_tunneled_playback_description
 import me.him188.ani.app.ui.lang.settings_player_up_next_tip
 import me.him188.ani.app.ui.lang.settings_player_up_next_tip_description
 import me.him188.ani.app.ui.lang.settings_player_up_next_tip_off
@@ -146,7 +164,9 @@ import me.him188.ani.app.ui.lang.settings_tab_media_selector
 import me.him188.ani.app.ui.lang.settings_tab_media_source
 import me.him188.ani.app.ui.lang.settings_tab_player
 import me.him188.ani.app.ui.lang.settings_tab_proxy
+import me.him188.ani.app.ui.lang.settings_tab_settings_backup
 import me.him188.ani.app.ui.lang.settings_tab_storage
+import me.him188.ani.app.ui.lang.settings_tab_subscription
 import me.him188.ani.app.ui.lang.settings_tab_theme
 import me.him188.ani.app.ui.lang.settings_tab_update
 import me.him188.ani.app.ui.lang.settings_theme_dynamic_colors
@@ -180,11 +200,17 @@ import me.him188.ani.app.ui.lang.settings_theme_tv_exit_behavior_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_exit_direct
 import me.him188.ani.app.ui.lang.settings_theme_tv_exit_double
 import me.him188.ani.app.ui.lang.settings_theme_tv_exit_panel
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_description
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_fixed_focus
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_poster_wall
 import me.him188.ani.app.ui.lang.settings_theme_tv_hide_navigation_bar
 import me.him188.ani.app.ui.lang.settings_theme_tv_hide_navigation_bar_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_long_press_none
 import me.him188.ani.app.ui.lang.settings_theme_tv_long_press_panel
 import me.him188.ani.app.ui.lang.settings_theme_tv_long_press_resume
+import me.him188.ani.app.ui.lang.settings_theme_tv_notices_on_launch
+import me.him188.ani.app.ui.lang.settings_theme_tv_notices_on_launch_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_play_long_press
 import me.him188.ani.app.ui.lang.settings_theme_tv_play_long_press_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_poster_confirm
@@ -218,11 +244,9 @@ import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_balanced
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_full
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_smooth
+import me.him188.ani.app.ui.lang.settings_tv_use_original_title_description
 import me.him188.ani.app.ui.lang.tv_settings_dark_mode
 import me.him188.ani.app.ui.lang.tv_settings_dark_mode_description
-import me.him188.ani.app.ui.lang.tv_settings_palette_color
-import me.him188.ani.app.ui.lang.tv_settings_palette_default
-import me.him188.ani.app.ui.lang.tv_settings_qr_console
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_confirm
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_description
@@ -230,14 +254,16 @@ import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tablet
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tablet_description
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tv
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tv_description
+import me.him188.ani.app.ui.lang.tv_settings_palette_color
+import me.him188.ani.app.ui.lang.tv_settings_palette_default
 import me.him188.ani.app.ui.lang.tv_settings_rerun_onboarding_restart
 import me.him188.ani.app.ui.lang.video_player_off
 import me.him188.ani.app.ui.lang.video_player_performance
 import me.him188.ani.app.ui.lang.video_player_quality
 import me.him188.ani.app.ui.theme.DefaultSeedColor
 import me.him188.ani.app.ui.theme.themeColorOptions
-import me.him188.ani.app.videoplayer.audio.AudioPassthroughMode
 import me.him188.ani.app.utils.formatSpeedValue
+import me.him188.ani.app.videoplayer.audio.AudioPassthroughMode
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
@@ -261,11 +287,17 @@ object TvSettingKeys {
     /** 有没有触摸屏: 平板 / 手机装了 TV 包才有, 电视没有 (也没有系统栏). */
     val touchscreen = TvSettingKey.Platform("touchscreen") { deps -> hasTouchscreen(deps.context) }
 
+    /** 这一端做得到的事 (见 [TvSettingsCapabilities]): 只对某些平台有意义的项据此显示. */
+    val capabilities = TvSettingKey.Platform("capabilities") { _ -> platformSettingsCapabilities }
+
     /** 有触摸屏时用的是电视模式 (true) 还是平板模式 (false), 见 [TvSettingsPlatform.interfaceMode]; 那一端没有这个选择时不在. */
     val interfaceMode = TvSettingKey.Platform("interfaceMode") { deps -> deps.platform.interfaceMode?.isTvMode(deps.context) }
 
     /** 画这一页的是触屏版设置页 (见 [TvSettingsTouch]): 电视与触屏入口不同的项据此选. */
     val touchPage = TvSettingKey.Platform("touchPage") { deps -> deps.touch != null }
+
+    /** 画这一页的是手机 (见 [TvSettingsTouch.phone]). */
+    val touchPhone = TvSettingKey.Platform("touchPhone") { deps -> deps.touch?.phone == true }
 
     /** 弹幕正则过滤规则 (逐条). */
     val danmakuRules = TvSettingKey.Live("danmakuRules") { GlobalKoin.get<DanmakuRegexFilterRepository>().flow }
@@ -277,16 +309,6 @@ object TvSettingKeys {
 /** Web 控制台的地址 (实时值不能是 null, 包一层). */
 data class TvConsoleUrl(val url: String?)
 
-/**
- * 说明栏里打开 Web 控制台的二维码, 带上 [fragment] 让网页直接停在相关的那一页 (如 `#settings/network`、`#sources`).
- * 控制台没在运行 (没连局域网) 时只写一句不可用. [legacy] 见 [TvQr.legacy].
- */
-internal fun consoleQr(values: TvSettingsValues, fragment: String, legacy: Boolean = false): TvQr {
-    val url = values[TvSettingKeys.consoleUrl]?.url
-        ?: return TvQr(null, status = tvText(Lang.search_tv_remote_unavailable), console = fragment, legacy = legacy)
-    return TvQr("$url$fragment", caption = tvText(Lang.tv_settings_qr_console), console = fragment, legacy = legacy)
-}
-
 /** 一个显示模式: [id] = 0 表示「自动」(不指定). */
 data class TvDisplayMode(val id: Int, val refreshRate: Int)
 
@@ -294,8 +316,8 @@ data class TvDisplayMode(val id: Int, val refreshRate: Int)
 private val FOLLOW_CONTENT_MODE = TvDisplayMode(DISPLAY_MODE_FOLLOW_CONTENT, 0)
 
 /**
- * 电视设置页的全部设置. 加一项就在对应分类里加一行. 分类与先后同原来的设置页 (左栏分组一样); 要打字才能设的 (地址、账号密码、规则文本)
- * 不放这里, 在手机 Web 控制台里改. 设置备份 (剪贴板复制 / 导入) 在电视上用不了, 不列 (控制台里能导出导入文件).
+ * 设置页的全部设置 (电视、触屏与 Web 控制台都照它画). 加一项就在对应分类里加一行. 分类与先后同原来的设置页 (左栏分组一样);
+ * 要打字才能设的 (地址、账号密码、规则文本) 写成表单 (见 [TvSettingsForm]). 设置备份只有触屏版列 (电视上在控制台里导出导入文件).
  */
 val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.PROFILE, Lang.settings_tab_account) { accountItems() }
@@ -308,10 +330,15 @@ val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.PLAYER, Lang.settings_tab_player) { playerItems() }
     category(SettingsTab.MEDIA_SOURCE, Lang.settings_tab_media_source) { mediaSourceItems() }
     category(SettingsTab.MEDIA_SELECTOR, Lang.settings_tab_media_selector) { mediaSelectorItems() }
+    // 有订阅下载 (读得到它的配置) 才列: 没有时这一类一行都没有
+    category(SettingsTab.SUBSCRIPTION, Lang.settings_tab_subscription, visible = { it[subscribeStyleKey] != null }) { subscriptionItems() }
 
     section(Lang.settings_category_network_storage)
     category(SettingsTab.PROXY, Lang.settings_tab_proxy) { networkItems() }
-    category(SettingsTab.BT, Lang.settings_tab_bt) { btItems() }
+    // 没有本机 BT 引擎的端 (iOS 不查 BT 源, 见 MediaSourceManager): 本机 BT 引擎与 PikPak 都用不上, 整类不列
+    category(SettingsTab.BT, Lang.settings_tab_bt, visible = { it[TvSettingKeys.capabilities]?.torrent == true }) {
+        ifCapable({ torrent }) { btItems() }
+    }
     category(SettingsTab.STORAGE, Lang.settings_tab_storage) { storageItems() }
 
     section(Lang.settings_category_others)
@@ -319,12 +346,27 @@ val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.LOG, Lang.settings_tab_log) { logItems() }
     category(SettingsTab.ABOUT, Lang.settings_tab_about) { aboutItems() }
     category(SettingsTab.DEBUG, Lang.settings_tab_debug, visible = { it[TvSettingKeys.debug]?.enabled == true }) { debugItems() }
+    // 设置备份: 电视上在控制台的「维护」里导出导入文件, 触屏版在这里
+    category(SettingsTab.SETTINGS_BACKUP, Lang.settings_tab_settings_backup, visible = { it[TvSettingKeys.touchPage] == true }) { backupItems() }
 }
 
 private fun TvSettingsItemsBuilder.appearanceItems() {
     val theme = TvSettingKeys.theme
     val ui = TvSettingKeys.ui
-    // 放在最前: 同原来的设置页 (界面缩放改了整页重排)
+    // 语言排第一, 同上游设置页「外观」的第一项
+    choiceOf(
+        listOf(TvSettingKeys.language),
+        Lang.settings_app_language,
+        options = { listOf("") + SupportedLocales.map { it.toLanguageTag() } },
+        label = { tag -> if (tag.isEmpty()) tvText(Lang.settings_app_language_system) else tvText(localeName(tag)) },
+        read = { it[TvSettingKeys.language] },
+        write = { tag ->
+            listOf(
+                TvSettingsEdit.Run { env -> setAppLanguage(env.context, tag) },
+            )
+        },
+    )
+    // 界面缩放紧跟其后 (改了整页重排)
     choice(
         theme, Lang.settings_theme_tv_ui_scale, Lang.settings_theme_tv_ui_scale_description,
         options = { UI_SCALE_PERCENTS },
@@ -360,50 +402,65 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
         },
     )
     toggleOf(
-        listOf(theme, TvSettingKeys.touchscreen), Lang.settings_theme_tv_hide_navigation_bar,
+        listOf(theme, TvSettingKeys.touchscreen, TvSettingKeys.interfaceMode), Lang.settings_theme_tv_hide_navigation_bar,
         description = { tvText(Lang.settings_theme_tv_hide_navigation_bar_description) },
-        // 只在平板模式下起作用 (电视模式不碰系统栏)
-        visible = { it[TvSettingKeys.touchscreen] == true && it[TvSettingKeys.interfaceMode] != true },
+        // 只在平板模式下起作用 (电视模式不碰系统栏); 没有模式可选的端 (iOS) 系统栏不归它管, 不列
+        visible = { it[TvSettingKeys.touchscreen] == true && it[TvSettingKeys.interfaceMode] == false },
         read = { it[theme]?.tvHideNavigationBar == true },
         write = { on -> listOf(TvSettingsEdit.Update(theme) { it.copy(tvHideNavigationBar = on) }) },
     )
-    choice(
-        theme, Lang.settings_theme_tv_exit_behavior, Lang.settings_theme_tv_exit_behavior_description,
-        options = { TvExitBehavior.entries },
-        label = {
-            tvText(
-                when (it) {
-                    TvExitBehavior.Direct -> Lang.settings_theme_tv_exit_direct
-                    TvExitBehavior.Panel -> Lang.settings_theme_tv_exit_panel
-                    TvExitBehavior.DoubleBack -> Lang.settings_theme_tv_exit_double
-                },
-            )
-        },
-        read = { it.exitBehavior },
-        // 写 tvExitBehavior 而不是老的布尔: 一旦显式选过, 读取就不再看那个布尔 (见 exitBehavior)
-        write = { copy(tvExitBehavior = it) },
-    )
-    choice(
-        theme, Lang.settings_theme_tv_back_long_press, Lang.settings_theme_tv_back_long_press_description,
-        // 返回键是精简遥控器唯一够得到面板的入口, 所以三档全给 (含「不做任何事」)
-        options = { TvLongPressAction.entries },
-        label = { tvText(longPressLabel(it)) },
-        read = { it.tvBackLongPress },
-        write = { copy(tvBackLongPress = it) },
-    )
-    choice(
-        theme, Lang.settings_theme_tv_play_long_press, Lang.settings_theme_tv_play_long_press_description,
-        // 播放键不给「不做任何事」: 那样这个手势就彻底空了
-        options = { TvLongPressAction.entries.filter { it != TvLongPressAction.None } },
-        label = { tvText(longPressLabel(it)) },
-        read = { it.tvPlayLongPress },
-        write = { copy(tvPlayLongPress = it) },
+    // 系统返回键退出应用的端才有 (iOS 没有系统返回, 应用也不自己退出; 电脑版关窗口退出)
+    ifCapable({ appExit }) {
+        choice(
+            theme, Lang.settings_theme_tv_exit_behavior, Lang.settings_theme_tv_exit_behavior_description,
+            options = { TvExitBehavior.entries },
+            label = {
+                tvText(
+                    when (it) {
+                        TvExitBehavior.Direct -> Lang.settings_theme_tv_exit_direct
+                        TvExitBehavior.Panel -> Lang.settings_theme_tv_exit_panel
+                        TvExitBehavior.DoubleBack -> Lang.settings_theme_tv_exit_double
+                    },
+                )
+            },
+            read = { it.exitBehavior },
+            // 写 tvExitBehavior 而不是老的布尔: 一旦显式选过, 读取就不再看那个布尔 (见 exitBehavior)
+            write = { copy(tvExitBehavior = it) },
+        )
+    }
+    remoteOnly {
+        choice(
+            theme, Lang.settings_theme_tv_back_long_press, Lang.settings_theme_tv_back_long_press_description,
+            // 返回键是精简遥控器唯一够得到面板的入口, 所以三档全给 (含「不做任何事」)
+            options = { TvLongPressAction.entries },
+            label = { tvText(longPressLabel(it)) },
+            read = { it.tvBackLongPress },
+            write = { copy(tvBackLongPress = it) },
+        )
+        choice(
+            theme, Lang.settings_theme_tv_play_long_press, Lang.settings_theme_tv_play_long_press_description,
+            // 播放键不给「不做任何事」: 那样这个手势就彻底空了
+            options = { TvLongPressAction.entries.filter { it != TvLongPressAction.None } },
+            label = { tvText(longPressLabel(it)) },
+            read = { it.tvPlayLongPress },
+            write = { copy(tvPlayLongPress = it) },
+        )
+    }
+    toggleOf(
+        listOf(theme, TvSettingKeys.touchPhone), Lang.settings_theme_tv_remote_show_on_launch,
+        description = { tvText(Lang.settings_theme_tv_remote_show_on_launch_description) },
+        // 没有 Web 控制台的端不列; 手机上不弹 (控制台从动作面板打开), 也不列
+        visible = { hasConsole(it) && it[TvSettingKeys.touchPhone] != true },
+        read = { it[theme]?.tvRemoteShowOnLaunch ?: false },
+        write = { on -> listOf(TvSettingsEdit.Update(theme) { it.copy(tvRemoteShowOnLaunch = on) }) },
     )
     toggle(
-        theme, Lang.settings_theme_tv_remote_show_on_launch, Lang.settings_theme_tv_remote_show_on_launch_description,
-        read = { it.tvRemoteShowOnLaunch },
-        write = { copy(tvRemoteShowOnLaunch = it) },
+        theme, Lang.settings_theme_tv_notices_on_launch, Lang.settings_theme_tv_notices_on_launch_description,
+        read = { it.tvNoticesOnLaunch },
+        write = { copy(tvNoticesOnLaunch = it) },
     )
+    systemNotificationsItem()
+    backgroundRunningItem()
     run(
         Lang.settings_theme_tv_remote_reset, Lang.settings_theme_tv_remote_reset_description,
         confirm = TvSettingsConfirm(
@@ -413,18 +470,6 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
         ),
         visible = { TvRemoteSettingsBridge.resetAddress != null },
     ) { TvRemoteSettingsBridge.resetAddress?.invoke() }
-    choiceOf(
-        listOf(TvSettingKeys.language),
-        Lang.settings_app_language,
-        options = { listOf("") + SupportedLocales.map { it.toLanguageTag() } },
-        label = { tag -> if (tag.isEmpty()) tvText(Lang.settings_app_language_system) else tvText(localeName(tag)) },
-        read = { it[TvSettingKeys.language] },
-        write = { tag ->
-            listOf(
-                TvSettingsEdit.Run { env -> setAppLanguage(env.context, tag) },
-            )
-        },
-    )
     // 管所有页面与 Web 控制台 (见 SubjectNsfw / NsfwPolicy); 存在 searchSettings 里是沿用的字段位置
     choice(
         ui, Lang.settings_app_nsfw_content, Lang.settings_app_nsfw_content_description,
@@ -443,13 +488,15 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
     )
     choice(
         ui, Lang.settings_app_initial_page, Lang.settings_app_initial_page_description,
-        options = { MainScreenPage.visibleEntries },
+        // 电视上多一页「订阅」(见 TvSubscriptionsPage)
+        options = { MainScreenPage.entries },
         label = {
             tvText(
                 when (it) {
                     MainScreenPage.Exploration -> Lang.main_screen_page_exploration
                     MainScreenPage.Collection -> Lang.main_screen_page_collection
                     MainScreenPage.CacheManagement -> Lang.main_screen_page_cache_management
+                    MainScreenPage.Subscriptions -> Lang.main_screen_page_subscriptions
                 },
             )
         },
@@ -529,50 +576,74 @@ private fun TvSettingsItemsBuilder.themeItems() {
         read = { it.useDynamicSubjectPageTheme },
         write = { copy(useDynamicSubjectPageTheme = it) },
     )
+    // 卡片上按确定 / 点一下做什么可选的端才有 (电脑版点卡片的行为是固定的)
+    ifCapable({ posterConfirm }) {
+        choice(
+            theme, Lang.settings_theme_tv_poster_confirm, Lang.settings_theme_tv_poster_confirm_description,
+            options = { TvPosterConfirmAction.entries },
+            label = {
+                tvText(
+                    when (it) {
+                        TvPosterConfirmAction.Hero -> Lang.settings_theme_tv_poster_confirm_hero
+                        TvPosterConfirmAction.Play -> Lang.settings_theme_tv_poster_confirm_play
+                        TvPosterConfirmAction.Details -> Lang.settings_theme_tv_poster_confirm_details
+                    },
+                )
+            },
+            read = { it.tvPosterConfirm },
+            write = { copy(tvPosterConfirm = it) },
+        )
+    }
+    remoteOnly {
+        choice(
+            theme, Lang.settings_theme_tv_explore_layout, Lang.settings_theme_tv_explore_layout_description,
+            options = { TvExploreLayout.entries },
+            label = {
+                tvText(
+                    when (it) {
+                        TvExploreLayout.PosterWall -> Lang.settings_theme_tv_explore_layout_poster_wall
+                        TvExploreLayout.FixedFocus -> Lang.settings_theme_tv_explore_layout_fixed_focus
+                    },
+                )
+            },
+            read = { it.tvExploreLayout },
+            write = { copy(tvExploreLayout = it) },
+        )
+        toggle(
+            theme, Lang.settings_theme_tv_poster_idle_dim, Lang.settings_theme_tv_poster_idle_dim_description,
+            read = { it.tvPosterIdleDim },
+            write = { copy(tvPosterIdleDim = it) },
+        )
+    }
     choice(
-        theme, Lang.settings_theme_tv_poster_confirm, Lang.settings_theme_tv_poster_confirm_description,
-        options = { TvPosterConfirmAction.entries },
+        theme, Lang.settings_theme_tv_continue_watching, Lang.settings_theme_tv_continue_watching_description,
+        options = { TvContinueWatching.entries },
         label = {
             tvText(
                 when (it) {
-                    TvPosterConfirmAction.Hero -> Lang.settings_theme_tv_poster_confirm_hero
-                    TvPosterConfirmAction.Play -> Lang.settings_theme_tv_poster_confirm_play
-                    TvPosterConfirmAction.Details -> Lang.settings_theme_tv_poster_confirm_details
+                    TvContinueWatching.Doing -> Lang.settings_theme_tv_continue_watching_doing
+                    TvContinueWatching.Subscriptions -> Lang.settings_theme_tv_continue_watching_subscriptions
+                    TvContinueWatching.NextEpisodes -> Lang.settings_theme_tv_continue_watching_next_episodes
                 },
             )
         },
-        read = { it.tvPosterConfirm },
-        write = { copy(tvPosterConfirm = it) },
+        read = { it.tvContinueWatching },
+        write = { copy(tvContinueWatching = it) },
     )
-    choice(
-        theme, Lang.settings_theme_tv_explore_layout, Lang.settings_theme_tv_explore_layout_description,
-        options = { TvExploreLayout.entries },
-        label = {
-            tvText(
-                when (it) {
-                    TvExploreLayout.PosterWall -> Lang.settings_theme_tv_explore_layout_poster_wall
-                    TvExploreLayout.FixedFocus -> Lang.settings_theme_tv_explore_layout_fixed_focus
-                },
-            )
-        },
-        read = { it.tvExploreLayout },
-        write = { copy(tvExploreLayout = it) },
-    )
-    toggle(
-        theme, Lang.settings_theme_tv_poster_idle_dim, Lang.settings_theme_tv_poster_idle_dim_description,
-        read = { it.tvPosterIdleDim },
-        write = { copy(tvPosterIdleDim = it) },
-    )
-    // 海报墙与详情页两处按搭配一起选; 存着的搭配不在预设里 (以前分开选过) 时也列在最后, 不改它就一直是它
-    choice(
-        theme, Lang.settings_theme_tv_backdrop_blur, Lang.settings_theme_tv_backdrop_blur_description,
-        options = { settings ->
-            val current = settings.backdropBlurCombo()
-            if (current in TV_BACKDROP_BLUR_COMBOS) TV_BACKDROP_BLUR_COMBOS else TV_BACKDROP_BLUR_COMBOS + current
+    // 海报墙与详情页两处按搭配一起选; 存着的搭配不在预设里 (以前分开选过) 时也列在最后, 不改它就一直是它.
+    // 触屏版设置页不给带「不模糊」的搭配: 平板版的 hero 与详情页一直铺模糊底, 选了不模糊也按中 / 强档画
+    choiceOf(
+        listOf(theme, TvSettingKeys.touchPage), Lang.settings_theme_tv_backdrop_blur, Lang.settings_theme_tv_backdrop_blur_description,
+        options = { values ->
+            val combos = if (values[TvSettingKeys.touchPage] == true) TV_BACKDROP_BLUR_COMBOS.filter { it.blursBoth() } else TV_BACKDROP_BLUR_COMBOS
+            val current = values[theme]?.backdropBlurCombo()
+            if (current == null || current in combos) combos else combos + current
         },
         label = { it.label() },
-        read = { it.backdropBlurCombo() },
-        write = { copy(tvWallBackdropBlur = it.wall, tvDetailsBackdropBlur = it.details) },
+        read = { it[theme]?.backdropBlurCombo() },
+        write = { combo ->
+            listOf(TvSettingsEdit.Update(theme) { it.copy(tvWallBackdropBlur = combo.wall, tvDetailsBackdropBlur = combo.details) })
+        },
     )
     choice(
         theme, Lang.settings_theme_tv_title_logo, Lang.settings_theme_tv_title_logo_description,
@@ -636,13 +707,10 @@ private fun TvSettingsItemsBuilder.themeItems() {
     )
 }
 
-private fun TvSettingsItemsBuilder.playerItems() {
-    val player = TvSettingKeys.player
-    val theme = TvSettingKeys.theme
-    header(Lang.settings_player)
-    // 选「关闭」以外的档位先问 (很多电视与盒子上黑屏有声、画面卡住或解码失败连着换源); 改回「关闭」直接写
+/** 默认画质增强. [askFirst] 时选「关闭」以外的档位先问 (见 [TvVideoEnhancementSupport.Risky]); 改回「关闭」直接写. */
+private fun TvSettingsItemsBuilder.videoEnhancementItem(askFirst: Boolean) {
     choice(
-        player, Lang.settings_player_video_enhancement_default, Lang.settings_player_video_enhancement_default_description,
+        TvSettingKeys.player, Lang.settings_player_video_enhancement_default, Lang.settings_player_video_enhancement_default_description,
         options = { listOf(VideoEnhancementDefaultMode.PERFORMANCE, VideoEnhancementDefaultMode.QUALITY, VideoEnhancementDefaultMode.OFF) },
         label = {
             tvText(
@@ -656,7 +724,7 @@ private fun TvSettingsItemsBuilder.playerItems() {
         read = { it.videoEnhancementDefaultMode },
         write = { copy(videoEnhancementDefaultMode = it) },
         confirm = { mode ->
-            if (mode == VideoEnhancementDefaultMode.OFF) {
+            if (!askFirst || mode == VideoEnhancementDefaultMode.OFF) {
                 null
             } else {
                 TvSettingsConfirm(
@@ -668,11 +736,21 @@ private fun TvSettingsItemsBuilder.playerItems() {
             }
         },
     )
-    toggle(
-        theme, Lang.settings_theme_tv_retain_playback_session, Lang.settings_theme_tv_retain_playback_session_description,
-        read = { it.tvRetainPlaybackSession },
-        write = { copy(tvRetainPlaybackSession = it) },
-    )
+}
+
+private fun TvSettingsItemsBuilder.playerItems() {
+    val player = TvSettingKeys.player
+    val theme = TvSettingKeys.theme
+    header(Lang.settings_player)
+    ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Risky }) { videoEnhancementItem(askFirst = true) }
+    ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Safe }) { videoEnhancementItem(askFirst = false) }
+    ifCapable({ retainPlaybackSession }) {
+        toggle(
+            theme, Lang.settings_theme_tv_retain_playback_session, Lang.settings_theme_tv_retain_playback_session_description,
+            read = { it.tvRetainPlaybackSession },
+            write = { copy(tvRetainPlaybackSession = it) },
+        )
+    }
     toggle(
         TvSettingKeys.danmakuFilter, Lang.settings_player_enable_regex_filter,
         read = { it.enableRegexFilter },
@@ -690,6 +768,49 @@ private fun TvSettingsItemsBuilder.playerItems() {
         write = { copy(hideSelectorOnSelect = it) },
     )
     toggle(player, Lang.settings_player_auto_play_next, read = { it.autoPlayNext }, write = { copy(autoPlayNext = it) })
+    // 只有触屏 (平板模式与 iPad) 的播放页接了的三项, 电视不列: 打开一集时先停在剧照上 (见 PlaybackStartHold);
+    // 离开应用时进系统小窗接着播还是暂停 (电视一律暂停; 「后台只听声音」那一档没实现, 不列);
+    // 双击画面两侧快退快进 (同 YouTube) 还是只播放和暂停 (同哔哩哔哩)
+    touchPlayerOnly {
+        toggle(
+            player, Lang.settings_player_hold_start_on_open, Lang.settings_player_hold_start_on_open_description,
+            read = { it.holdStartOnOpen },
+            write = { copy(holdStartOnOpen = it) },
+        )
+        ifCapable({ backgroundBehavior }) {
+            choice(
+                player, Lang.settings_player_background_behavior, Lang.settings_player_background_behavior_description,
+                options = { listOf(BackgroundBehavior.AUTO_PICTURE_IN_PICTURE, BackgroundBehavior.PAUSE) },
+                label = {
+                    tvText(
+                        when (it) {
+                            BackgroundBehavior.AUTO_PICTURE_IN_PICTURE -> Lang.settings_player_background_behavior_auto_pip
+                            BackgroundBehavior.PAUSE -> Lang.settings_player_background_behavior_pause
+                            BackgroundBehavior.BACKGROUND_PLAYBACK -> Lang.settings_player_background_behavior_background_playback
+                        },
+                    )
+                },
+                read = { it.backgroundBehavior },
+                write = { copy(backgroundBehavior = it) },
+            )
+        }
+        ifCapable({ doubleTap }) {
+            choice(
+                player, Lang.settings_player_tablet_double_tap, Lang.settings_player_tablet_double_tap_description,
+                options = { TabletDoubleTap.entries },
+                label = {
+                    tvText(
+                        when (it) {
+                            TabletDoubleTap.SIDE_SEEK -> Lang.settings_player_tablet_double_tap_side_seek
+                            TabletDoubleTap.PLAY_PAUSE -> Lang.settings_player_tablet_double_tap_play_pause
+                        },
+                    )
+                },
+                read = { it.tabletDoubleTap },
+                write = { copy(tabletDoubleTap = it) },
+            )
+        }
+    }
     // 最左一档 = 不显示, 往右依次 2~8dp; 写的时候顺手把旧开关置真 (从此这一项说了算)
     choice(
         player, Lang.settings_player_idle_progress_bar, Lang.settings_player_idle_progress_bar_description,
@@ -746,21 +867,29 @@ private fun TvSettingsItemsBuilder.playerItems() {
         read = { it.enablePlaybackDiskCache },
         write = { copy(enablePlaybackDiskCache = it) },
     )
-    choice(
-        player, Lang.settings_player_audio_passthrough, Lang.settings_player_audio_passthrough_description,
-        options = { AudioPassthroughMode.entries },
-        label = {
-            tvText(
-                when (it) {
-                    AudioPassthroughMode.AUTO -> Lang.settings_player_audio_passthrough_auto
-                    AudioPassthroughMode.ALWAYS -> Lang.settings_player_audio_passthrough_always
-                    AudioPassthroughMode.OFF -> Lang.settings_player_audio_passthrough_off
-                },
-            )
-        },
-        read = { it.audioPassthrough },
-        write = { copy(audioPassthrough = it) },
-    )
+    // 安卓播放器的选项 (声音直通功放、隧道播放), 别的端的播放器没有
+    ifCapable({ audioOutput }) {
+        choice(
+            player, Lang.settings_player_audio_passthrough, Lang.settings_player_audio_passthrough_description,
+            options = { AudioPassthroughMode.entries },
+            label = {
+                tvText(
+                    when (it) {
+                        AudioPassthroughMode.AUTO -> Lang.settings_player_audio_passthrough_auto
+                        AudioPassthroughMode.ALWAYS -> Lang.settings_player_audio_passthrough_always
+                        AudioPassthroughMode.OFF -> Lang.settings_player_audio_passthrough_off
+                    },
+                )
+            },
+            read = { it.audioPassthrough },
+            write = { copy(audioPassthrough = it) },
+        )
+        toggle(
+            player, Lang.settings_player_tunneled_playback, Lang.settings_player_tunneled_playback_description,
+            read = { it.tunneledPlayback },
+            write = { copy(tunneledPlayback = it) },
+        )
+    }
     choice(
         player, Lang.settings_player_hls_ad_filter,
         options = { HlsAdFilteringMode.entries },
@@ -826,13 +955,15 @@ private fun TvSettingsItemsBuilder.playerItems() {
         read = { if (it.rememberPlaybackSpeed) 0 else speedHundredths(it.playbackSpeed) },
         write = { if (it == 0) copy(rememberPlaybackSpeed = true) else copy(rememberPlaybackSpeed = false, playbackSpeed = it / 100f) },
     )
-    choice(
-        player, Lang.settings_player_long_press_fast_forward_speed, Lang.settings_player_long_press_fast_forward_speed_description,
-        options = { SPEED_HUNDREDTHS },
-        label = { tvText(speedLabel(it)) },
-        read = { speedHundredths(it.fastForwardSpeed) },
-        write = { copy(fastForwardSpeed = it / 100f) },
-    )
+    ifCapable({ holdFastForward }) {
+        choice(
+            player, Lang.settings_player_long_press_fast_forward_speed, Lang.settings_player_long_press_fast_forward_speed_description,
+            options = { SPEED_HUNDREDTHS },
+            label = { tvText(speedLabel(it)) },
+            read = { speedHundredths(it.fastForwardSpeed) },
+            write = { copy(fastForwardSpeed = it / 100f) },
+        )
+    }
     // 播放时屏幕刷新率 (DisplayModeEffect): 第一档自动 = 不指定, 第二档跟随片源 (ContentFrameRateEffect); 其余是屏幕支持的显示模式
     choiceOf(
         listOf(player, TvSettingKeys.displayModes),
@@ -875,8 +1006,29 @@ private fun TvSettingsItemsBuilder.playerItems() {
         after = { kind -> TvSettingsEdit.Run { env -> env.playNoticeSound(kind) } },
     )
 
+    // 弹幕服务器 (添加 / 测试 / 启停 / 删除): 电视上在 Web 控制台里管, 触屏版开弹窗 (见 TouchDanmakuServersDialog)
+    run(
+        Lang.touch_danmaku_servers_title, Lang.touch_danmaku_servers_description,
+        keys = listOf(TvSettingKeys.touchPage), chevron = true,
+        visible = { it[TvSettingKeys.touchPage] == true },
+    ) { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> TouchDanmakuServersDialog(dismiss) }) }
     danmakuRuleItems()
 }
+
+/** [block] 里的项只在这一端做得到 [can] 时列 (见 [TvSettingsCapabilities]). */
+private fun TvSettingsItemsBuilder.ifCapable(can: TvSettingsCapabilities.() -> Boolean, block: TvSettingsItemsBuilder.() -> Unit) =
+    showWhen(listOf(TvSettingKeys.capabilities), { it[TvSettingKeys.capabilities]?.can() == true }, block)
+
+/** 只在触屏版设置页 (平板模式与 iPad) 列的播放器项 (系统小窗只接在触屏的播放页上). */
+private fun TvSettingsItemsBuilder.touchPlayerOnly(block: TvSettingsItemsBuilder.() -> Unit) =
+    showWhen(listOf(TvSettingKeys.touchPage), { it[TvSettingKeys.touchPage] == true }, block)
+
+/**
+ * 只在用遥控器时起作用的项 (长按键、探索页固定焦点、停手压暗): 触屏版设置页 (平板模式与 iPad) 不列 ——
+ * 平板上手指按不出长按键, 海报墙按触屏的规矩走 (探索页一直是海报墙版式, 停手计时只由按键触发).
+ */
+private fun TvSettingsItemsBuilder.remoteOnly(block: TvSettingsItemsBuilder.() -> Unit) =
+    showWhen(listOf(TvSettingKeys.touchPage), { it[TvSettingKeys.touchPage] != true }, block)
 
 // ---- 档位与选项名 ----
 
@@ -927,6 +1079,9 @@ private val PALETTE: List<ULong> get() = AniThemeDefaults.themeColorOptions.map 
 
 /** 模糊背景的一种搭配: 海报墙 (连新番时间表) 那一档 [wall] 与详情页那一档 [details]. */
 private data class TvBackdropBlurCombo(val wall: TvBackdropBlurLevel, val details: TvBackdropBlurLevel) {
+    /** 两处都铺模糊 (哪处都没选不模糊). */
+    fun blursBoth(): Boolean = wall != TvBackdropBlurLevel.None && details != TvBackdropBlurLevel.None
+
     fun label(): TvText = when {
         wall == TvBackdropBlurLevel.None && details == TvBackdropBlurLevel.None -> tvText(Lang.settings_theme_tv_backdrop_blur_none)
         wall == details -> tvText(Lang.settings_theme_tv_backdrop_blur_both, tvText(wall.labelRes))

@@ -60,6 +60,7 @@ import me.him188.ani.datasources.api.MediaProperties
 import me.him188.ani.datasources.api.SubtitleKind
 import me.him188.ani.datasources.api.matcher.WebVideo
 import me.him188.ani.datasources.api.matcher.WebVideoMatcher
+import me.him188.ani.datasources.api.source.MediaFetchHostWork
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceLocation
@@ -113,6 +114,10 @@ data class SelectorSearchQuery(
     val subjectEpisodeCount: Int? = null,
     /** 条目本身是 OVA: 条目页上只有「OVA01」这样编号的集时, 按正片第几集认 (见 [asEpisodesOf]) */
     val ovaSubject: Boolean = false,
+    /** 条目所依附的本篇: 本篇的页上只留本条目的集 (见 [asEpisodesOf]) */
+    val hostWork: MediaFetchHostWork? = null,
+    /** 见 [MediaFetchRequest.fetchedAfter]: 搜索缓存里记着的条目页早于它时重开这一页, 不从缓存出, 也不重新搜索 */
+    val fetchedAfter: Long? = null,
 )
 
 /**
@@ -282,7 +287,7 @@ abstract class SelectorMediaSourceEngine {
         val bySortOnly = config.autoMatch.filterByEpisodeSort && query.episodeSort is EpisodeSort.Normal
         // 只在按集号过滤时才谈得上"放宽到整个条目": 不按集号过滤时本来就全部产出
         val wholeSubject = query.subjectEpisodeSorts?.takeIf { bySortOnly }
-        val mediaList = createMedia(episodes.asEpisodesOf(query), config, query, mediaSourceId, subjectName) { episodeSort ->
+        val mediaList = createMedia(episodes.asEpisodesOf(query, subjectName), config, query, mediaSourceId, subjectName) { episodeSort ->
             when {
                 !bySortOnly -> true
                 // 整个条目的集号都留下, 见 [SelectorSearchQuery.subjectEpisodeSorts]. 特别篇 (OVA、SP) 与解析不出集号的
@@ -415,6 +420,7 @@ abstract class SelectorMediaSourceEngine {
         } catch (_: IllegalArgumentException) { // no group
             url
         }
+        if (!VideoUrlCheck.isVideo(videoUrl, searchConfig.matchVideoUrl)) return WebVideoMatcher.MatchResult.Continue
 
         return WebVideoMatcher.MatchResult.Matched(WebVideo(videoUrl, videoHeaders(searchConfig, userAgent)))
     }

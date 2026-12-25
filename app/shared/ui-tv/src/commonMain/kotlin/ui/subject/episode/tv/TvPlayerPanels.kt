@@ -24,15 +24,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
+import me.him188.ani.app.ui.foundation.interaction.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +39,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -59,6 +56,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -98,7 +96,6 @@ import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItemsWithLifecycle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.subject.nameCn
@@ -110,7 +107,6 @@ import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
 import me.him188.ani.app.tools.LocalTimeFormatter
-import me.him188.ani.app.tools.TimeFormatter
 import me.him188.ani.app.domain.comment.CommentContext
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.danmaku.DanmakuEditorState
@@ -124,7 +120,6 @@ import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
 import me.him188.ani.app.ui.foundation.tv.nativeview.TV_NATIVE_COMMENT_ENTRY_NEAREST_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeComment
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCommentEdge
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCommentList
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCommentListController
 import me.him188.ani.app.ui.foundation.tv.TV_PILL_ICON_SIZE
 import me.him188.ani.app.ui.foundation.tv.TvPillFailedIcon
@@ -145,7 +140,6 @@ import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
 import me.him188.ani.app.ui.subject.details.sections.CharactersViewAllDialog
 import me.him188.ani.app.ui.subject.details.sections.PosterGalleryDialog
 import me.him188.ani.app.ui.subject.details.sections.StaffViewAllDialog
-import me.him188.ani.app.ui.subject.details.layout.rememberTvPlayerCommentStyle
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.person.PosterRowItem
@@ -248,6 +242,8 @@ internal fun TvPlayerPanelHost(
 ) {
     val danmakuListState = rememberLazyListState()
     val commentsList = remember { TvNativeCommentListController() }
+    // 评论面板这次浮出要不要落回上次停的那一楼 (见 TvCommentsPanel): 楼的数据重新收集要一两帧才到, 由面板等到了再找
+    val commentsRestorePending = remember { mutableStateOf(false) }
 
     // 当前聚焦条目下标 (吸底滚动用; 同一时刻只有一个面板在场, 共享一个)
     val focusedIndex = remember { mutableIntStateOf(-1) }
@@ -271,10 +267,12 @@ internal fun TvPlayerPanelHost(
                 runCatching { danmakuListState.scrollToItem(0) }
             }
 
+            // 评论: 先回第一楼, 上次停过某一楼的话面板再落回那一楼 (收起控制层、换了胶囊再回来都算)
             TvPlayerPanel.COMMENTS -> {
                 focusedIndex.intValue = -1
                 commentsList.entryIndex = TV_NATIVE_COMMENT_ENTRY_NEAREST_BOTTOM
                 commentsList.scrollTo(0)
+                commentsRestorePending.value = true
             }
 
             else -> {}
@@ -300,6 +298,8 @@ internal fun TvPlayerPanelHost(
             }
             // 不挂起的那个: 不在场的那张列表 (从没排过版) 用 scrollToItem 会一直等它第一次排版
             danmakuListState.requestScrollToItem(0)
+            overlay.lastCommentThreadId = null
+            commentsRestorePending.value = false
             commentsList.entryIndex = TV_NATIVE_COMMENT_ENTRY_NEAREST_BOTTOM
             commentsList.scrollTo(0)
         }
@@ -311,7 +311,8 @@ internal fun TvPlayerPanelHost(
             if (target != TvPlayerFocusTarget.PANEL) return@collectLatest
             val panel = overlay.activePanel ?: return@collectLatest
             if (panel == TvPlayerPanel.COMMENTS) {
-                // 胶囊上按确定进第一楼 (按上进来是回到上次离开的那楼, 见 TvCommentsPanel)
+                // 胶囊上按确定进第一楼 (按上进来是回到上次离开的那楼, 见 TvCommentsPanel); 还没落回去的那一下不再落
+                commentsRestorePending.value = false
                 commentsList.entryIndex = 0
                 commentsList.scrollTo(0)
             }
@@ -433,7 +434,7 @@ internal fun TvPlayerPanelHost(
             null, TvPlayerPanel.RECOMMENDATIONS, TvPlayerPanel.STAFF, TvPlayerPanel.CHARACTERS -> Box(Modifier.height(0.dp))
 
             TvPlayerPanel.COMMENTS -> TvCommentsPanel(
-                vm, page, overlay, commentsList, focusedIndex, itemFocus,
+                vm, page, overlay, commentsList, commentsRestorePending, focusedIndex, itemFocus,
                 // 原生列表到边 (条目上的方向键原生那边先收到): 同上面的规则, 往下回胶囊、往左右去相邻胶囊
                 onExit = { edge ->
                     when (edge) {
@@ -617,6 +618,8 @@ private fun TvDanmakuListPanel(
                             }
                         },
                         onAdjustShift = { serviceId -> editingShiftServiceId = serviceId },
+                        // 菜单开着时控制层不自动收起 (收了菜单也跟着没了)
+                        onMenuExpandedChanged = overlay::onPopupExpandedChanged,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         // 面板入口落点 (index 0): 锚点必须挂在真实可聚焦的第一颗 chip 上.
                         firstItemModifier = Modifier
@@ -712,7 +715,7 @@ private fun renderTvPlayerTimeShort(millis: Long): String {
 // ============================ 相关推荐画廊 ============================
 
 /** 点一条相关推荐: 去那个条目的详情页 (面板与画廊同一个动作). 没有条目 id 的不动. */
-private fun openRecommendation(navigator: AniNavigator, recommendation: SubjectRecommendation) {
+internal fun openRecommendation(navigator: AniNavigator, recommendation: SubjectRecommendation) {
     val targetSubjectId = recommendation.subjectId?.toInt() ?: return
     Analytics.recordEvent(SubjectRecommendationClick) {
         put("subject_id", targetSubjectId)
@@ -875,6 +878,8 @@ private fun TvCommentsPanel(
     page: EpisodePageState,
     overlay: TvPlayerOverlayState,
     list: TvNativeCommentListController,
+    /** 面板这次浮出要落回上次停的那一楼 ([TvPlayerOverlayState.lastCommentThreadId]): 楼的数据到了就找, 找完清掉. */
+    restorePending: MutableState<Boolean>,
     focusedIndex: MutableIntState,
     itemFocus: TvPanelItemFocusRegistry,
     onExit: (TvNativeCommentEdge) -> Unit,
@@ -904,8 +909,21 @@ private fun TvCommentsPanel(
         if (listedSort == sort) return@LaunchedEffect
         listedSort = sort
         focusedIndex.intValue = -1
+        overlay.lastCommentThreadId = null
         list.entryIndex = TV_NATIVE_COMMENT_ENTRY_NEAREST_BOTTOM
         list.scrollTo(0)
+    }
+    // 收起控制层 / 换了胶囊再打开: 落回上次停的那一楼, 按 id 找 —— 刷新过、那一楼不在了就留在第一楼 (宿主已经复位).
+    // 宿主的复位与这里谁先跑都行: 宿主复位后才置 restorePending, 这里等它为真、楼也到了才落. 不挂起, 清掉键不会把自己取消在半路
+    LaunchedEffect(restorePending.value, threads) {
+        if (!restorePending.value || threads.isEmpty()) return@LaunchedEffect
+        restorePending.value = false
+        val id = overlay.lastCommentThreadId ?: return@LaunchedEffect
+        val index = threads.indexOfFirst { it.comment.stableId == id }
+        if (index >= 0) {
+            list.entryIndex = index
+            list.scrollTo(index)
+        }
     }
     // 详情里正在显示的是哪一楼 (左右键翻相邻的楼的锚). -1 = 没开
     var shownIndex by remember { mutableIntStateOf(-1) }
@@ -931,8 +949,9 @@ private fun TvCommentsPanel(
             ),
         )
         shownIndex = index
-        // 详情关掉后焦点回到这一楼
+        // 详情关掉后焦点回到这一楼; 收起再打开面板也落回这一楼
         list.entryIndex = index
+        overlay.lastCommentThreadId = thread.stableId
         // 不动播放状态: 详情多数时候只是"看完整评论", 与弹幕列表、推荐这些面板一样是边看边翻, 停一下再自己按播放很烦
     }
 
@@ -960,10 +979,8 @@ private fun TvCommentsPanel(
     DisposableEffect(listFocus) {
         onDispose { itemFocus.unregister(listFocus) }
     }
-    TvNativeCommentList(
+    TvPlayerCommentsList(
         items = items,
-        style = rememberTvPlayerCommentStyle(),
-        initialFocusIndex = 0,
         touchTaps = LocalTvTouchInputEnabled.current,
         onClick = { openCommentAt(it) },
         // 读一次以保住 paging 的预取 / append 触发 (面板里的顺序与 pager 不同)
@@ -982,10 +999,11 @@ private fun TvCommentsPanel(
             if (newPress) onExit(edge)
             true
         },
-        // 下次按上进来落回这一楼
+        // 下次按上进来落回这一楼; 收起控制层再打开面板也是 (按 id 记, 见 TvPlayerOverlayState.lastCommentThreadId)
         onFocusedPosition = {
             focusedIndex.intValue = it
             list.entryIndex = it
+            threads.getOrNull(it)?.let { thread -> overlay.lastCommentThreadId = thread.comment.stableId }
         },
     )
 }
@@ -1145,7 +1163,7 @@ internal fun TvDanmakuSendEntry(
     // 键盘被收起 (输入法多半自己吃掉返回键) 就收回胶囊, 不然光标还留在输入框里, 要再按一次返回.
     // 只认「先看见它弹出、再看见它消失」, 拿不到 IME insets 的形态下静默不生效
     @OptIn(ExperimentalLayoutApi::class)
-    val imeVisible = rememberUpdatedState(WindowInsets.isImeVisible)
+    val imeVisible = rememberUpdatedState(isImeVisible())
     LaunchedEffect(expanded) {
         if (!expanded) return@LaunchedEffect
         snapshotFlow { imeVisible.value }.first { it }

@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.media.fetch
 
+import kotlin.concurrent.Volatile
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +74,9 @@ class SearchConcurrency(
 
     /** 现在的上限, [UNLIMITED] = 不限. */
     fun current(): Int = limit.value
+
+    /** 系统现在是不是报内存低; 平台还没装上时为 `false`. */
+    fun isLowMemory(): Boolean = platform?.lowMemory() == true
 
     /** 设置里的值变了 (0 = 不限). */
     fun onSetting(value: Int) {

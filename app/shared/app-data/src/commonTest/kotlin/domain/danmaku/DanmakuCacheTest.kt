@@ -257,6 +257,8 @@ class DanmakuCacheTest {
         override val tmdbImageHostCache: Settings<RepoHostedListCache> by lazy { error("no implemented") }
         override val githubDownloadMirrorCache: Settings<RepoHostedListCache> by lazy { error("no implemented") }
         override val feedbackEndpointCache: Settings<RepoHostedListCache> by lazy { error("no implemented") }
+        override val ticketEndpointCache: Settings<RepoHostedListCache> by lazy { error("no implemented") }
+        override val bangumiStatusHostCache: Settings<RepoHostedListCache> by lazy { error("no implemented") }
         override val feedbackRecords: Settings<FeedbackRecords> by lazy { error("no implemented") }
         override val danmakuConfig: Settings<DanmakuConfig> by lazy { error("no implemented") }
         override val danmakuFilterConfig: Settings<DanmakuFilterConfig> by lazy { error("no implemented") }
@@ -278,6 +280,8 @@ class DanmakuCacheTest {
         override val anitorrentConfig: Settings<AnitorrentConfig> by lazy { error("no implemented") }
         override val pikpakConfig: Settings<PikPakConfig> by lazy { error("no implemented") }
         override val cloudDriveAccounts: Settings<CloudDriveAccounts> by lazy { error("no implemented") }
+        override val togetherSettings get() = error("not used")
+        override val togetherBrokerCache: Settings<RepoHostedListCache> by lazy { error("no implemented") }
         override val cloudDriveAddedShares: Settings<CloudDriveAddedShares> by lazy { error("no implemented") }
         override val torrentPeerConfig: Settings<TorrentPeerConfig> by lazy { error("no implemented") }
         override val oneshotActionConfig: Settings<OneshotActionConfig> by lazy { error("no implemented") }

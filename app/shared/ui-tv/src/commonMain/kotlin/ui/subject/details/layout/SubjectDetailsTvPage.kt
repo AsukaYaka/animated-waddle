@@ -61,7 +61,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -113,7 +112,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -194,6 +192,9 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
 import me.him188.ani.app.tools.ColorUtils
 import me.him188.ani.app.ui.comment.UIComment
+import me.him188.ani.app.ui.downloads.TvSubscribeDetailCapsule
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
+import me.him188.ani.app.ui.downloads.rememberTvSubscribeDetailReturn
 import me.him188.ani.app.ui.foundation.AniDisplayTier
 import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.AsyncImage
@@ -211,7 +212,9 @@ import me.him188.ani.app.ui.foundation.focus.tvSwallowKeysWhenLeaving
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.navigation.LocalNavEntryContentKey
+import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.navigation.OnReturnToForeground
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
@@ -221,8 +224,8 @@ import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.GLASS_CONTAINER_ALPHA
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
-import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
 import me.him188.ani.app.ui.foundation.tv.SyncTvTmdbSubjectText
 import me.him188.ani.app.ui.foundation.tv.TV_BACKDROP_BOTTOM_FADE_START
 import me.him188.ani.app.ui.foundation.tv.TV_BACKDROP_LEFT_FADE_END
@@ -239,7 +242,6 @@ import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_REVEAL_T
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_TAIL_T
 import me.him188.ani.app.ui.foundation.tv.TV_ICON_GLYPH_SIZE
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_HEADER_GAP
-import me.him188.ani.app.ui.foundation.tv.TV_TMDB_TEXT_WAIT
 import me.him188.ani.app.ui.foundation.tv.TvBackdropFade
 import me.him188.ani.app.ui.foundation.tv.TvBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.TvCapsuleButton
@@ -254,7 +256,6 @@ import me.him188.ani.app.ui.foundation.tv.TvZoomedImageOverlay
 import me.him188.ani.app.ui.foundation.tv.lerpTvBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.nativeview.TV_WALL_BACKDROP_CROSSFADE_MILLIS
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeEpisodeRow
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativePosterStrip
 import me.him188.ani.app.ui.foundation.tv.rememberTvFocusLandingWindow
 import me.him188.ani.app.ui.foundation.tv.rememberTvImageZoomState
@@ -262,7 +263,7 @@ import me.him188.ani.app.ui.foundation.tv.rememberTvTitleLogo
 import me.him188.ani.app.ui.foundation.tv.rememberTvTitleLogoBox
 import me.him188.ani.app.ui.foundation.tv.rememberTvTmdbTitles
 import me.him188.ani.app.ui.foundation.tv.shownTvTitleLogo
-import me.him188.ani.app.ui.foundation.tv.transformation
+import me.him188.ani.app.ui.foundation.tv.tvLogoTransformation
 import me.him188.ani.app.ui.foundation.tv.tvBackdropFadeFromBlackStops
 import me.him188.ani.app.ui.foundation.tv.tvBackdropFadeToBlackStops
 import me.him188.ani.app.ui.foundation.tv.tvBackdropTreatmentPainter
@@ -272,7 +273,6 @@ import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
 import me.him188.ani.app.ui.foundation.tv.tvHeroShrinkEasing
 import me.him188.ani.app.ui.foundation.tv.tvHeroSwapDim
 import me.him188.ani.app.ui.foundation.tv.tvImageZoomKeys
-import me.him188.ani.app.ui.foundation.tv.tvPrefersTmdbText
 import me.him188.ani.app.ui.foundation.tv.tvTitle
 import me.him188.ani.app.ui.foundation.tv.tvTouchFocusOnTap
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
@@ -288,6 +288,7 @@ import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.ProvideScrollFadeFocusMargin
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
+import me.him188.ani.app.ui.foundation.tv.TvModulateAlphaCompositing
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_details_air_date_format
 import me.him188.ani.app.ui.lang.subject_details_aliases
@@ -305,6 +306,7 @@ import me.him188.ani.app.ui.lang.subject_details_stat_wish
 import me.him188.ani.app.ui.lang.subject_details_total_episodes
 import me.him188.ani.app.ui.lang.subject_details_tv_feedback
 import me.him188.ani.app.ui.lang.subject_details_tv_open_details_page
+import me.him188.ani.app.ui.notice.TvNoticeBubbleHost
 import me.him188.ani.app.ui.rating.isEditingFrom
 import me.him188.ani.app.ui.subject.AiringLabel
 import me.him188.ani.app.ui.subject.SubjectProgressState
@@ -344,6 +346,8 @@ import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import org.jetbrains.compose.resources.stringResource
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 /**
  * [SubjectDetailsTvPage] 的首屏占位: 详情数据还在路上时, 先用**手上已有的东西**按目标页的
@@ -494,7 +498,13 @@ fun SubjectDetailsTvLoadingPlaceholder(
                     .focusGroup()
                     .focusProperties { onEnter = { cancelFocusChange() } },
             ) {
-                TvDetailsSideRail(onExitToHero = {}, scrimColor = tvDetailsRailScrimColor())
+                // 触屏上同真页一样栏顶有返回 (条目位置对齐); 加载中点它直接出栈
+                val navigator = LocalNavigator.current
+                TvDetailsSideRail(
+                    onExitToHero = {},
+                    onBack = if (LocalTvTouchInputEnabled.current) ({ navigator.popBackStack() }) else null,
+                    scrimColor = tvDetailsRailScrimColor(),
+                )
             }
         }
     }
@@ -550,7 +560,6 @@ fun SubjectDetailsTvPage(
     showTopBar: Boolean = true,
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     backgroundPalette: Palette? = null,
-    onClickOpenExternal: () -> Unit = {},
     onCoverImageSuccess: (AniImageLoadSuccess) -> Unit = {},
     onClickCache: (() -> Unit)? = null,
     /**
@@ -580,12 +589,15 @@ fun SubjectDetailsTvPage(
     // 剧照/简介/时长本来就已按全量分集匹配好 (SubjectDetailsStateFactory 传的是 collection.episodes).
     // 选集网格仍要正片/特别篇分组, 故两份都留着.
     val specialsPlacement = LocalThemeSettings.current.tvEpisodeSpecials
-    val episodes = remember(uiState.episodeListUiState, specialsPlacement) {
-        uiState.episodeListUiState.allEpisodes.arrangeSpecials(specialsPlacement)
+    // 看过的并上本机记的 (没收藏的作品, 见 TvEpisodeWatchedHere.kt): 卡片、全部选集与长按的「看过 / 取消看过」照它
+    val watchedHere = rememberTvWatchedHere(state.subjectId)
+    val episodeList = remember(uiState.episodeListUiState, watchedHere) { uiState.episodeListUiState.withWatchedHere(watchedHere) }
+    val episodes = remember(episodeList, specialsPlacement) {
+        episodeList.allEpisodes.arrangeSpecials(specialsPlacement)
     }
-    val mainEpisodes = uiState.episodeListUiState.mainEpisodes
-    val specialEpisodes = remember(uiState.episodeListUiState, specialsPlacement) {
-        uiState.episodeListUiState.gridSpecialEpisodes(specialsPlacement)
+    val mainEpisodes = episodeList.mainEpisodes
+    val specialEpisodes = remember(episodeList, specialsPlacement) {
+        episodeList.gridSpecialEpisodes(specialsPlacement)
     }
     // "当前集"只在正片里找: 特别篇通常一直是未看状态, 算进来会让看完正片的条目
     // 把 SP 当成"下一集要看的", 进页面直接滚到那里
@@ -785,33 +797,9 @@ fun SubjectDetailsTvPage(
     val episodeOverviews by state.tmdbEpisodeOverviewsFlow.collectAsStateWithLifecycle(emptyMap())
     // TMDB 集名 (episodeId -> 集名), 只有非中文界面有, 见 tvEpisodeName
     val episodeNames by state.tmdbEpisodeNamesFlow.collectAsStateWithLifecycle(emptyMap())
-    // 整段替换 Bangumi 简介的 TMDB 简介 (非中文界面是界面语言的; 中文界面仅当 Bangumi 简介整段无中文); null = 用原文
-    val tmdbSummaryOverride by state.tmdbSummaryOverrideFlow.collectAsStateWithLifecycle(null)
     // 非中文界面的 TMDB 标题与简介写进共享表: 本页各处标题 (见 SubjectInfo.tvTitle)、回到海报墙后的卡片都用它
     SyncTvTmdbSubjectText(state)
-    // Ani 服务器简介为空时的 bgm.tv 兜底 (null = 结果未出, "" = bgm 也没有, 非空 = bgm 简介)
-    val bangumiSummaryFallback by state.bangumiSummaryFallbackFlow.collectAsStateWithLifecycle(null)
-    // 简介优先级: Ani 服务器 > bgm.tv (仅替代不合并) > TMDB 中文.
-    // Ani 有简介时维持原逻辑 (全外文则被 TMDB 中文替换); Ani 为空时等 bgm.tv 结果 (未出结果先按
-    // 空显示, 避免先闪 TMDB 再换成 bgm), bgm.tv 也没有才用 TMDB 中文兜底.
-    // 非中文界面: TMDB 那段还没出结果时简介先空着 (最多等 TV_TMDB_TEXT_WAIT), 免得先闪 Bangumi 的再换成 TMDB 的
-    val tmdbSubjectText by state.tmdbSubjectTextFlow.collectAsStateWithLifecycle(null)
-    var tmdbWaitOver by remember(state) { mutableStateOf(false) }
-    LaunchedEffect(state) {
-        delay(TV_TMDB_TEXT_WAIT)
-        tmdbWaitOver = true
-    }
-    val tmdbPending = tvPrefersTmdbText() && tmdbSubjectText == null && !tmdbWaitOver
-    val displaySummary = if (tmdbPending) {
-        ""
-    } else if (info.summary.isNotBlank() || (tvPrefersTmdbText() && tmdbSummaryOverride != null)) {
-        // 非中文界面: 有讲本条目的 TMDB 简介就用它, 不等 bgm.tv 兜底 (见 SubjectDetailsStateFactory 的 summaryOverride)
-        tmdbSummaryOverride ?: info.summary
-    } else when (bangumiSummaryFallback) {
-        null -> ""
-        "" -> tmdbSummaryOverride.orEmpty()
-        else -> bangumiSummaryFallback.orEmpty()
-    }
+    val displaySummary = rememberTvDetailsDisplaySummary(state, info)
     val scrollState = rememberScrollState()
     // 分页驱动器: 滚动量是"当前页起点 + 页内露出"的派生值, 整页只有它一个写者 (见 TvDetailsPager).
     // 换页照 Prime Video 淡入淡出 + 短距离滑动.
@@ -850,6 +838,8 @@ fun SubjectDetailsTvPage(
     // 统一事件式焦点调度器: 进页 / 返回分层 / 弹层关闭 / 跨页恢复都只登记目标 key;
     // 节点未组合时请求悬挂到锚点 attach, 用户导航则在页面根取消在途请求.
     val anchors = rememberTvFocusScope()
+    // 从「订阅详情」圆钮离开的, 回来焦点还给它 (进页、返回本页两处落点都先问它)
+    val subscribeDetailReturn = rememberTvSubscribeDetailReturn(state.subjectId, anchors)
     // 只在本页还是前台时才兑现"回选集条" (内嵌变体的前台信号 = 播放器在栈顶且 layer 是详情层,
     // 见 TvEpisodeScreen): 详情层退场还要淡出 500ms, 期间子树若仍持焦, 每个上键都会再唤一次
     // 选集条 (2026-08-28 真机日志: 选集条收起后又自己弹出). 消费掉即可 —— 焦点落点由播放器侧
@@ -957,7 +947,7 @@ fun SubjectDetailsTvPage(
     LaunchedEffect(Unit) {
         // 标签菜单开着离开的: 菜单重新展开后自理初始焦点 (Popup 独立焦点域)
         if (tagsRestorePending && tagsBrowseMode) return@LaunchedEffect
-        val target = when {
+        val target = subscribeDetailReturn.landing() ?: when {
             tagRestoreIndex >= 0 -> TvDetailsFocusAnchor.TAG_WALL
 
             // 返回本页且离开前在海报页以外的区块: 焦点回那个区块.
@@ -988,7 +978,7 @@ fun SubjectDetailsTvPage(
     // 把焦点送往 EPISODES_SUMMARY 这种"只在没分集时存在"的锚点, 悬挂到被全局兜底抢先
     // (2026-08-26 真机日志: 补落点 EPISODES_SUMMARY 时 episodes 明明已经 12 了).
     val currentFocusAnchor by rememberUpdatedState {
-        when {
+        subscribeDetailReturn.landing() ?: when {
             // 从标签跳搜索页回来的那一次: 与进页落点同一个判据, 回到离开前那个标签而不是播放按钮
             // (只在还没离开海报区块时算数; 人往下走过就按区块来)
             tagRestoreIndex >= 0 && backLevelOrdinal == TvDetailsSection.HERO.ordinal ->
@@ -1137,6 +1127,8 @@ fun SubjectDetailsTvPage(
         }
     }
     TvScopedBackHandler({ (enteredWithZoom || stackedEntry) && backLevel == TvDetailsSection.HERO }) { exitPage() }
+    // iOS 右滑同左上角返回, 不分层: 放大进来的缩回列表页 hero (导航自己出栈是硬切, 见 PlatformBackGesture)
+    PlatformBackGestureHandler(enabled = enteredWithZoom || stackedEntry) { exitPage() }
 
     // 返回键一步的实际内容 (声明见上面 backStep). **每次都重读 backLevel** —— 被闸推迟后跑时层级可能已经变了:
     // 在第二页连按两下返回, 第一下把页翻回首屏 (层级随之变 HERO), 推迟的第二下就该退出本页而不是原地再翻一次
@@ -1204,7 +1196,8 @@ fun SubjectDetailsTvPage(
     }
 
     BoxWithConstraints(
-        modifier.graphicsLayer { alpha = abortFade.value }.tvSwallowKeysWhenLeaving { fadingOut }.tvImageZoomKeys(imageZoom).tvFocusNavSignal(anchors)
+        modifier.graphicsLayer { alpha = abortFade.value }.tvSwallowKeysWhenLeaving { fadingOut }.tvImageZoomKeys(imageZoom)
+            .tvFocusNavSignal(anchors)
             // 见上方"整页焦点丢了就立刻自己补"
             .onFocusChanged { pageHasFocus = it.hasFocus },
     ) {
@@ -1267,6 +1260,8 @@ fun SubjectDetailsTvPage(
             )
             TvDetailsSideRail(
                 onExitToHero = { anchors.request(TvDetailsFocusAnchor.HERO_PLAY) },
+                // 触屏 (平板 / iPad) 没有返回键: 栏顶多一个返回 (走本页的退出, 同首屏按返回键)
+                onBack = if (LocalTvTouchInputEnabled.current) exitPage else null,
                 // **本栏才是本页"按遍历顺序最先拿到焦点"的那个节点**: 全局兜底打的是无方向
                 // requestFocus, Compose 把 Enter 转成 Right 从**最左**做二维搜索, 最左正是本栏 ——
                 // Hero 播放按钮上那处上报根本轮不到. 于是在途的落点请求 (如从标签跳搜索页返回要
@@ -1276,6 +1271,8 @@ fun SubjectDetailsTvPage(
                 modifier = Modifier.align(Alignment.CenterStart).zIndex(1f),
                 scrimColor = railScrimColor,
             )
+            // 通知横幅 (见 TvNoticeBubbleHost): 同侧边栏一起在, 首屏才弹
+            TvNoticeBubbleHost()
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides noBringIntoView) {
         MultiColumnScaffold(
@@ -1384,7 +1381,6 @@ fun SubjectDetailsTvPage(
                 selfInfo = selfInfo,
                 onPlay = onPlay,
                 onClickLogin = onClickLogin,
-                onClickOpenExternal = onClickOpenExternal,
                 horizontalPadding = pad,
                 // 放大转场 (见 zoomFrom): 标题从列表页的位置平移过来, 其余到位后一次性出现
                 titleModifier = Modifier.tvHeroZoomTitleShift(zoomSession),
@@ -1451,6 +1447,8 @@ fun SubjectDetailsTvPage(
                 onCoverImageSuccess = onCoverImageSuccess,
                 displaySummary = displaySummary,
                 // 收藏钮右侧的"选集"圆钮, 按了开全部选集弹窗 (同平板)
+                subscribeDetailCapsule = { TvSubscribeDetailCapsule(info.subjectId, subscribeDetailReturn) },
+                feedbackModifier = subscribeDetailReturn.successorAnchor(),
                 episodeGridCapsule = {
                     val touch = LocalTvTouchInputEnabled.current
                     Box {
@@ -1670,20 +1668,17 @@ fun SubjectDetailsTvPage(
                     )
                 }
                 if (info.imageLarge.isNotBlank()) {
-                    AsyncImage(
+                    TvDetailsCoverImage(
                         info.imageLarge,
-                        contentDescription = null,
+                        info.subjectId,
                         Modifier
                             .align(Alignment.TopEnd)
                             .wrapContentHeight(align = Alignment.Top, unbounded = true)
                             .height(episodesCoverHeight)
                             .aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
                             .clip(RoundedCornerShape(16.dp)),
-                        contentScale = ContentScale.Crop,
                         // 选集页在首屏之下: 图一到就预传 GPU, 免得冷启动后第一次往下翻时当场上传 (同选集卡剧照)
                         onSuccess = { it.bitmap?.prepareToDraw() },
-                        // NSFW 设为模糊时打码 (见 NsfwPolicy)
-                        downsampleLongEdgePx = rememberNsfwPolicy().coverDownsample(info.subjectId),
                     )
                 }
             }
@@ -1749,7 +1744,7 @@ fun SubjectDetailsTvPage(
                 // 不再有"选集"标题行: 该位置改放聚焦集的小标题 (见 FocusEpisodeCarousel),
                 // "看过/全X话"连载进度与 Hero 重复已去掉
                 // 卡片行换原生 View (轮播的其余部分照旧是 Compose)
-                rowContent = { TvNativeEpisodeRow(it) },
+                rowContent = tvEpisodeRowContent,
             )
             }
             }
@@ -1976,8 +1971,10 @@ fun SubjectDetailsTvPage(
  * (由 [onExitToHero] 处理), 作为一键回主页的逃生通道.
  */
 @Composable
-private fun TvDetailsSideRail(
+internal fun TvDetailsSideRail(
     onExitToHero: () -> Unit,
+    /** 非 null 时栏的左上角多一个「返回」(触屏上用). */
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     scrimColor: Color? = null,
     /** 本栏 (含条目) 拿到焦点时上报, 见调用处 —— 它是本页系统兜底的实际落点. */
@@ -1996,6 +1993,8 @@ private fun TvDetailsSideRail(
             onNavigateToPage = { navigator.popBackOrNavigateToMain(it) },
             onSettings = { navigator.navigateSettings() },
         ),
+        // 触屏的返回钉在栏的左上角 (见 TvNavigationSideRail)
+        onBack = onBack,
         // hasFocus 而不是 isFocused: 兜底落到的是栏里的某个**条目**, 栏容器本身不持焦
         modifier = modifier.onFocusChanged { if (it.hasFocus) onFallbackFocused() },
     )
@@ -2190,7 +2189,7 @@ private fun TvTitleLogoLayer(
         contentScale = ContentScale.Fit,
         alignment = Alignment.BottomStart,
         crossfade = false,
-        transformations = listOfNotNull(look.transformation()),
+        transformations = listOfNotNull(look.tvLogoTransformation()),
     )
 }
 
@@ -2245,7 +2244,7 @@ private fun TvHeroTransitionTitle(
             text,
             Modifier.graphicsLayer {
                 alpha = 1f - detailsLook()
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                compositingStrategy = TvModulateAlphaCompositing
             },
             style = style,
             color = listColor,
@@ -2256,7 +2255,7 @@ private fun TvHeroTransitionTitle(
             text,
             Modifier.graphicsLayer {
                 alpha = detailsLook()
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                compositingStrategy = TvModulateAlphaCompositing
             },
             style = style.copy(shadow = shadow),
             color = color,
@@ -2362,13 +2361,13 @@ private const val TV_EPISODE_DESC_MAX_LINES = 3
  * 精确到日的日期和别名 —— 为这点内容占掉半页不值当.
  */
 @Composable
-private fun subjectAliasesText(info: SubjectInfo): String? =
+internal fun subjectAliasesText(info: SubjectInfo): String? =
     info.aliases.takeIf { it.isNotEmpty() }
         ?.let { stringResource(Lang.subject_details_aliases) + "\n" + it.joinToString(" / ") }
 
 /** 简介全文弹窗底行的一行元信息: 精确到日的放送日期 + 正片话数 (见 [subjectAliasesText]). */
 @Composable
-private fun subjectMetaLine(info: SubjectInfo, mainEpisodeCount: Int?): String? {
+internal fun subjectMetaLine(info: SubjectInfo, mainEpisodeCount: Int?): String? {
     val parts = buildList {
         if (info.airDate.isValid) {
             add(
@@ -2926,7 +2925,7 @@ private fun TvCompactStatsRow(
  * 点击/聚焦指示随圆角裁切.
  */
 @Composable
-private fun TvTagChip(
+internal fun TvTagChip(
     text: String,
     modifier: Modifier = Modifier,
 ) {
@@ -3691,7 +3690,7 @@ private fun TvHeroBackdrop(
                 // 图一到就预传 GPU: 换图放大时详情页那张、淡入进页时的背景, 头一次上屏那一帧不当场上传纹理 (同一张图已经画过的不重复传)
                 onSuccess = {
                     it.bitmap?.prepareToDraw()
-                    if (logoJudged) it.bitmap?.let { bitmap -> TvTitleLogoDetailsLooks.putBackdrop(imageUrl, bitmap.asAndroidBitmap()) }
+                    if (logoJudged) it.bitmap?.let { bitmap -> TvTitleLogoDetailsLooks.putBackdrop(imageUrl, bitmap) }
                     onSuccess(it)
                 },
             )
@@ -3781,7 +3780,7 @@ fun TvHeroZoomLayer() {
     // 放大途中按返回: 快段里真页还扣着没组合 (holdPlaceholder), 它那条缩回处理还不在, 由这一层接 —— 同样缩回列表页 hero 框.
     // 起跑前 (图还在加载) 列表页还照常画着, 不拦, 照常出栈淡出
     val navigator = LocalNavigator.current
-    BackHandler(enabled = session.started) {
+    BackHandlerWithGesture(enabled = session.started) {
         if (TvHeroZoomHandoff.beginShrink(session.subjectId, session.entryKey) { navigator.popBackStack() }) {
             zoomLogger.info { "Details back: shrink begin (during zoom)" }
         } else {
@@ -4272,7 +4271,7 @@ private fun Modifier.tvDetailsPrewarm(active: () -> Boolean, topInRoot: MutableF
             if (active() && !top.isNaN()) {
                 translationY = -top
                 alpha = 0.01f
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                compositingStrategy = TvModulateAlphaCompositing
             }
         }
 
@@ -4645,7 +4644,7 @@ private class TvDetailsPager(
         val shown = if (TvPolishFlags.pagerSkipOffscreen) shownFraction(index, outgoing, slide, rise, size.height) else 1f
         if (shown <= 0f) return@with
         // 只露出一截的页 (目标页底下露着标题的下一页): 逐条绘制乘透明度, 不为这一截建整页的离屏层
-        if (shown < TV_HERO_SWAP_LAYER_MIN_SHOWN) compositingStrategy = CompositingStrategy.ModulateAlpha
+        if (shown < TV_HERO_SWAP_LAYER_MIN_SHOWN) compositingStrategy = TvModulateAlphaCompositing
         // 本轮曲线给出的透明度 (离开方早早淡出 / 进入方稍晚淡入); 有续接值时按单调方向取,
         // 离开方只准更淡、进入方只准更浓, 连按时不会闪回 (见 alphaFrom)
         //
@@ -4954,13 +4953,14 @@ private fun tvGlassColor(alpha: Float = TV_GLASS_ALPHA): Color = glassContainerC
 
 /**
  * 收藏圆钮: 平时只显示当前收藏状态的图标, 聚焦时横向展开状态文字.
- * 点击弹出五态收藏菜单 (DropdownMenu); 设为"看过"时弹出"同时标记所有剧集"对话框.
+ * 点击弹出五态收藏菜单 (DropdownMenu), 第一项同长按海报的菜单是「订阅 / 取消订阅」; 设为"看过"时弹出"同时标记所有剧集"对话框.
  */
 @Composable
 private fun TvCollectionCapsule(
     presentation: EditableSubjectCollectionTypeState.Presentation,
     actions: SubjectCollectionTypeEditActions,
     subjectId: Int,
+    title: String,
     modifier: Modifier = Modifier,
 ) {
     EditableSubjectCollectionTypeDialogsHost(presentation, actions)
@@ -4987,15 +4987,18 @@ private fun TvCollectionCapsule(
         )
         val scope = rememberCoroutineScope()
         val toaster = LocalToaster.current
+        val hereFlow = LocalTvSubscribeFlow.current
         EditCollectionTypeDropDown(
             currentType = if (rewatch.rewatching) null else type,
             expanded = dropdownExpanded,
             onDismissRequest = { dropdownExpanded = false },
             onClick = {
                 scope.launch {
-                    actions.setSelfCollectionType(it.type)?.let(toaster::showLoadError)
+                    hereFlow.changeCollectionHere(subjectId, title, toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError)
                 }
             },
+            // 订阅详情 (单独一页) 只从这里进 (长按海报、播放器的收藏钮不出)
+            leadingItems = { TvSubscribeMenuItem(subjectId, title, onDismissRequest = { dropdownExpanded = false }) },
             trailingItems = { TvRewatchMenuItem(rewatch, type, onDismissRequest = { dropdownExpanded = false }) },
         )
     }
@@ -5131,7 +5134,6 @@ private fun TvHeroBlock(
     selfInfo: SelfInfoUiState,
     onPlay: (episodeId: Int) -> Unit,
     onClickLogin: () -> Unit,
-    onClickOpenExternal: () -> Unit,
     horizontalPadding: Dp,
     /** 作用于 Hero 区主操作按钮 (播放) 本体: 页面挂 HERO_PLAY 锚点请求器与到位确认. */
     primaryButtonModifier: Modifier,
@@ -5147,6 +5149,10 @@ private fun TvHeroBlock(
     onLongPressPlay: (() -> Unit)? = null,
     /** 收藏钮右侧的"选集"圆钮 (含锚定其下的网格菜单), 由调用方注入. */
     episodeGridCapsule: @Composable () -> Unit = {},
+    /** 选集之后的「订阅详情」圆钮 (订阅着时出), 由调用方注入 (回程落点挂在页面的调度器上). */
+    subscribeDetailCapsule: @Composable () -> Unit = {},
+    /** 作用于「反馈」圆钮: 「订阅详情」圆钮不在了时它接替那个位置, 回程落点挂在页面的调度器上. */
+    feedbackModifier: Modifier = Modifier,
     /** 展示用简介 (Bangumi 全外文时已替换为 TMDB 中文); 默认用原文. */
     displaySummary: String = info.summary,
     /** 作用于大标题本体: 放大转场时从列表页的位置平移过来 (见 tvHeroZoomTitleShift). */
@@ -5229,17 +5235,15 @@ private fun TvHeroBlock(
                 }
             }
             if (!hasBackdrop) {
-                AsyncImage(
+                TvDetailsCoverImage(
                     info.imageLarge,
-                    contentDescription = null,
+                    info.subjectId,
                     Modifier
                         .fillMaxHeight()
                         .padding(bottom = 16.dp)
                         .aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
                         .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
                     onSuccess = onCoverImageSuccess,
-                    downsampleLongEdgePx = rememberNsfwPolicy().coverDownsample(info.subjectId),
                 )
             }
         }
@@ -5258,7 +5262,7 @@ private fun TvHeroBlock(
                 Modifier.zIndex(1f).width(IntrinsicSize.Max),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 上: 圆钮行 — 收藏 + 选集 + 在 Bangumi 打开 (原右上角按钮; TV 上仅详情页有该操作).
+                // 上: 圆钮行 — 收藏 + 选集 + 订阅详情 (订阅着时) + 反馈.
                 // 间距 8dp: M3 图标按钮排布的标准相邻间距 (容器即聚焦填充, 不会互相贴上)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -5274,15 +5278,11 @@ private fun TvHeroBlock(
                             },
                         )
                     } else {
-                        TvCollectionCapsule(uiState.collectionTypeEdit, state, state.subjectId)
+                        TvCollectionCapsule(uiState.collectionTypeEdit, state, state.subjectId, uiState.displayName)
                     }
                     // 选集快速跳转 (圆钮 + 下拉网格), 样式与相邻圆钮一致
                     episodeGridCapsule()
-                    TvCapsuleButton(
-                        onClick = onClickOpenExternal,
-                        icon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                        label = { Text("Bangumi", softWrap = false) },
-                    )
+                    subscribeDetailCapsule()
                     // 反馈: 标题 logo 不对 / 对应的作品不对 (见 TvSubjectFeedbackDialog)
                     var feedbackOpen by remember { mutableStateOf(false) }
                     TvCapsuleButton(
@@ -5290,7 +5290,7 @@ private fun TvHeroBlock(
                         icon = { Icon(Icons.Outlined.Feedback, contentDescription = null) },
                         label = { Text(stringResource(Lang.subject_details_tv_feedback), softWrap = false) },
                         // 弹窗是独立窗口, 关掉后焦点还回这颗钮
-                        modifier = Modifier.restoreFocusAfter(feedbackOpen),
+                        modifier = Modifier.restoreFocusAfter(feedbackOpen).then(feedbackModifier),
                     )
                     if (feedbackOpen) {
                         TvSubjectFeedbackDialog(info.subjectId, info.displayName, info.name) { feedbackOpen = false }
@@ -5432,14 +5432,12 @@ private fun TvEmbeddedHeroPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (info.imageLarge.isNotBlank()) {
-                AsyncImage(
+                TvDetailsCoverImage(
                     info.imageLarge,
-                    contentDescription = null,
+                    info.subjectId,
                     Modifier.fillMaxWidth()
                         .aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
                         .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
-                    downsampleLongEdgePx = rememberNsfwPolicy().coverDownsample(info.subjectId),
                 )
             }
             // 三个统计单元均匀摊开, 首末单元与海报左右边界对齐;
@@ -5639,7 +5637,7 @@ private const val TV_EMBEDDED_STATS_TEXT_SCALE = 1f
  * 番名下面那行的另一个名字: 番名是原名时是中文名, 否则 (中文名或 TMDB 标题, 见 [tvTitle]) 是原名; 两个一样或另一个没有时为 null.
  */
 @Composable
-private fun SubjectInfo.tvSecondaryName(): String? {
+internal fun SubjectInfo.tvSecondaryName(): String? {
     val title = tvTitle()
     val other = if (title == name) nameCn else name
     return other.takeIf { it.isNotBlank() && it != title }

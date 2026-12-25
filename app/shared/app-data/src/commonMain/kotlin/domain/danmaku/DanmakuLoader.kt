@@ -38,6 +38,7 @@ import me.him188.ani.danmaku.api.provider.DanmakuProviderId
 import me.him188.ani.utils.coroutines.SingleTaskExecutor
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
+import me.him188.ani.utils.coroutines.flows.FailedReadRetry
 
 /**
  * A general danmaku loader, that fetches danmaku from the network and cache and provides a [Flow] of [DanmakuCollection]
@@ -84,7 +85,26 @@ class DanmakuLoaderImpl internal constructor(
     @Volatile
     private var currentRequestKey: DanmakuRequestKey? = null
 
-    private val originalFetchResultFlow = requestFlow.distinctUntilChanged().transformLatest { request ->
+    /** 每 +1 一次, 当前这一集重新取一次弹幕. */
+    private val fetchRetries = MutableStateFlow(0)
+
+    /** 最近一次从网上取弹幕有服务失败了. */
+    @Volatile
+    private var remoteFetchFailed = false
+
+    init {
+        // 没取完的也算: 断网时开始的请求可能恢复后才超时
+        flowScope.launch {
+            FailedReadRetry.onRequest {
+                if (remoteFetchFailed || danmakuLoadingStateFlow.value == DanmakuLoadingState.Loading) {
+                    remoteFetchFailed = false
+                    fetchRetries.update { it + 1 }
+                }
+            }
+        }
+    }
+
+    private val originalFetchResultFlow = combine(requestFlow.distinctUntilChanged(), fetchRetries) { request, _ -> request }.transformLatest { request ->
         emit(null) // 每次更换 mediaFetchSession 时 (ep 变更), 首先清空历史弹幕
 
         if (request == null) {
@@ -97,20 +117,28 @@ class DanmakuLoaderImpl internal constructor(
                 val fetchRequest = request.toFetchRequest()
                 var localResult: List<DanmakuFetchResult>? = null
                 var remoteCanReplaceLocal = false
+                var latestRemote = emptyList<DanmakuFetchResult>()
                 launch(start = CoroutineStart.ATOMIC) {
                     val result = fetchFromLocal(fetchRequest).first()
                     localResult = result
                     if (!remoteCanReplaceLocal && result.hasDisplayableDanmakus()) {
-                        emit(result)
+                        emit(result + latestRemote.importedOnly())
                         danmakuLoadingStateFlow.value = DanmakuLoadingState.Success
                     }
                 }
                 launch {
-                    val result = fetchFromAllRemotes(fetchRequest).first()
-                    danmakuLoadingStateFlow.value = DanmakuLoadingState.Success
-                    remoteCanReplaceLocal = result.canReplaceLocalCache()
-                    if (remoteCanReplaceLocal || !localResult.hasDisplayableDanmakus()) {
-                        emit(result)
+                    // 各来源回来一个发一次, 结果是累积的
+                    fetchFromAllRemotes(fetchRequest).collect { result ->
+                        danmakuLoadingStateFlow.value = DanmakuLoadingState.Success
+                        latestRemote = result
+                        remoteFetchFailed = result.any { it.matchInfo.fetchFailed }
+                        remoteCanReplaceLocal = result.withoutImported().canReplaceLocalCache()
+                        if (remoteCanReplaceLocal || !localResult.hasDisplayableDanmakus()) {
+                            emit(result)
+                        } else if (result.importedOnly().isNotEmpty()) {
+                            // 本地缓存还留着, 导入的弹幕也要显示
+                            emit(localResult.orEmpty() + result.importedOnly())
+                        }
                     }
                 }
             }

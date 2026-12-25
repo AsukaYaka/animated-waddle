@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.mediasource.search
 
+import kotlinx.coroutines.CancellationException
 import me.him188.ani.app.domain.media.selector.filter.ExactSubjectNames
 import me.him188.ani.app.domain.media.selector.filter.SeasonNumberConflict
 import me.him188.ani.app.domain.mediasource.MediaListFilter
@@ -27,6 +28,7 @@ import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.logging.warn
 
 /**
  * 一次查询里非 BT 数据源 (网页、规则、JSON API、直连 API、网盘) 共用的搜索计划:
@@ -133,7 +135,8 @@ class SubjectSearchPlan private constructor(private val request: MediaFetchReque
     /**
      * 按标题原样找的站点的关键词链: 站点拿整段字符串比标题, 名字里的季号与副标题常与分享上的写法不一样, 所以
      * - 主关键词是各名字的主标题 ([TitleForms.mainTitle]: 去掉季号与副标题), 前 [count] 个, 比较写法 ([TitleForms.compact]) 相同的只留一个;
-     * - 回退关键词依次是: 主标题的另外写法 ([KeywordKind.WRITING]: 去掉装饰符号、再去掉中日文之间的空格, 原样搜不到时紧接着它试)、
+     * - 回退关键词依次是: 主标题的另外写法 ([KeywordKind.WRITING]: 去掉装饰符号、再去掉中日文之间的空格, 再只留第一段 ([leadingSegmentOf]),
+     *   原样搜不到时紧接着它试)、
      *   第一个副标题、最长的系列名 (搜出整个系列, 由数据源挑出这一部)、其余副标题 (繁体、原文的写法)、请求里的别的回退关键词 (港台译名之类) 的主标题.
      *   比较写法与某个主关键词相同的不再搜; 写法以外的都要够长 ([TitleForms.isDistinctive]): 站点按整段找, 短词搜出来的多是别的番.
      */
@@ -153,11 +156,14 @@ class SubjectSearchPlan private constructor(private val request: MediaFetchReque
             }
             fallback[keyword.keyword] = keyword
         }
+        val seriesCompacts = hints.seriesNames.mapTo(HashSet(), TitleForms::compact)
         for (name in primary) {
             val plain = TitleForms.withoutDecorations(name.keyword)
             for (writing in listOf(plain, TitleForms.withoutSpacesBetweenCjk(plain))) {
                 if (writing != name.keyword) add(SearchKeyword(writing, writing, KeywordKind.WRITING, writingOf = name.name))
             }
+            leadingSegmentOf(plain)?.takeIf { TitleForms.compact(it) !in seriesCompacts && searched.add(TitleForms.compact(it)) }
+                ?.let { add(SearchKeyword(it, it, KeywordKind.WRITING, writingOf = name.name)) }
         }
         val subtitleKeywords = subtitles.map { SearchKeyword(it, it, KeywordKind.SUBTITLE) }
         subtitleKeywords.take(1).forEach(::add)
@@ -168,6 +174,17 @@ class SubjectSearchPlan private constructor(private val request: MediaFetchReque
             if (TitleForms.compact(main).length >= MIN_LITERAL_KEYWORD_LENGTH) add(SearchKeyword(main, main, kindOf(name)))
         }
         return SearchKeywords(primary, fallback.values.toList())
+    }
+
+    /**
+     * 按标题原样找时名字 [name] 的第一段 (第一个空格之前): 站点常把几段的顺序换过来写 (条目「飙马野郎 JOJO的奇妙冒险 第一赛段」,
+     * 分享上「JOJO的奇妙冒险 飙马野郎」), 整个名字原样搜不到, 只搜第一段才搜得到. 只有一段、第一段没有中日文 (英文的第一个词多是常用词)
+     * 或不够长 ([TitleForms.isDistinctive]) 时为 null; 是系列名的由调用方去掉 (系列名另外搜).
+     */
+    private fun leadingSegmentOf(name: String): String? {
+        val segments = name.split(SPACES).filter { it.isNotBlank() }
+        if (segments.size < 2) return null
+        return segments.first().takeIf { TitleForms.containsCjk(it) && TitleForms.isDistinctive(TitleForms.compact(it)) }
     }
 
     /** 请求的回退关键词 [name] 是系列名还是这一部别的叫法. */
@@ -182,11 +199,30 @@ class SubjectSearchPlan private constructor(private val request: MediaFetchReque
     private val names: TitleIdentity get() = AnimeNames.identityOf(request)
 
     /**
-     * 站点上叫 [name] 的条目 (页名、分享标题) 与这一部的关系, 见 [SubjectMatch].
-     * 名字表认出是别的作品、或只含着本条目太短的名字的不是 ([TitleIdentity.rejectsPageTitle]).
+     * 等这一部的认部算好, 判页名 ([identify]) 之前调. 开播时十几个源同时读到搜索缓存、搜到结果, [identify] 不能挂起,
+     * 正巧有人在算时会自己再算一份 (每份都要扫一遍整张名字表, 电视上约一秒), 占满 `Dispatchers.Default`, 别的协程全排在后面.
+     * 这里出错只记一下: [identify] 那里还会再算, 照原样报错.
      */
-    fun identify(name: String): SubjectMatch =
-        if (names.rejectsPageTitle(name)) SubjectMatch.OTHER else nameRules.identify(name)
+    suspend fun awaitIdentity() {
+        try {
+            AnimeNames.awaitIdentityOf(request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn(e) { "Failed to build the identity of ${ownNames.firstOrNull()}" }
+        }
+    }
+
+    /**
+     * 站点上叫 [name] 的条目 (页名、分享标题) 与这一部的关系, 见 [SubjectMatch].
+     * 名字表认出是别的作品、或只含着本条目太短的名字的不是 ([TitleIdentity.rejectsPageTitle]);
+     * 本条目所依附的本篇的页 ([MediaFetchNameHints.hostWork]) 说不准: 本条目可能放在那页上 (见 [isHostPage]).
+     */
+    fun identify(name: String): SubjectMatch = when {
+        hints.hostWork?.isHostPage(name) == true -> SubjectMatch.MAYBE
+        names.rejectsPageTitle(name) -> SubjectMatch.OTHER
+        else -> nameRules.identify(name)
+    }
 
     /** 选择器定精确匹配的名字规则 (资源的条目名与这一部的名字算不算同一个); 首播年份按最早播出的一集 */
     private val exactNames by lazy {
@@ -224,9 +260,39 @@ class SubjectSearchPlan private constructor(private val request: MediaFetchReque
      * 自动匹配要打开的站点条目: 是这一部的在前 ([preferShorterName] 时其中名字短的在前, 搜「第一季」时不先开「第二季」), 说不准的随后 (保持站点的顺序),
      * 不是的不开 (选择器反正会排除, 打开只是多发请求). 名字写明是别的季的排到最后: 照样打开, 只是不挡在这一季的页前面
      * (几页同时开时, 这一季的页先到就能先选).
+     *
+     * [openTranslated] (数据源打开条目页后读得到页面标题时给 true): 这一部只有原名、站点只给中文译名的页 ([isTranslatedPage]) 也开, 排在最后, 最多 [TranslatedPages.MAX_PAGES_PER_SEARCH] 个;
+     * 打开后由数据源按页面标题再认 ([nameAfterPageTitles]).
      */
-    fun <T> pagesToOpen(pages: List<T>, preferShorterName: Boolean, nameOf: (T) -> String): List<T> =
-        ownSeasonFirst(judgedPagesToOpen(pages, preferShorterName, nameOf), nameOf)
+    fun <T> pagesToOpen(pages: List<T>, preferShorterName: Boolean, openTranslated: Boolean = false, nameOf: (T) -> String): List<T> =
+        ownSeasonFirst(judgedPagesToOpen(pages, preferShorterName, nameOf), nameOf) +
+            (if (openTranslated) translatedPagesToOpen(pages, nameOf) else emptyList())
+
+    private fun <T> translatedPagesToOpen(pages: List<T>, nameOf: (T) -> String): List<T> =
+        pages.filter { isTranslatedPage(nameOf(it)) }.take(TranslatedPages.MAX_PAGES_PER_SEARCH).also { opened ->
+            if (opened.isNotEmpty()) logger.info { "Opening ${opened.map(nameOf)} for ${ownNames.firstOrNull()} to check the page titles: the subject has no Chinese name" }
+        }
+
+    /** 这一部没有中文名 ([TranslatedPages.isChineseTitle]): 名字全是原名 (日文、英文) */
+    private val hasNoChineseName: Boolean by lazy { ownNames.isNotEmpty() && ownNames.none(TranslatedPages::isChineseTitle) }
+
+    /**
+     * 站点上叫 [name] 的条目是这一部的中文译名也说不定 ([TranslatedPages]): 这一部没有中文名, [name] 是中文的,
+     * [identify] 判「不是」只因名字对不上 (名字表、季号、同系列别的作品都没说是别的作品).
+     */
+    internal fun isTranslatedPage(name: String): Boolean =
+        hasNoChineseName && TranslatedPages.isChineseTitle(name) && hints.hostWork?.isHostPage(name) != true &&
+            !names.rejectsPageTitle(name) && nameRules.isOnlyNameMismatch(name)
+
+    /**
+     * 条目页的标题 [title] 点名的是这一部: 含着这一部某个够长的名字 ([TitleForms.isDistinctive], 按 [TitleForms.compact] 比),
+     * 名字表、季号、同系列别的作品都没说是别的作品.
+     */
+    internal fun pageTitleNamesThisSubject(title: String): Boolean {
+        if (names.rejectsPageTitle(title) || nameRules.namesOtherWork(title)) return false
+        val compactTitle = TitleForms.compact(title)
+        return ownNames.any { name -> TitleForms.compact(name).let { TitleForms.isDistinctive(it) && it in compactTitle } }
+    }
 
     private fun <T> ownSeasonFirst(pages: List<T>, nameOf: (T) -> String): List<T> {
         val season = DriveSubjectSeason.declaredIn(ownNames, aliases = false) ?: 1
@@ -401,22 +467,36 @@ internal class SelectorNameRules(
     private val context = MediaListFilterContext(ownNames.toSet(), EpisodeSort("1"), null, null)
     private val ownNotAnime = ownNames.any(NotAnimeMarkers::isNotAnime)
 
-    fun identify(name: String): SubjectMatch {
-        if (ownNames.isEmpty()) return SubjectMatch.MAYBE
-        // 真人作品、短剧 (「【2019日影】…」) 不是这一部, 条目自己就是的除外
-        if (!ownNotAnime && NotAnimeMarkers.isNotAnime(name)) return SubjectMatch.OTHER
-        val normalized = MediaListFilters.normalizeForCompare(name).lowercase()
-        if (normalized in ownNormalized) return SubjectMatch.OWN
-        if (seriesNumbered && MediaListFilters.nameForSeasonlessCompare(name) in seasonless) return SubjectMatch.MAYBE
-        if (!splitSeason) {
-            if (conflict?.let { it.isOtherSeason(name) || it.isSeasonlessEarlierSeason(name) } == true) return SubjectMatch.OTHER
-            val simplified = MediaListFilters.normalizeForCompare(name.replace(SEASON_TAILING, "\$1")).lowercase()
-            if (normalized in otherNormalized || simplified in otherNormalized) return SubjectMatch.OTHER
-        }
-        if (nameMatches(name)) return SubjectMatch.OWN
-        if (nameMatches("$name OVA") || splitSeason) return SubjectMatch.MAYBE
-        return SubjectMatch.OTHER
+    fun identify(name: String): SubjectMatch = when (judge(name)) {
+        Verdict.OWN -> SubjectMatch.OWN
+        Verdict.MAYBE -> SubjectMatch.MAYBE
+        Verdict.OTHER_WORK, Verdict.NAME_MISMATCH -> SubjectMatch.OTHER
     }
+
+    /** [identify] 判「不是」只因名字对不上: 没写明是别的季、真人作品或短剧, 也不与同系列别的作品同名. */
+    fun isOnlyNameMismatch(name: String): Boolean = judge(name) == Verdict.NAME_MISMATCH
+
+    /** [name] 写明是别的作品: 别的季、真人作品或短剧、与同系列别的作品同名. */
+    fun namesOtherWork(name: String): Boolean = judge(name) == Verdict.OTHER_WORK
+
+    private fun judge(name: String): Verdict {
+        if (ownNames.isEmpty()) return Verdict.MAYBE
+        // 真人作品、短剧 (「【2019日影】…」) 不是这一部, 条目自己就是的除外
+        if (!ownNotAnime && NotAnimeMarkers.isNotAnime(name)) return Verdict.OTHER_WORK
+        val normalized = MediaListFilters.normalizeForCompare(name).lowercase()
+        if (normalized in ownNormalized) return Verdict.OWN
+        if (seriesNumbered && MediaListFilters.nameForSeasonlessCompare(name) in seasonless) return Verdict.MAYBE
+        if (!splitSeason) {
+            if (conflict?.let { it.isOtherSeason(name) || it.isSeasonlessEarlierSeason(name) } == true) return Verdict.OTHER_WORK
+            val simplified = MediaListFilters.normalizeForCompare(name.replace(SEASON_TAILING, "\$1")).lowercase()
+            if (normalized in otherNormalized || simplified in otherNormalized) return Verdict.OTHER_WORK
+        }
+        if (nameMatches(name)) return Verdict.OWN
+        if (nameMatches("$name OVA") || splitSeason) return Verdict.MAYBE
+        return Verdict.NAME_MISMATCH
+    }
+
+    private enum class Verdict { OWN, MAYBE, OTHER_WORK, NAME_MISMATCH }
 
     private fun nameMatches(name: String): Boolean = with(context) {
         MediaListFilters.ContainsSubjectName.applyOn(

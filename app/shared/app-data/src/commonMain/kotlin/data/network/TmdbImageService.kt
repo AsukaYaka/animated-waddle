@@ -47,6 +47,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -56,7 +57,7 @@ import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.foundation.withValue
 import me.him188.ani.app.domain.settings.NetworkTroubleBeacon
-import me.him188.ani.app.platform.currentAniBuildConfig
+import me.him188.ani.app.platform.RemoteAppConfig
 import me.him188.ani.datasources.bangumi.BangumiApiProvider
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.logging.info
@@ -377,7 +378,7 @@ class TmdbImageService(
      * 测试, 能导日志的场合就不必再来第二轮 (见 [logApiOutcome]).
      */
     suspend fun testApiConnection(): Boolean = withContext(ioDispatcher) {
-        val token = currentAniBuildConfig.tmdbApiToken
+        val token = RemoteAppConfig.tmdbApiToken
         if (token.isBlank()) {
             // 不打这条的话, "这个包没配 token" 和 "网络不通" 在日志里长得一模一样 (都是静默失败)
             logger.warn { "TMDB API test: FAILED — no API token in this build" }
@@ -629,7 +630,7 @@ class TmdbImageService(
         // 表里没有: 这次运行里搜过没找到的不再搜 (见 [localBackdropMisses])
         val missHadHints = synchronized(resolvedLock) { localBackdropMisses[subjectId] }
         if (missHadHints != null && (missHadHints || hints == TmdbMatchHints.Empty)) return null
-        if (currentAniBuildConfig.tmdbApiToken.isBlank() || originalName.isBlank()) return null
+        if (RemoteAppConfig.tmdbApiToken.isBlank() || originalName.isBlank()) return null
         val task = backdropInFlightLock.withLock {
             backdropInFlight[subjectId] ?: resolveScope.async {
                 try {
@@ -656,7 +657,7 @@ class TmdbImageService(
             entry.backdropPath != null -> MapBackdrop("$IMAGE_BASE_URL${entry.backdropPath}")
             ref == null -> MapBackdrop(null)
             // 人工修正只给了条目没给图: 要请求一次那个条目的图片列表
-            currentAniBuildConfig.tmdbApiToken.isBlank() -> return null
+            RemoteAppConfig.tmdbApiToken.isBlank() -> return null
             else -> try {
                 MapBackdrop(heroBackdropPathOf(TmdbMediaRef(ref.type, ref.id))?.let { "$IMAGE_BASE_URL$it" })
             } catch (e: CancellationException) {
@@ -676,7 +677,7 @@ class TmdbImageService(
     /** 选图规则同 [heroBackdropPath]: 票数最高的无字幕那张; 一张无字幕的都没有就取第一张. */
     private suspend fun heroBackdropPathOf(ref: TmdbMediaRef): String? = client.use {
         val body = getApi("/${ref.type}/${ref.id}/images") {
-            bearerAuth(currentAniBuildConfig.tmdbApiToken)
+            bearerAuth(RemoteAppConfig.tmdbApiToken)
             shortConnectTimeout()
         }.bodyAsText()
         val backdrops = json.decodeFromString(TmdbImagesResponse.serializer(), body).backdrops
@@ -797,7 +798,7 @@ class TmdbImageService(
             synchronized(resolvedLock) { allBackdropsFromMap[subjectId] }?.let { return@withContext it }
             // 表里确认没有对应: 不要 token 也知道没有
             val ref = mapEntry.backdrop ?: return@withContext emptyList()
-            if (currentAniBuildConfig.tmdbApiToken.isBlank()) return@withContext emptyList()
+            if (RemoteAppConfig.tmdbApiToken.isBlank()) return@withContext emptyList()
             val urls = try {
                 fetchAllBackdropUrls(TmdbMediaRef(ref.type, ref.id))
             } catch (e: CancellationException) {
@@ -811,7 +812,7 @@ class TmdbImageService(
             return@withContext urls
         }
 
-        if (currentAniBuildConfig.tmdbApiToken.isBlank() || originalName.isBlank()) return@withContext emptyList()
+        if (RemoteAppConfig.tmdbApiToken.isBlank() || originalName.isBlank()) return@withContext emptyList()
         // 表里没有: 本机只存找到的; 这次运行里搜过没找到的不再搜 (见 [localBackdropMisses])
         readCache().allBackdrops[subjectId]?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
         if (synchronized(resolvedLock) { subjectId in localAllBackdropsMisses }) return@withContext emptyList()
@@ -966,7 +967,7 @@ class TmdbImageService(
                 return@withContext cached.logo
             }
         }
-        if (currentAniBuildConfig.tmdbApiToken.isBlank()) {
+        if (RemoteAppConfig.tmdbApiToken.isBlank()) {
             // 没有 token 查不了: 记成「没有」(只在本次运行里), 页面不必等它
             resolvedTitleLogos[key] = null
             return@withContext null
@@ -1005,7 +1006,7 @@ class TmdbImageService(
         activeAsOfDate: String? = null,
         hints: TmdbMatchHints = TmdbMatchHints.Empty,
     ): TmdbTitleLogoCandidates? = withContext(ioDispatcher) {
-        if (disabledByUser || currentAniBuildConfig.tmdbApiToken.isBlank()) return@withContext null
+        if (disabledByUser || RemoteAppConfig.tmdbApiToken.isBlank()) return@withContext null
         try {
             val (mapEntry, mapRef) = titleLogoMapRef(subjectId)
             if (mapEntry != null && mapRef == null) return@withContext null
@@ -1059,7 +1060,7 @@ class TmdbImageService(
         allLanguages: Boolean = false,
     ): Pair<String, List<TmdbLogoCandidate>> =
         client.use {
-            val token = currentAniBuildConfig.tmdbApiToken
+            val token = RemoteAppConfig.tmdbApiToken
             val lang = language ?: run {
                 val detail = getApi("/${ref.type}/${ref.id}") {
                     bearerAuth(token)
@@ -1089,7 +1090,7 @@ class TmdbImageService(
     /** `/{type}/{id}/images` 的全部 backdrop 路径 (TMDB 已按投票排序). */
     private suspend fun fetchBackdropPaths(ref: TmdbMediaRef): List<String> = client.use {
         val body = getApi("/${ref.type}/${ref.id}/images") {
-            bearerAuth(currentAniBuildConfig.tmdbApiToken)
+            bearerAuth(RemoteAppConfig.tmdbApiToken)
             shortConnectTimeout()
         }.bodyAsText()
         json.decodeFromString(TmdbImagesResponse.serializer(), body).backdrops.mapNotNull { it.filePath }
@@ -1115,9 +1116,9 @@ class TmdbImageService(
      *
      * @param language TMDB 语言码 (如 `zh-CN`), 决定简介语言.
      * @param newestWantedAirDate 调用方希望缓存覆盖到的最新播出日期 (`YYYY-MM-DD`).
-     *   缓存是按条目永久保存的, 连载番早先拉取的缓存不含之后新播的集; 传入此参数后,
-     *   若缓存最新日期落后于它 (超出 ±1 天匹配容差), 经 [stillsRefreshGate] 放行
-     *   (进程内每条目最多一次, 防 TMDB 自身滞后时反复空拉) 重取一次.
+     *   缓存是按条目永久保存的, 连载番早先拉取的缓存里之后新播的集没有图; 传入此参数后,
+     *   若缓存里有图的最新日期落后于它 (规则见 [TmdbEpisodeStills.stillsNeedRefresh]), 经 [stillsRefreshGate] 放行
+     *   (进程内每条目最多一次, 防 TMDB 自身滞后时反复空拉) 重取一次. 对应表里这个条目的逐集对位变了也同样重取一次.
      * @param refreshAiring 调用方要用播出情况 ([TmdbEpisodeStills.airing]): 缓存里的那份该重取时
      *   (见 [TmdbEpisodeStills.airingNeedsRefresh]) 同样经 [stillsRefreshGate] 重取一次. 详情页在 Bangumi 算出「未开播」或一集都没录时才传 true.
      */
@@ -1133,7 +1134,7 @@ class TmdbImageService(
         hints: TmdbMatchHints = TmdbMatchHints.Empty,
         refreshAiring: Boolean = false,
     ): TmdbEpisodeStills? {
-        if (disabledByUser || currentAniBuildConfig.tmdbApiToken.isBlank() || originalName.isBlank()) {
+        if (disabledByUser || RemoteAppConfig.tmdbApiToken.isBlank() || originalName.isBlank()) {
             return TmdbEpisodeStills()
         }
         // 同 (subjectId, language) 的并发调用合流到同一个任务上, 见 [episodeStillsInFlight].
@@ -1175,7 +1176,9 @@ class TmdbImageService(
                 ?.takeIf { mapEntry == null || it.mapRef == mapEntry.stillsBuildKey }
             if (cached != null) {
                 val refresh = stillsRefreshGate.shouldRefresh(subjectId) {
-                    (newestWantedAirDate != null && !cached.coversAirDate(newestWantedAirDate)) ||
+                    (newestWantedAirDate != null && cached.stillsNeedRefresh(newestWantedAirDate, tmdbToday())) ||
+                        // 表里的逐集对位随新播的集往后续 (`1-7:S1E1` → `1-8:S1E1`), 照旧的建的缓存对不上新播的集
+                        (mapEntry != null && cached.episodeMap != mapEntry.stillsEpisodes) ||
                         (refreshAiring && cached.airingNeedsRefresh(tmdbToday())) ||
                         // 文字部分 (本条目的简介与标题、单集名) 按旧规则建的缓存 (见 [TmdbEpisodeStills.textVersion]) 重取一次,
                         // 取不到照用旧的
@@ -1272,7 +1275,7 @@ class TmdbImageService(
             TmdbMovieDetail.serializer(),
             getApi("/movie/$movieId") {
                 parameter("language", language)
-                bearerAuth(currentAniBuildConfig.tmdbApiToken)
+                bearerAuth(RemoteAppConfig.tmdbApiToken)
                 shortConnectTimeout()
             }.bodyAsText(),
         )
@@ -1325,7 +1328,7 @@ class TmdbImageService(
         return runCatching {
             client.use {
                 val body = getApi("/$type/$id/images") {
-                    bearerAuth(currentAniBuildConfig.tmdbApiToken)
+                    bearerAuth(RemoteAppConfig.tmdbApiToken)
                     shortConnectTimeout()
                 }.bodyAsText()
                 json.decodeFromString(TmdbImagesResponse.serializer(), body).backdrops
@@ -1422,7 +1425,7 @@ class TmdbImageService(
         hints: TmdbMatchHints,
         mapEntry: TmdbSubjectMapEntry?,
     ): TmdbEpisodeStills = client.use {
-        val token = currentAniBuildConfig.tmdbApiToken
+        val token = RemoteAppConfig.tmdbApiToken
         if (mapEntry != null) {
             stillsFromMap(subjectId, originalName, language, token, subjectYear, subjectAirDate, hints, mapEntry)
                 ?.let { return@use it }
@@ -2513,7 +2516,7 @@ class TmdbImageService(
             // alternative_titles 里 (见 [searchChineseBackdrop]). 其余搜索一律不传,
             // 保持 name/title 为 en-US —— 现有的逐字同名判据依赖这个口径.
             language?.let { parameter("language", it) }
-            bearerAuth(currentAniBuildConfig.tmdbApiToken)
+            bearerAuth(RemoteAppConfig.tmdbApiToken)
             shortConnectTimeout()
         }.bodyAsText()
         json.decodeFromString(TmdbSearchResponse.serializer(), body).results
@@ -2578,7 +2581,7 @@ class TmdbImageService(
 
     private suspend fun fetchAlternativeTitles(id: Int, type: String): List<String> = client.use {
         val body = getApi("/$type/$id/alternative_titles") {
-            bearerAuth(currentAniBuildConfig.tmdbApiToken)
+            bearerAuth(RemoteAppConfig.tmdbApiToken)
             shortConnectTimeout()
         }.bodyAsText()
         val parsed = json.decodeFromString(TmdbAlternativeTitles.serializer(), body)
@@ -2614,7 +2617,7 @@ class TmdbImageService(
                 getApi("/search/collection") {
                     parameter("query", query)
                     parameter("language", CHINESE_LANGUAGE)
-                    bearerAuth(currentAniBuildConfig.tmdbApiToken)
+                    bearerAuth(RemoteAppConfig.tmdbApiToken)
                     shortConnectTimeout()
                 }.bodyAsText(),
             )
@@ -2626,7 +2629,7 @@ class TmdbImageService(
                     TmdbCollectionDetail.serializer(),
                     getApi("/collection/$id") {
                         parameter("language", language)
-                        bearerAuth(currentAniBuildConfig.tmdbApiToken)
+                        bearerAuth(RemoteAppConfig.tmdbApiToken)
                         shortConnectTimeout()
                     }.bodyAsText(),
                 )
@@ -2717,7 +2720,7 @@ class TmdbImageService(
                 getApi("/search/collection") {
                     parameter("query", query)
                     parameter("language", "ja-JP")
-                    bearerAuth(currentAniBuildConfig.tmdbApiToken)
+                    bearerAuth(RemoteAppConfig.tmdbApiToken)
                     shortConnectTimeout()
                 }.bodyAsText(),
             )
@@ -2729,7 +2732,7 @@ class TmdbImageService(
                     TmdbCollectionDetail.serializer(),
                     getApi("/collection/$id") {
                         parameter("language", language)
-                        bearerAuth(currentAniBuildConfig.tmdbApiToken)
+                        bearerAuth(RemoteAppConfig.tmdbApiToken)
                         shortConnectTimeout()
                     }.bodyAsText(),
                 )
@@ -3317,6 +3320,9 @@ data class TmdbEpisodeStills(
 
         /** 见 [textVersion]. */
         const val TEXT_VERSION = 3
+
+        /** 一集播出多少天后, 取的时候还没有剧照就不再为它重取, 见 [stillsNeedRefresh]. */
+        const val STILL_WAIT_DAYS = 30
     }
 
     /**
@@ -3328,16 +3334,25 @@ data class TmdbEpisodeStills(
             byEpisodeNumber.values.any { it.stillUrl != null }
 
     /**
-     * 缓存是否已覆盖到播出日期 [date] (`YYYY-MM-DD`) 的分集.
-     * 留 1 天余量 (两边日期常差一天, 匹配侧容差 ±1): 缓存最新日期 >= date-1 即视为覆盖.
-     * 无任何按日期数据 (未匹配到剧/纯老番) 视为未覆盖, 由调用方的闸门限制重取频率.
+     * 缓存该不该为播出日期 [newestAired] (`YYYY-MM-DD`, 调用方最新已播的那一集) 重取.
+     *
+     * 按**有剧照的**最新日期算, 留 1 天余量 (两边日期常差一天, 匹配侧容差 ±1): 有图的最新日期 >= newestAired-1 即不用重取.
+     * TMDB 常提前列出整季各集的播出日, 图在播出后才补, 所以缓存里最新的日期说明不了新播的集有没有图.
+     *
+     * 没覆盖到时, 这两种也不重取 (取数日见 [TmdbAiring.fetchedOn], 没记的旧缓存照常重取):
+     * - 今天已经取过;
+     * - 取的时候这一集已播出 [STILL_WAIT_DAYS] 天以上: TMDB 那时还没有图, 多半一直不会有 (冷门番、只录了集数与日期的剧).
+     *
+     * 无任何按日期数据 (未匹配到剧 / 纯老番) 同样只看这两条; 每个进程每个条目最多一次, 由调用方的闸门限制.
      */
-    fun coversAirDate(date: String): Boolean {
-        val newestCached = byAirDate.keys.maxOrNull() ?: return false
-        val wantedMinusSlack = runCatching {
-            LocalDate.parse(date).minus(1, DateTimeUnit.DAY).toString()
-        }.getOrElse { date }
-        return newestCached >= wantedMinusSlack
+    fun stillsNeedRefresh(newestAired: String, today: LocalDate): Boolean {
+        val wanted = runCatching { LocalDate.parse(newestAired) }.getOrNull() ?: return false
+        val newestWithStill = byAirDate.entries
+            .filter { (_, episodes) -> episodes.any { it.stillUrl != null } }
+            .maxOfOrNull { it.key }
+        if (newestWithStill != null && newestWithStill >= wanted.minus(1, DateTimeUnit.DAY).toString()) return false
+        val fetchedOn = airing?.fetchedOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return true
+        return fetchedOn < today && fetchedOn < wanted.plus(STILL_WAIT_DAYS, DateTimeUnit.DAY)
     }
 
     /** 是否完全没有任何分集/剧集数据 (匹配失败或空剧). */

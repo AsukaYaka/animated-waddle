@@ -34,21 +34,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.a
+import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
+import me.him188.ani.app.ui.foundation.ifThen
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tvLongPressKey
 import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenu
 import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenuItem
 import me.him188.ani.app.ui.lang.Lang
@@ -56,12 +64,14 @@ import me.him188.ani.app.ui.lang.subject_episode_danmaku_rematch
 import me.him188.ani.app.ui.lang.subject_episode_danmaku_service_baha_short
 import me.him188.ani.app.ui.lang.subject_episode_danmaku_service_bilibili_short
 import me.him188.ani.app.ui.lang.subject_episode_danmaku_service_dandanplay_short
+import me.him188.ani.app.ui.lang.subject_episode_danmaku_service_imported_short
 import me.him188.ani.app.ui.lang.subject_episode_danmaku_time_shift_item
 import me.him188.ani.app.ui.lang.subject_episode_disable
 import me.him188.ani.app.ui.lang.subject_episode_enable
 import me.him188.ani.app.ui.lang.subject_episode_more_options
 import me.him188.ani.danmaku.api.DanmakuServiceId
 import me.him188.ani.danmaku.api.provider.DanmakuMatchMethod
+import me.him188.ani.danmaku.api.provider.Imported
 import me.him188.ani.utils.platform.format1f
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -93,6 +103,7 @@ fun DanmakuSourceChips(
     onAdjustShift: (DanmakuServiceId) -> Unit,
     modifier: Modifier = Modifier,
     firstItemModifier: Modifier = Modifier,
+    onMenuExpandedChanged: (Boolean) -> Unit = {},
 ) {
     FlowRow(
         modifier = modifier,
@@ -106,6 +117,7 @@ fun DanmakuSourceChips(
                     onToggle = { onToggleSource(sourceItem.serviceId, !sourceItem.enabled) },
                     onManualMatch = { onManualMatch(sourceItem.serviceId) },
                     onAdjustShift = { onAdjustShift(sourceItem.serviceId) },
+                    onMenuExpandedChanged = onMenuExpandedChanged,
                     modifier = if (index == 0) firstItemModifier else Modifier,
                 )
             }
@@ -119,23 +131,34 @@ private fun DanmakuSourceMenuAnchor(
     onToggle: () -> Unit,
     onManualMatch: () -> Unit,
     onAdjustShift: () -> Unit,
+    onMenuExpandedChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showDropdown by rememberSaveable { mutableStateOf(false) }
     val isAnimeko = sourceItem.serviceId == DanmakuServiceId.Animeko
     val moreOptionsText = stringResource(Lang.subject_episode_more_options)
+    // 纯遥控器: 长按开菜单, 短按照旧启停; 小三角只作提示, 不停焦点. 长按的连发没人接时 Compose 会当成「进入子项」, 把焦点送到小三角上
+    val remoteOnly = LocalAniUiBehavior.current.focusDrivenNavigation && !LocalTvTouchInputEnabled.current
+    val currentOnMenuExpandedChanged by rememberUpdatedState(onMenuExpandedChanged)
+    // 存成局部值: onDispose 跑的时候状态已经是新值, 直接读的话关菜单时收不回这一次上报
+    val menuOpen = showDropdown
+    DisposableEffect(menuOpen) {
+        if (menuOpen) currentOnMenuExpandedChanged(true)
+        onDispose { if (menuOpen) currentOnMenuExpandedChanged(false) }
+    }
     Box {
         FilterChip(
             selected = sourceItem.enabled,
             onClick = onToggle,
             modifier = modifier
+                .ifThen(remoteOnly) { tvLongPressKey(onLongPress = { showDropdown = true }, onShortPress = onToggle) }
                 .testTag("danmaku-source-${sourceItem.serviceId.value}"),
             label = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isAnimeko) 4.dp else (-4).dp),
                 ) {
-                    Text(if (sourceItem.count == 0) renderDanmakuServiceId(sourceItem.serviceId) else "${sourceItem.count}")
+                    DanmakuSourceChipLabel(sourceItem.serviceId, sourceItem.count)
 
                     Icon(
                         Icons.Outlined.ArrowDropDown,
@@ -143,6 +166,7 @@ private fun DanmakuSourceMenuAnchor(
                         modifier = Modifier
                             .offset(x = 8.dp)
                             .testTag("danmaku-source-menu-${sourceItem.serviceId.value}")
+                            .ifThen(remoteOnly) { focusProperties { canFocus = false } }
                             .clickable { showDropdown = true },
                     )
                 }
@@ -170,7 +194,9 @@ private fun DanmakuSourceMenuAnchor(
             onSetEnabled = { onToggle() },
             currentShiftMillis = sourceItem.shiftMillis,
             onClickAdjustShift = onAdjustShift,
-            onClickChange = onManualMatch.takeUnless { isAnimeko },
+            onClickChange = onManualMatch.takeUnless { isAnimeko || sourceItem.serviceId == DanmakuServiceId.Imported },
+            // 长按开的菜单: 吞掉这次按住的余波 (第一项就是启停, 不能被点掉)
+            modifier = Modifier.consumeHeldConfirmKey(enabled = remoteOnly),
             serviceId = sourceItem.serviceId,
         )
     }
@@ -292,7 +318,9 @@ private fun getDanmakuServiceIconInfo(serviceId: DanmakuServiceId): String {
         DanmakuServiceId.AcFun -> "Ac"
         DanmakuServiceId.Baha -> stringResource(Lang.subject_episode_danmaku_service_baha_short)
         DanmakuServiceId.Tucao -> "TC"
-        else -> "?"
+        DanmakuServiceId.Imported -> stringResource(Lang.subject_episode_danmaku_service_imported_short)
+        // 弹幕服务器: 来源 id 就是服务器名
+        else -> serviceId.value.take(1).uppercase()
     }
 }
 

@@ -45,6 +45,7 @@ import me.him188.ani.app.domain.player.downloadSpeedFlow
 import me.him188.ani.app.domain.player.httpErrorStatus
 import me.him188.ani.app.domain.player.isNetworkFailure
 import me.him188.ani.app.domain.player.isNotVideoResponse
+import me.him188.ani.app.domain.player.seekPendingFlow
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.foundation.TextWithBorder
 import me.him188.ani.app.ui.lang.Lang
@@ -85,16 +86,21 @@ import me.him188.ani.app.ui.lang.subject_episode_video_loading_resolving_source
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_resolving_source_short
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_searching_sources
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_torrent_metadata
+import me.him188.ani.app.ui.lang.subject_episode_video_loading_torrent_metadata_magnet_only
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_torrent_no_peers
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_torrent_peers
+import me.him188.ani.app.ui.lang.subject_episode_video_loading_waiting_for_network
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_waiting_for_sources
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_waiting_for_sources_more
 import me.him188.ani.app.ui.subject.episode.SourceSearchProgress
 import me.him188.ani.app.ui.subject.episode.SourceSearchStuck
 import me.him188.ani.app.videoplayer.ui.VideoLoadingIndicator
+import me.him188.ani.app.videoplayer.ui.displayStateFlow
 import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.datasources.api.topic.FileSize.Companion.Unspecified
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
+import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
 import org.openani.mediamp.ExperimentalMediampApi
 import org.openani.mediamp.MediaStatus
@@ -119,6 +125,8 @@ data class EpisodeLoadingDetails(
     val btServiceConnected: Boolean = true,
     /** BT 资源在等种子信息时连上了几个节点. */
     val torrentOpen: TorrentOpenProgress? = null,
+    /** 加载的 BT 资源只有磁力链接 (只有 btih, 没有种子文件、没有 tracker): 取种子信息时写明是从 BT 网络取. */
+    val bareMagnet: Boolean = false,
     /** 缓冲时已经缓冲到当前位置之后多少毫秒, 不知道为 `null`. */
     val bufferedAheadMillis: Long? = null,
 ) {
@@ -135,13 +143,16 @@ fun EpisodeVideoLoadingIndicator(
     modifier: Modifier = Modifier,
     details: EpisodeLoadingDetails = EpisodeLoadingDetails.None,
 ) {
-    val state by playerState.state.collectAsStateWithLifecycle()
+    val state by remember(playerState) { playerState.displayStateFlow() }.collectAsStateWithLifecycle(playerState.state.value)
 
     val speed by remember(playerState) {
         playerState.downloadSpeedFlow()
     }.collectAsStateWithLifecycle(FileSize.Unspecified)
+    val seekPending by remember(playerState) {
+        if (currentPlatform().isIos()) playerState.seekPendingFlow() else flowOf(false)
+    }.collectAsStateWithLifecycle(false)
 
-    if (shouldShowVideoLoadingIndicator(videoLoadingState, state.isBuffering, state.mediaStatus is MediaStatus.Error)) {
+    if (shouldShowVideoLoadingIndicator(videoLoadingState, state.isBuffering || seekPending, state.mediaStatus is MediaStatus.Error)) {
         // 已缓冲了多少只在缓冲 (地址交给播放器之后) 时显示, 也只在这时订阅
         val bufferedAheadMillis = if (videoLoadingState is VideoLoadingState.Succeed) {
             val bufferedAheadFlow = remember(playerState) { playerState.bufferedAheadMillisFlow() }
@@ -255,8 +266,11 @@ fun EpisodeVideoLoadingIndicator(
                         val torrentOpen = details.torrentOpen
                         when {
                             // 云盘按需取流, 没有等种子信息、找节点这一步
-                            engineKey != null && !engineKey.isCloud && torrentOpen != null -> TorrentMetadataText(torrentOpen)
-                            engineKey != null && !engineKey.isCloud -> TextWithBorder(decodingBtText, textAlign = TextAlign.Center)
+                            engineKey != null && !engineKey.isCloud && torrentOpen != null -> TorrentMetadataText(torrentOpen, details.bareMagnet)
+                            engineKey != null && !engineKey.isCloud -> TextWithBorder(
+                                if (details.bareMagnet) stringResource(Lang.subject_episode_video_loading_torrent_metadata_magnet_only) else decodingBtText,
+                                textAlign = TextAlign.Center,
+                            )
                             engineKey != null -> PreparingVideoText(state, decodingCloudText, speedProvider)
                             else -> PreparingVideoText(state, decodingDataText, speedProvider)
                         }
@@ -307,6 +321,13 @@ fun EpisodeVideoLoadingIndicator(
                         }
 
                         TextWithBorder(text, textAlign = TextAlign.Center)
+                    }
+
+                    VideoLoadingState.WaitingForNetwork -> {
+                        TextWithBorder(
+                            stringResource(Lang.subject_episode_video_loading_waiting_for_network),
+                            textAlign = TextAlign.Center,
+                        )
                     }
 
                     is VideoLoadingState.Failed -> {
@@ -396,11 +417,11 @@ private fun MediaResolveDeadline.remainingWholeSeconds(): Int =
     ((remainingMillis() + 999) / 1000).toInt().coerceAtLeast(1)
 
 /**
- * BT 资源等种子信息时那几行: 正在获取种子信息 + 连上几个节点、等了多久; 一直没有节点时建议换源 ——
- * 等元数据没有超时, 没有节点的话可能永远等不来.
+ * BT 资源等种子信息时那几行: 正在获取种子信息 (只有磁力链接时 ([bareMagnet]) 写明是从 BT 网络取) + 连上几个节点、等了多久;
+ * 一直没有节点时建议换源 —— 等元数据没有超时, 没有节点的话可能永远等不来.
  */
 @Composable
-private fun TorrentMetadataText(progress: TorrentOpenProgress) {
+private fun TorrentMetadataText(progress: TorrentOpenProgress, bareMagnet: Boolean) {
     // 按开始时刻计时: 节点数每秒报一次会换一个新对象, 按整个对象当键的话计时会被反复重置
     var elapsedSeconds by remember(progress.startedAt) { mutableIntStateOf(0) }
     LaunchedEffect(progress.startedAt) {
@@ -410,7 +431,9 @@ private fun TorrentMetadataText(progress: TorrentOpenProgress) {
         }
     }
     val lines = listOfNotNull(
-        stringResource(Lang.subject_episode_video_loading_torrent_metadata),
+        stringResource(
+            if (bareMagnet) Lang.subject_episode_video_loading_torrent_metadata_magnet_only else Lang.subject_episode_video_loading_torrent_metadata,
+        ),
         stringResource(Lang.subject_episode_video_loading_torrent_peers, progress.peers, elapsedSeconds),
         if (progress.peers == 0 && elapsedSeconds >= TORRENT_NO_PEERS_HINT_AFTER.inWholeSeconds) {
             stringResource(Lang.subject_episode_video_loading_torrent_no_peers)

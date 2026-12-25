@@ -37,7 +37,7 @@ interface MediaSource {
 
 网盘数据源（`domain/mediasource/clouddrive`）的代码里没有任何具体的网盘：某个网盘的地址、请求参数、响应字段、状态码、
 扫码登录的步骤、分享链接的格式都写在一份协议 JSON（`CloudDriveProtocol`）里，作为 `cloud-drive` 数据源的参数随订阅或导入下发。
-`CloudDriveApi` 按协议解释执行一组固定的操作（搜索、列目录、取直链、转码地址、建文件夹、删除、任务轮询、打开分享、列分享、转存、扫码），
+`CloudDriveApi` 按协议解释执行一组固定的操作（搜索、列目录、取直链、转码地址、建文件夹、删除、任务轮询、打开分享、列分享、转存、取分享里的直链、扫码），
 各操作是请求模板加上从响应里取值的路径（路径语法同直链 API 数据源）。
 
 每个网盘（按协议 `id`）有一个 `CloudDriveService`，由 `CloudDriveRegistry` 从保存的数据源实例里读出全部协议后建立；
@@ -45,7 +45,21 @@ interface MediaSource {
 
 - `cloud-drive`：在用户自己的网盘里按条目名搜视频；
 - `cloud-drive-added-shares`：用户在 Web 控制台给条目添加的分享链接；
-- `cloud-drive-share-search`：从固定的分享合集（按文件夹名对番名）或站点的搜索接口里找别人的分享，播放时转存到自己的网盘。
+- `cloud-drive-share-search`：从固定的分享合集（按文件夹名对番名）或站点的搜索接口里找别人的分享，播放时取分享里文件的直链。
+
+播放分享里的原文件（`CloudDriveService.resolveSharePlayback`）：协议有 `downloadFromShare` 时先不转存、直接取分享里视频与外挂字幕的直链，
+不占自己网盘的空间；网盘拒绝或没给出视频的直链时，转存到自己网盘的「Izuko 转存」文件夹再取（同一个文件只转存一次）。
+转存前先按网盘的剩余空间算：放不下时，这次用不到的副本全删掉也放不下就一个不删、报空间不够；放得下就从最早转存的删起，删到放得下为止，视频连同它的字幕一起删。
+转码播放要用自己网盘里的文件 id，一律转存；设成播原文件而这台设备放不了原文件的容器（iOS 上的 mkv 等）时也先试转码流，同样转存。两种直链都带登录 Cookie，按账号档位并发分块取。
+
+固定的分享合集（`DriveShareSearchEngine.searchFixedShares`）给每个分享列前几层文件夹建索引（存进 `DriveShareIndexStore`，应用重启后还在），
+按文件夹名对番名。各个分享分开找：哪个分享先有索引就先在里面找、读对上的文件夹并交出剧集，不等合集里别的分享列完（同时只列两个分享，
+读文件夹另有名额）。索引 6 小时内直接用（调试开关 `driveShareIndexTtlHours`）；更旧的先拿来找，对上的文件夹还读得出这一部就用、不重列这个分享。
+旧索引里没有、对上的文件夹读不出这一部（分享者挪走、不再共享）、或根本没有索引时，网盘能在分享里按名字搜（协议的 `searchShare`）就在分享里
+按番名搜文件夹（每个分享最多试三个名字，各分享同时搜），搜回的文件夹照样按文件夹名对番名；搜不到就是这个分享里没有，不重列
+（调试开关 `driveShareFolderSearch` 关掉时照旧重列）。网盘不支持或搜索出错才在开播时重列。没在开播时重列的过期索引，过一分钟在后台一个一个重列存起来。
+搜索服务端只看文件名的前 100 个字，拿来搜视频文件会漏掉长发布名，所以只用来找番的文件夹，文件夹里的视频照常列出来认集。
+同名优先（有和番名完全相同的文件夹就只要它）在一个分享里判，一次最多读六个文件夹。
 
 资源的 `download` 是占位地址（模板也在协议里），播放时由 `CloudDriveMediaResolver` 认出属于哪个网盘再取直链。
 资源的条目名取 `MediaFetchRequest.catalogSubjectName`（条目服务上的名字，用户改搜索名时不变，见 `CloudDriveMediaSource.subjectNameOf`）：
@@ -58,6 +72,10 @@ interface MediaSource {
 这类网盘由用户在 Web 控制台添加（`WebDavSources`，默认层级 T0），协议里只有名字、地址与媒体文件夹，账号密码不随数据源导出。
 没有服务端搜索时（WebDAV，或指定了媒体文件夹的接口网盘，见 `searchesLibrary`），`cloud-drive` 在媒体文件夹的索引
 （`DriveLibraryIndex`：往下列 `library.depth` 层，用 `refreshMinutes` 后后台重建）里按名字找番，之后与搜索结果一样往下展开、认季认集。
+索引里比名字不发请求（`DriveSubjectMatcher.matchInIndex`）：条目的名字全部都比；认出的还没有这一集或没覆盖已播出的每一集时接着比回退关键词，它们只补名字没认出的集；
+命中的文件夹里点名这一部的先展开。
+用户指定的文件夹不按名字认部，只去掉写着别的标题的视频（`withoutOtherTitles`）：里面有写着这一部的时，写着别的标题的不要，没写标题的留着；
+文件夹本身写着这一部、或里面一个写着这一部的都没有时全留。
 WebDAV 列目录不给画面高度与时长：`cloud-drive` 给出候选前读候选视频的文件头（`DriveVideoInfoProbe`，mkv / mp4，经 `MediaStreamProbe`）
 补上，才标得对分辨率、显示得出码率；结果按文件记在账号里只读一次。只等当前这一集的（最多 1 秒），其余各集在后台读；
 条目级查询切集不再查，后来才读到的由 `DriveVideoInfoRefresh` 记下，切集复用查询时让这个源重查一次。
@@ -110,7 +128,7 @@ RSS 源配置的 `titleToLink`（`RssTitleToLink`）在解析出条目之后、�
 固定的「搜索页 → 条目页 → 播放页」形状表达不了的站点：剧集表写在脚本或一段文本里、播放地址要再请求一个接口、
 要在几种取法之间回落。规则分搜索、详情、播放三段，每段是一串步骤（`RuleStep`），由 `RuleEngine` 依次执行：
 
-- 每段从输入开始（关键词、条目页地址、剧集页地址），步骤改写「当前值」或存取变量：请求（`fetch`）、CSS 取值（`select`）、
+- 每段从输入开始（关键词、条目页地址、剧集页地址；剧集只有 id 时是 id），步骤改写「当前值」或存取变量：请求（`fetch`）、CSS 取值（`select`）、
   正则（`regex`）、JSON 取值（`json`，路径语法同直链 API 数据源）、模板与变量（`template`、`set`、`query`）、
   字符串变换（`transform`）、解密与摘要（`crypto`：AES-CBC 解密、MD5）、苹果 CMS 播放页（`maccmsPlayer`）、播放请求头（`mediaHeaders`）；
   `first` 依次尝试几个分支。
@@ -125,18 +143,32 @@ RSS 源配置的 `titleToLink`（`RssTitleToLink`）在解析出条目之后、�
 `jsonSubjects` 还按 `aliasPath`（默认是苹果 CMS 接口的 `vod_sub`，写空不取）取站点给的别名：页名省掉副标题、写成站点自己的叫法时
 （「赛马娘 第二季」「鸦」「团子大家族Clannad」），别名里常有条目服务上的名字。条目名取页名与别名里认得出是这一部的
 （`SubjectSearchPlan.nameWithSiteAliases`，见[搜索与认部](media-search.md)），开页、资源与搜索缓存都用它。
+搜索结果（`jsonSubjects` 的条目 JSON、`subjects` 的条目卡片）里带着 Bangumi 条目编号时先按编号认，不用配置，见[站点给的 Bangumi 编号](media-search.md#站点给的-bangumi-编号)。
 搜索接口不给别名的站点（girigiri 的列表接口只有名字，详情接口才有 `vod_sub`）用 `aliasUrl` 另取：`{ids}` 一个请求取全部，`{id}` 每个条目一个请求
 （`aliasListPath` 是回应里条目的位置，按 `idPath` 对上）；只在搜到的页名没有一个是这一部的名字时才取，平常不多发请求；
 站点搜索结果的内存记忆（`SiteSearchMemory`）存原样的条目，同系列各季共用一份、各自按自己的名字认。资源的 `download` 是剧集页（`WebVideo`），
 播放时 `WebVideoDirectResolver.resolveDirectly` 执行播放段；取不到或要求嗅探时，先看这一集手上有没有不用嗅探的资源可换（`WebViewDeferral`，
 见 [MediaSelector](media-selector.md)），没有才由播放器按 `matchVideo` 用 WebView 打开剧集页。
+嗅探时页面发出的请求先照源的 `matchVideo` 认，认上了再核一次是不是视频（`VideoUrlCheck`，挂在 `SelectorMediaSourceEngine.matchWebVideo`，选择器源与规则源都经过它），不算的接着等下一个请求：
+路径（查询串、片段之前）的扩展名是 .js、.css、.html、.htm、.json 的一律不算，不管规则怎么写 —— 播放页常先加载名字里带 m3u8 的播放器脚本（如 `dyttm3u8.js`）再由它请求真的播放列表，
+只认「地址里有 m3u8」会停在脚本上；源用的是默认规则时，规则里的 mp4 / mkv / m3u8 还要是路径的扩展名（规则里 akamaized、bilivideo.com 两种照旧）。
 播放段最后一次请求回来的 JSON 里提示字段（`message` / `msg` / `error` 等）明确说要登录时（`RuleLoginRequired`）不开 WebView，
 这次解析直接失败、换下一个资源，数据源画像记一次开播失败。
 GET 请求被站点验证挡住时改由 `WebSessionManager` 加载，与 `SelectorMediaSource` 共用验证码会话。
 
 `fetch` 可以把响应设的 Cookie 存进变量（`cookies`），交给 `mediaHeaders` 让播放器带上：有的站点取视频地址的接口同时发下载视频要的 Cookie，
-不带就 403。剧集分页列出时，`episodes` 的 `nextPage` 依次打开后面的页，合成一份列表。站点只给「全部条目」的列表、没有搜索接口时，
-`jsonSubjects` / `subjects` 的 `filterByKeyword` 按关键词筛（两边去掉空白与标点、繁转简后比较）；列表的每一项本身是数组时，路径用 `[0]`、`[1]` 按下标取。
+不带就 403。播放时默认带规则的请求头（视频地址常要与页面相同的 Referer），但视频在对象存储（阿里云 OSS、腾讯云 COS）上时不带其中的 Referer：
+存储桶按 Referer 白名单防盗链、默认放行不带 Referer 的请求，带上站点的 Referer 反而被拒；`mediaHeaders` 写明的照带。
+QQ 群视频的直链（`groupvideo.photo.qq.com`）带任何外站的 Referer 都回 404，播放时一律不带，`mediaHeaders` 写明的也去掉（`RuleEngine.NO_REFERER_HOSTS`）。剧集分页列出时，`episodes` 的 `nextPage` 依次打开后面的页，合成一份列表；`select` 写 `all` 时取全部匹配元素的内容
+（当前值是 JSON 字符串数组，同样可以 `nextPage` 翻页），交给 `jsonEpisodes` 当剧集表。站点只给「全部条目」的列表、没有搜索接口时，
+`jsonSubjects` / `subjects` 的 `filterByKeyword` 按关键词筛（两边去掉空白与标点、繁转简后比较）；列表的每一项本身是数组时，路径用 `[0]`、`[1]` 按下标取，
+本身是字符串或数字时 `{id}` 就是它。取元素内容的写法（`select` 的 `attr`、`subjects` 的 `nameAttr`、`episodes` 的 `tabAttr`）都认
+`text`、`ownText`（只取元素自己的文字，线路标签里的集数角标不算）、`html`、属性名。
+
+`jsonEpisodes` 的 `channelsPath` 下每一项是一条线路（名字按 `channelNamePath`），剧集在它的 `listPath` 下。站点只给剧集 id、播放时拿 id
+请求接口的写 `idTemplate`：资源要有地址，剧集记作条目页地址加 `#episode-id=` 与 id（`RuleEngine.episodeIdUrl`，片段不发给站点），
+播放段从这个 id 开始，模板里是 `{episodeId}`（有地址的剧集 `{episodeId}` 就是地址）。剧集名可以用 `nameTemplate` 按位置 `{index}` 拼；
+名字里认不出集号（没有数字，也对不上 `matchEpisodeSortFromName`，例如接口只给每集标题）时改叫「第 N 集」，否则对不上要放的那一集。
 
 播放段的 `sniff`（`goal = video`）可以写 `timeoutMillis`：站点要很久才发出视频请求时，这个源的 WebView 嗅探至少等这么久。
 匹配器实现 `WebVideoSniffTimeout` 报出它，安卓的解析器取全局设置与它中较大的（它最多算 30 秒，与设置里能选的最长时长相同）。
@@ -146,14 +178,26 @@ GET 请求被站点验证挡住时改由 `WebSessionManager` 加载，与 `Selec
 XPath（`listXPath` / `roadsXPath` 等）由 `XPathToCss` 换成 CSS 选择器，只认按节点名与属性、文字挑元素的写法，换不了的照样报原因。
 `fetch` 的请求体写成对象时，按 `contentType` 拼成表单字段或 JSON（变量用模板的 `{x:json}` 按 JSON 字符串转义）。
 `jsonSeries` 只给条目 id（AniBaka 由详情段自己拼请求地址）时，条目地址取详情段开头那个用到 `{seriesId}` 的请求的地址，详情段的那个请求改为直接打开条目地址。
-站点专用步骤里能用通用步骤表达的照样翻译：anime1 的三步翻成「番剧表按关键词筛 → 分类页翻页取文章 → 文章里的 token 换视频地址并带上接口发的 Cookie」。
-`keywordMatch` 对到 `filterByKeyword`。
+`jsonEpisodes` 的 `episodeIdTemplate` 拼出的是剧集 id，对到 `idTemplate`；看得出是地址的（`http` 或 `/` 开头）照地址处理，WebView 嗅探时能打开。
+多线路的 `sourcesPath` / `episodesKey` / `sourceNameKey` 对到 `channelsPath` / `listPath` / `channelNamePath`。
+`searchList` 的 `titleSelector` / `titleAttr` / `linkSelector` 对到 `subjects` 的 `name` / `nameAttr` / `link`，封面（`imageSelector`）不用；
+`episodes` 的 `tabAttr` 照录；`urlDecode` 换成 URL 解码的 `transform`。`fetch` 的 `cookieSession` 把站点发的 Cookie 记进变量，
+同一段里 `setMediaHeaders` 写了 `cookieNames` / `cookiePrefixes` 时播放带上记下的全部 Cookie。只为 AniBaka 自己的播放器服务的选项
+（`videoUrl` 的 `proxyMedia`：视频经应用内代理转发；`validateWithCookies`）忽略。
+站点专用步骤里能用通用步骤表达的照样翻译：anime1 的三步翻成「番剧表按关键词筛（去掉分类 id 为 0 的外链行）→ 分类页翻页取文章 →
+文章里的 token 换视频地址并带上接口发的 Cookie」。anime1 的规则现在用通用步骤写（分类页取全部 token，每个 token 一集、按位置叫「第 N 集」，
+播放时提交存下的 token），导入器认出它（规则 id 为 `anime1` 且三段对得上，`anime1SiteSteps`）就换回这三步再翻译：
+集号按标题里站点标的（缺集、夹着特别篇时按位置会错位），token 播放时从文章页现取（token 带签发时间），
+外链行的条目地址 `?cat=0` 是全站最新一页、会把别的番的剧集当成这部的。对不上时照通用写法转换。
+`keywordMatch` 对到 `filterByKeyword`，规则源不分大小写，`caseSensitive` 忽略。
 嗅探的选项照录进 `sniff`：等待时长生效；页面加载好 / 被挡的标志文字（`readyContains` / `rejectContains`）、加载好后再等多久、
 视频地址要跟随跳转（`resolveMediaRedirects`）目前只记录，不起作用。
 Web 控制台的导入接受 AniBaka 规则 JSON，或规则 / 规则库索引的地址（由电视下载）。
 订阅地址也可以直接填 AniBaka 规则库索引（`AniBakaSubscription`，挂在 `MediaSourceSubscriptionRequesterImpl` 下载之后）：
 每次更新订阅都重新下载并转换，之后与普通订阅一样按名字增删改；有规则文件没下载下来时这次更新算失败、原有的源不动，
-否则缺了的源会被删掉再新建，用户对它的启停设置随之丢失。
+否则缺了的源会被删掉再新建，用户对它的启停设置随之丢失。转换不了的规则（规则库改了写法、用到这个版本还不认得的步骤或选项）
+记成版本高一档、只有名字的数据源（`AniBakaSubscription.unsupportedEntry`），订阅更新对这种「要新版才认得」的数据源保留本地已有的那个，
+所以已经导入过的源照旧可用，等导入器跟上；本地没有的不建。
 
 订阅更新（`MediaSourceSubscriptionUpdater`）按名字对应新旧：新的加、没了的删、同名的原地换配置（实例与启停不变）。
 订阅里改了名的源由 `SubscriptionRenames` 认出（同类型、同站点的一删一增配成一对，站点不看图标地址），同样原地更新。
@@ -253,6 +297,7 @@ JSONPath 表达式；公共请求头（如 `apikey`）与地址前缀在三个�
 - **搜索结果先认部再取剧集**（[搜索计划](#搜索计划)）。不是这一部的条目选择器也会排除，不值得为它们各发一次剧集请求。
   站点给出别名时（`selectAliases`）条目名与别名里最像这一部的作资源与搜索缓存里的条目名：
   选择器下游用同一判据按资源的条目名再过滤一次，保留站点标题会让只有别名对上的条目在那里被排除。
+  条目 JSON 里带着 Bangumi 条目编号（字段或 Bangumi 式的封面路径）时先按编号认，不用配置，见[站点给的 Bangumi 编号](media-search.md#站点给的-bangumi-编号)。
 - **播放地址在播放时签发。** 签发的地址有效期短（通常几十分钟），不能写进 `Media`。
   资源的 `download` 是 `ResourceLocation.WebVideo(页面地址, apiParameters = 播放请求的变量)`；
   `apiParameters` 非空表示"由接口解析"，播放与缓存前 `ApiVideoMediaResolver` 从 `MediaSourceManager`

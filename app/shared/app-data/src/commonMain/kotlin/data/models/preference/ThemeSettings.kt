@@ -14,6 +14,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import me.him188.ani.app.platform.isPhoneDevice
 import me.him188.ani.app.ui.theme.DefaultSeedColor
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 
@@ -39,20 +40,20 @@ enum class TvExploreLayout {
 
 /**
  * TV: 海报墙 (探索 / 追番 / 搜索, 以及新番时间表) 的卡片上按确定做什么. 见 [ThemeSettings.tvPosterConfirm].
- * 播放键、长按 (收藏菜单)、推荐行末的「更多」卡三档都不变.
+ * 播放键、长按 (收藏菜单) 三档都不变.
  */
 @Serializable
 enum class TvPosterConfirmAction {
     /**
      * 先看简介: 探索 / 追番 / 搜索页先切到 hero 态 (背景大图与简介), 再按确定进详情页 (从大图放大, 或铺着模糊背景时对焦);
-     * 新番时间表 (没有 hero 态) 直接进详情页. 默认.
+     * 新番时间表 (没有 hero 态) 直接进详情页. 电视与平板的默认.
      */
     Hero,
 
     /** 直接播放: 同播放键 —— 有观看进度接着播下一集, 没有从第一集开始; 分集信息还没取到时进详情页. 四页都是. */
     Play,
 
-    /** 直接进详情页: 不进 hero 态. 卡片墙上没有大图, 进详情页走普通的页面切换; 新番时间表照旧对焦后进. */
+    /** 直接进详情页: 不进 hero 态. 卡片墙上没有大图, 进详情页走普通的页面切换; 新番时间表照旧对焦后进. 手机的默认. */
     Details,
 }
 
@@ -302,10 +303,11 @@ data class ThemeSettings(
     val tvTitleLogoLanguage: TvTitleLogoLanguage = TvTitleLogoLanguage.AppLanguage,
     /**
      * TV: 海报墙的卡片上按确定做什么 (见 [TvPosterConfirmAction]). 只有 [TvPosterConfirmAction.Hero] 有 hero 态, [tvWallBackdropBlur] 的 hero 态部分也只对它有用.
+     * 没选过时手机上直接进详情页, 别的设备先看简介.
      *
      * @since 1.0.4
      */
-    val tvPosterConfirm: TvPosterConfirmAction = TvPosterConfirmAction.Hero,
+    val tvPosterConfirm: TvPosterConfirmAction = if (isPhoneDevice()) TvPosterConfirmAction.Details else TvPosterConfirmAction.Hero,
     /**
      * TV: 追番页顶部那排收藏分类标签的先后顺序 (想看 / 在看 / 搁置 / 看过 / 抛弃).
      *
@@ -324,6 +326,11 @@ data class ThemeSettings(
      * 「追更」不是收藏分类, 位置单独存, 分类顺序那份不变.
      */
     val tvCollectionProgressTabIndex: Int = 0,
+    /**
+     * TV: 订阅页顶部那排标签的先后顺序, 存标签的名字 (订阅页的几格在界面层定义). **空 = 没排过**, 用页面的默认顺序;
+     * 读取经 [resolveSavedOrder] 对齐到当前那几格 (缺的按默认位置补回, 不认识的丢掉).
+     */
+    val tvSubscribeTabOrder: List<String> = emptyList(),
     /**
      * TV: 退出播放页后保留播放会话 (播放器与整条"搜索数据源 → 选源 → 起播"的流水线),
      * 由侧边栏"正在播放"条目回去; 数据源在后台就绪时弹一次提示.
@@ -390,6 +397,16 @@ data class ThemeSettings(
      */
     val tvRemoteShowOnLaunch: Boolean = true,
     /**
+     * TV: 设置「有新通知时弹出提示」: 有没看过的通知时在首页右下角弹通知气泡 (进应用时、用着时来了新的; 见 docs/contributing/code/notices.md);
+     * 关着时只在头像上画红点. 字段名沿用 (设置里早就存着).
+     */
+    val tvNoticesOnLaunch: Boolean = true,
+    /**
+     * 设置「系统通知」: 应用不在前台时新来的通知 (反馈回复等) 也发到系统通知里 (只有有系统通知的平台列这一项: iPad 与平板模式的安卓,
+     * 见 ui-tv TvSystemNotices). 默认关: 开的时候才向系统要权限.
+     */
+    val systemNotifications: Boolean = false,
+    /**
      * 装了 TV 包的平板 / 手机: 播放页以外的页面也藏起导航栏 (从屏幕边缘滑一下临时出来). 默认关: 这种形态界面内没有返回按钮,
      * 导航栏是返回的途径. 播放页不看它, 两条栏都藏. 没有触摸屏的设备 (电视) 不列这一项也不读它, 见 `ImmersiveShellSystemBars.kt`.
      */
@@ -430,6 +447,16 @@ data class ThemeSettings(
      * @since 1.0.9
      */
     val tvExploreLayout: TvExploreLayout = TvExploreLayout.PosterWall,
+    /**
+     * TV: 「继续观看」放什么 (在看 / 订阅 / 订阅的下一集, 见 [TvContinueWatching]). 默认在看; 在设置「主题与色彩」里改.
+     *
+     * @since 1.0.9
+     */
+    val tvContinueWatching: TvContinueWatching = TvContinueWatching.Doing,
+    /**
+     * iPad: 主页 (首页 / 追番 / 下载) 的侧边栏展开成带文字的宽栏 (页面让开), 还是收成一列图标. 侧边栏左上角那颗按钮切换, 默认展开.
+     */
+    val tabletSidebarExpanded: Boolean = true,
     @Suppress("PropertyName") @Transient val _placeholder: Int = 0,
 ) {
     @Transient

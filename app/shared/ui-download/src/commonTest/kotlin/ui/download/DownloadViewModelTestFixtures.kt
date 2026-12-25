@@ -316,11 +316,15 @@ internal class FakeSettingsRepository : SettingsRepository {
     override val tmdbImageHostCache: Settings<RepoHostedListCache> get() = error("Not used")
     override val githubDownloadMirrorCache: Settings<RepoHostedListCache> get() = error("Not used")
     override val feedbackEndpointCache: Settings<RepoHostedListCache> get() = error("Not used")
+    override val ticketEndpointCache: Settings<RepoHostedListCache> get() = error("Not used")
+    override val bangumiStatusHostCache: Settings<RepoHostedListCache> get() = error("Not used")
     override val feedbackRecords: Settings<FeedbackRecords> get() = error("Not used")
     override val videoResolverSettings: Settings<VideoResolverSettings> get() = error("Not used")
     override val anitorrentConfig: Settings<AnitorrentConfig> get() = error("Not used")
     override val pikpakConfig: Settings<PikPakConfig> get() = error("Not used")
     override val cloudDriveAccounts: Settings<CloudDriveAccounts> get() = error("Not used")
+    override val togetherSettings get() = error("not used")
+    override val togetherBrokerCache: Settings<RepoHostedListCache> get() = error("Not used")
     override val cloudDriveAddedShares: Settings<CloudDriveAddedShares> get() = error("Not used")
     override val torrentPeerConfig: Settings<TorrentPeerConfig> get() = error("Not used")
     override val oneshotActionConfig: Settings<OneshotActionConfig> get() = error("Not used")
@@ -413,10 +417,12 @@ internal class FakeEpisodePreferencesRepository : EpisodePreferencesRepository {
         savedSubjectIds += subjectId
     }
 
+    override suspend fun removeMediaPreference(subjectId: Int) = error("Not used")
     override suspend fun setPreferredWebMediaSource(subjectId: Int, webSourceId: String) = error("Not used")
     override fun getPreferredWebMediaSource(subjectId: Int): Flow<String?> = error("Not used")
     override suspend fun removePreferredWebMediaSource(subjectId: Int) = error("Not used")
-    override fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?> = error("Not used")
+    // 下载选资源建请求时读 (同开播): 没改过
+    override fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?> = flowOf(null)
     override suspend fun setSearchKeywords(subjectId: Int, keywords: SubjectSearchKeywords?) = error("Not used")
 }
 

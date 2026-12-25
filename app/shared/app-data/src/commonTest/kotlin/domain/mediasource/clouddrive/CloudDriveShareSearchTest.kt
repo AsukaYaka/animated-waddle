@@ -10,8 +10,14 @@
 package me.him188.ani.app.domain.mediasource.clouddrive
 
 import io.ktor.http.decodeURLQueryComponent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import me.him188.ani.app.domain.mediasource.search.TitleForms
 import me.him188.ani.app.domain.mediasource.search.TitleIdentities
 import me.him188.ani.app.domain.mediasource.search.TitleIdentity
@@ -19,9 +25,11 @@ import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * 「分享搜索」: 查固定的分享、搜站点、打开分享、按文件名对集.
@@ -146,15 +154,84 @@ class CloudDriveShareSearchTest {
     }
 
     @Test
-    fun `a site that keeps failing is not searched with every keyword`() = runTest {
-        // 站点一直重置连接: 换了词也一样, 连着两次就不再搜
+    fun `a site that keeps failing is not searched with every keyword and the search fails`() = runTest {
+        // 站点一直重置连接: 换了词也一样, 连着两次就不再搜; 整次一次都没回过: 查不成 (不是没有), 报出来
         val urls = mutableListOf<String>()
         val engine = DriveShareSearchEngine(config, shares(mapOf("share1" to share1)), links) { url ->
             urls += url
             throw ShareSiteUnavailableException(url, Exception("Connection reset"))
         }
-        assertEquals(emptyList(), engine.search(request("名字一", "名字二", "葬送的芙莉莲")))
+        assertFailsWith<ShareSiteUnavailableException> { engine.search(request("名字一", "名字二", "葬送的芙莉莲")) }
         assertEquals(2, urls.size)
+    }
+
+    /** 搜索页在 site.test, 剧名对得上的详情页在 [detailHost] 上 */
+    private fun detailPageSearch(detailHost: String, backoff: DriveShareHostBackoff, fetch: suspend (String) -> ByteArray?) = DriveShareSearchEngine(
+        DriveShareSearchConfig(searchUrl = "https://site.test/search?wd={keyword}", detailLinkSelector = ".item h3 a"),
+        shares(mapOf("share1" to share1)), links, hostBackoff = backoff,
+    ) { url ->
+        if (url.startsWith("https://site.test/search")) {
+            """<div class="item"><h3><a href="https://$detailHost/detail/1.html" title="葬送的芙莉莲第二季">葬送的芙莉莲第二季</a></h3></div>""".encodeToByteArray()
+        } else {
+            fetch(url)
+        }
+    }
+
+    @Test
+    fun `a dead site linked from the results cools down while the search site answers`() = runTest {
+        var now = 0L
+        val backoff = DriveShareHostBackoff { now }
+        val detailUrls = mutableListOf<String>()
+        var dead = true
+        val engine = detailPageSearch("blog.test", backoff) { url ->
+            detailUrls += url
+            if (dead) throw ShareSiteUnavailableException(url, IOException("Unable to resolve host blog.test"))
+            """<p>https://share.drive.test/s/share1</p>""".encodeToByteArray()
+        }
+        // 搜索页回了 (网没断), 详情页所在的站解析不了: 记一次, 冷 30 分钟
+        assertEquals(emptyList(), engine.search(request("葬送的芙莉莲 第二季")))
+        assertEquals(1, detailUrls.size)
+        assertTrue(backoff.cooling("blog.test"))
+        // 冷着的时候不打它
+        engine.search(request("葬送的芙莉莲 第二季"))
+        assertEquals(1, detailUrls.size)
+        // 冷却过了再打; 又不通, 加倍到一小时
+        now += 31.minutes.inWholeMilliseconds
+        engine.search(request("葬送的芙莉莲 第二季"))
+        assertEquals(2, detailUrls.size)
+        now += 31.minutes.inWholeMilliseconds
+        assertTrue(backoff.cooling("blog.test"))
+        // 一小时后通了: 照常找到, 清零
+        now += 30.minutes.inWholeMilliseconds
+        dead = false
+        assertEquals(listOf("e08", "e09"), engine.search(request("葬送的芙莉莲 第二季")).map { it.file.fid })
+        assertFalse(backoff.cooling("blog.test"))
+    }
+
+    @Test
+    fun `the search site and its own detail pages are not cooled down`() = runTest {
+        val backoff = DriveShareHostBackoff { 0L }
+        // 详情页就在搜索站上, 偶尔出错: 不记
+        val engine = detailPageSearch("site.test", backoff) { url -> throw ShareSiteUnavailableException(url, Exception("HTTP 520")) }
+        engine.search(request("葬送的芙莉莲 第二季"))
+        assertFalse(backoff.cooling("site.test"))
+        // 网断了: 搜索页本身回不来, 详情页的站不记
+        val offline = DriveShareSearchEngine(
+            DriveShareSearchConfig(searchUrl = "https://site.test/search?wd={keyword}", detailLinkSelector = ".item h3 a"),
+            shares(mapOf("share1" to share1)), links, hostBackoff = backoff,
+        ) { url -> throw ShareSiteUnavailableException(url, IOException("Unable to resolve host site.test")) }
+        assertFailsWith<ShareSiteUnavailableException> { offline.search(request("葬送的芙莉莲 第二季")) }
+        assertFalse(backoff.cooling("site.test"))
+        assertFalse(backoff.cooling("blog.test"))
+    }
+
+    @Test
+    fun `a dead linked site cools down longer each time up to six hours`() {
+        assertEquals(30.minutes, DriveShareHostBackoff.cooldownFor(1))
+        assertEquals(1.hours, DriveShareHostBackoff.cooldownFor(2))
+        assertEquals(4.hours, DriveShareHostBackoff.cooldownFor(4))
+        assertEquals(6.hours, DriveShareHostBackoff.cooldownFor(5))
+        assertEquals(6.hours, DriveShareHostBackoff.cooldownFor(20))
     }
 
     @Test
@@ -200,11 +277,11 @@ class CloudDriveShareSearchTest {
         assertEquals(2, urls.size)
         assertTrue("%EF%BC%8D" !in urls[1] && "Frieren" !in urls[1])
 
-        // 去掉符号、再去掉中日文之间的空格也搜不到时照常轮到下一个名字: 重搜的那几次不占名字的名额
+        // 去掉符号、再去掉中日文之间的空格、再只留第一段也搜不到时照常轮到下一个名字: 重搜的那几次不占名字的名额
         urls.clear()
         engine.search(request("别的番 －副标题－", "Frieren"))
         assertEquals(
-            listOf("别的番 －副标题－", "别的番 副标题", "别的番副标题", "Frieren"),
+            listOf("别的番 －副标题－", "别的番 副标题", "别的番副标题", "别的番", "Frieren"),
             urls.map { it.substringAfter("wd=").decodeURLQueryComponent() },
         )
     }
@@ -406,9 +483,12 @@ class CloudDriveShareSearchTest {
         }
     }
 
-    /** 每个都是新的搜索 (内存里什么也没有), 等于应用重启过. */
-    private fun fixedEngine(shares: DriveShareBrowser, store: DriveShareIndexStore, now: Long, depth: Int = 2) =
-        DriveShareSearchEngine(fixedConfig.copy(shareIndexDepth = depth), shares, links, indexStore = store, now = { now }) { null }
+    /** 每个都是新的搜索 (内存里什么也没有), 等于应用重启过. 后台重列跑在测试的虚拟时钟上. */
+    private fun TestScope.fixedEngine(shares: DriveShareBrowser, store: DriveShareIndexStore, now: Long, depth: Int = 2) =
+        DriveShareSearchEngine(
+            fixedConfig.copy(shareIndexDepth = depth), shares, links,
+            indexStore = store, now = { now }, backgroundScope = backgroundScope,
+        ) { null }
 
     @Test
     fun `fixed share index is stored and reused after a restart`() = runTest {
@@ -423,14 +503,144 @@ class CloudDriveShareSearchTest {
     }
 
     @Test
-    fun `stored fixed share index older than six hours is listed again`() = runTest {
+    fun `stored fixed share index older than six hours is listed again for a subject it does not have`() = runTest {
         val shares = shares(mapOf("coll" to collection))
         val store = MemoryIndexStore()
         fixedEngine(shares, store, now = 1_000).search(request("葬送的芙莉莲"))
+        // 合集后来加了一部
+        shares.folders["coll"] = collection + mapOf(
+            "autumn" to collection.getValue("autumn") + dir("new", "新的番"),
+            "new" to listOf(video("x01", "01.mp4")),
+        )
         val later = 1_000 + 7.hours.inWholeMilliseconds
-        fixedEngine(shares, store, now = later).search(request("偶像大师"))
+        val matched = fixedEngine(shares, store, now = later).search(request("新的番"))
+        assertEquals(listOf("x01"), matched.map { it.file.fid })
         assertEquals(2, shares.listed.count { it.second == TestDrive.SHARE_ROOT })
         assertEquals(later, store.saved.getValue("coll").indexedAtMillis)
+    }
+
+    @Test
+    fun `stored fixed share index older than six hours is used while its folder still holds the subject`() = runTest {
+        val shares = shares(mapOf("coll" to collection))
+        val store = MemoryIndexStore()
+        fixedEngine(shares, store, now = 1_000).search(request("葬送的芙莉莲"))
+        val matched = fixedEngine(shares, store, now = 1_000 + 7.hours.inWholeMilliseconds).search(request("偶像大师"))
+        assertEquals(listOf("i01"), matched.map { it.file.fid })
+        assertEquals(1, shares.listed.count { it.second == TestDrive.SHARE_ROOT })
+        assertEquals(1_000, store.saved.getValue("coll").indexedAtMillis)
+    }
+
+    @Test
+    fun `stored fixed share index whose folder no longer holds the subject is listed again`() = runTest {
+        val shares = shares(mapOf("coll" to collection))
+        val store = MemoryIndexStore()
+        fixedEngine(shares, store, now = 1_000).search(request("葬送的芙莉莲"))
+        // 分享者把这部挪到了新文件夹, 旧文件夹不再共享 (列出来是空的)
+        shares.folders["coll"] = collection - "frieren" + mapOf(
+            "autumn" to listOf(dir("frieren-new", "A 4k 葬送的芙莉莲"), dir("other", "别的番")),
+            "frieren-new" to listOf(video("n01", "01.mp4"), video("n02", "02.mp4")),
+        )
+        val matched = fixedEngine(shares, store, now = 1_000 + 7.hours.inWholeMilliseconds).search(request("葬送的芙莉莲"))
+        assertEquals(listOf("n01", "n02"), matched.map { it.file.fid })
+        assertEquals(2, shares.listed.count { it.second == TestDrive.SHARE_ROOT })
+    }
+
+    /** 列分享 [slowShare] 的每一层都要等 [delayMillis] (虚拟时钟) 的 [DriveShareBrowser]. */
+    private class SlowShares(
+        private val inner: FakeShares,
+        private val slowShare: String,
+        private val delayMillis: Long,
+    ) : DriveShareBrowser by inner {
+        override suspend fun listFolder(shareId: String, passcode: String, folderId: String): List<DriveFile> {
+            if (shareId == slowShare) delay(delayMillis)
+            return inner.listFolder(shareId, passcode, folderId)
+        }
+    }
+
+    @Test
+    fun `a fixed share hands over its folders without waiting for the other shares to be listed`() = runTest {
+        val shares = shares(
+            mapOf(
+                "coll" to collection,
+                "big" to mapOf(TestDrive.SHARE_ROOT to listOf(dir("big-other", "别的番"))),
+            ),
+        )
+        val config = DriveShareSearchConfig(shares = listOf("番剧合集 https://share.drive.test/s/coll?pwd=ab12", "大合集 https://share.drive.test/s/big"))
+        val engine = DriveShareSearchEngine(config, SlowShares(shares, slowShare = "big", delayMillis = 60_000), links) { null }
+
+        val first = engine.searchInBatches(request("葬送的芙莉莲")).first { it.isNotEmpty() }
+        assertEquals(listOf("f01", "f02", "f03"), first.map { it.file.fid })
+        // 大合集还在列 (要 60 秒), 芙莉莲所在的合集列好就交出了
+        assertTrue(currentTime < 60_000, "handed over at $currentTime ms")
+    }
+
+    @Test
+    fun `an expired fixed share index is searched by name instead of listed again and is listed later in the background`() = runTest {
+        val shares = shares(mapOf("coll" to collection))
+        val store = MemoryIndexStore()
+        fixedEngine(shares, store, now = 1_000).search(request("葬送的芙莉莲"))
+        // 合集后来加了一部, 旧索引里没有
+        shares.folders["coll"] = collection + mapOf(
+            "autumn" to collection.getValue("autumn") + dir("new", "新的番"),
+            "new" to listOf(video("x01", "01.mp4")),
+        )
+        shares.searchable = true
+        val later = 1_000 + 7.hours.inWholeMilliseconds
+        val matched = fixedEngine(shares, store, now = later).search(request("新的番"))
+
+        assertEquals(listOf("x01"), matched.map { it.file.fid })
+        assertEquals(listOf("coll" to "新的番"), shares.searched)
+        // 搜的时候不重列, 过一会儿在后台重列存起来
+        assertEquals(1, shares.listed.count { it.second == TestDrive.SHARE_ROOT })
+        advanceTimeBy(2.minutes)
+        assertEquals(2, shares.listed.count { it.second == TestDrive.SHARE_ROOT })
+        assertEquals(later, store.saved.getValue("coll").indexedAtMillis)
+    }
+
+    @Test
+    fun `a fixed share without an index is searched by name and only the found folder is read`() = runTest {
+        val shares = shares(mapOf("coll" to collection)).apply { searchable = true }
+        val matched = fixedEngine(shares, MemoryIndexStore(), now = 1_000).search(request("葬送的芙莉莲"))
+        assertEquals(listOf("f01", "f02", "f03"), matched.map { it.file.fid })
+        assertEquals(listOf("coll" to "frieren"), shares.listed)
+    }
+
+    @Test
+    fun `a subject missing from the fixed shares is ruled out by name search without listing them`() = runTest {
+        val shares = shares(mapOf("coll" to collection)).apply { searchable = true }
+        val matched = fixedEngine(shares, MemoryIndexStore(), now = 1_000).search(request("没有这部番"))
+        assertEquals(emptyList(), matched)
+        assertEquals(emptyList(), shares.listed)
+        assertTrue(shares.searched.isNotEmpty())
+    }
+
+    @Test
+    fun `name search hits the collection folder only - the folder inside it is read with it`() = runTest {
+        // 两个都不是完全同名, 同名优先管不着
+        val nested = collection + mapOf(
+            "autumn" to listOf(dir("frieren", "A 4k 葬送的芙莉莲 全集"), dir("other", "别的番")),
+            "frieren" to listOf(dir("frieren-sp", "葬送的芙莉莲 特典"), video("f01", "01.mp4"), video("f02", "02.mp4")),
+            "frieren-sp" to listOf(video("sp1", "SP01.mp4")),
+        )
+        val shares = shares(mapOf("coll" to nested)).apply { searchable = true }
+        fixedEngine(shares, MemoryIndexStore(), now = 1_000).search(request("葬送的芙莉莲"))
+        // 里层也搜得到、也认得出, 但已经套在读的那个文件夹里: 不单独再读一遍
+        assertEquals(1, shares.listed.count { it.second == "frieren-sp" })
+        assertEquals(1, shares.listed.count { it.second == "frieren" })
+    }
+
+    /** 按名字搜一律出错的网盘. */
+    private class FailingSearch(private val inner: FakeShares) : DriveShareBrowser by inner {
+        override suspend fun searchFolders(shareId: String, passcode: String, keyword: String): List<DriveFile>? =
+            throw IOException("连不上")
+    }
+
+    @Test
+    fun `a fixed share whose name search fails is listed instead`() = runTest {
+        val shares = shares(mapOf("coll" to collection))
+        val matched = fixedEngine(FailingSearch(shares), MemoryIndexStore(), now = 1_000).search(request("葬送的芙莉莲"))
+        assertEquals(listOf("f01", "f02", "f03"), matched.map { it.file.fid })
+        assertEquals(1, shares.listed.count { it.second == TestDrive.SHARE_ROOT })
     }
 
     @Test

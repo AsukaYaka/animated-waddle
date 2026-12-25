@@ -202,10 +202,22 @@ class CloudDriveServiceTest {
         val playback = service.resolvePlayback("f1")
         assertEquals("""{"id":"f1"}""", body)
         assertEquals("https://v.drive.test/low", playback.url)
-        // 转码流是一段段小分片, 不用分块, 也不存本机
+        // 转码流不给播放器的分块提示, 也不存本机; 是整个文件时缓存 (与 iOS 的本机代理) 照档位的路数同时下几段
         assertNull(playback.headers[PlaybackRequestHints.PARALLEL_RANGE_HEADER])
         assertNull(playback.headers[PlaybackRequestHints.CACHE_KEY_HEADER])
+        assertEquals(TestDrive.DEFAULT_CONNECTIONS.toString(), playback.headers[PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER])
         assertEquals("sid=p1; sig=u1; uid=42", playback.headers[HttpHeaders.Cookie])
+    }
+
+    @Test
+    fun `segmented transcoded streams get no download hint`() = runTest {
+        val (service, _) = service(TestDrive.loggedIn.copy(playbackMode = CloudDrivePlaybackMode.TRANSCODED)) {
+            reply("""{"code":0,"data":{"streams":[{"quality":"low","available":true,"url":"https://v.drive.test/low/index.m3u8?sig=1","height":270}]}}""")
+        }
+        val playback = service.resolvePlayback("f1")
+        assertEquals("https://v.drive.test/low/index.m3u8?sig=1", playback.url)
+        // m3u8 本来就是一段段小分片, 缓存按分片下
+        assertNull(playback.headers[PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER])
     }
 
     @Test
@@ -216,6 +228,29 @@ class CloudDriveServiceTest {
             reply(downloadF1)
         }
         assertEquals("https://dl.drive.test/f1", service.resolvePlayback("f1").url)
+    }
+
+    @Test
+    fun `original mode tries the transcoded stream when the device cannot play the file`() = runTest {
+        val (service, _) = service { request ->
+            when (request.url.encodedPath) {
+                "/api/files/play" -> reply("""{"code":0,"data":{"streams":[{"quality":"low","available":true,"url":"https://v.drive.test/low","height":270}]}}""")
+                else -> reply(downloadF1)
+            }
+        }
+        assertEquals("https://v.drive.test/low", service.resolvePlayback("f1", preferTranscoded = true).url)
+        assertEquals("https://dl.drive.test/f1", service.resolvePlayback("f1").url)
+    }
+
+    @Test
+    fun `plays the original file when there is no transcoded stream to fall back to`() = runTest {
+        val (service, _) = service { request ->
+            when (request.url.encodedPath) {
+                "/api/files/play" -> reply("""{"code":0,"data":{"streams":[]}}""")
+                else -> reply(downloadF1)
+            }
+        }
+        assertEquals("https://dl.drive.test/f1", service.resolvePlayback("f1", preferTranscoded = true).url)
     }
 
     @Test
@@ -646,6 +681,25 @@ class CloudDriveServiceTest {
         assertEquals(
             mapOf("sid" to "x=y", "b" to ""),
             CloudDriveApi.parseSetCookieHeaders(listOf("sid=x=y; Path=/", "b=; Max-Age=0", "=bad")),
+        )
+    }
+
+    @Test
+    fun `set-cookie headers joined into one line are split back`() {
+        assertEquals(
+            mapOf("a" to "1", "b" to "2", "c" to "x=y"),
+            CloudDriveApi.parseSetCookieHeaders(
+                listOf("a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/, b=2; HttpOnly,c=x=y; Domain=example.com"),
+                joined = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `a comma inside a set-cookie header stays when the platform does not join headers`() {
+        assertEquals(
+            mapOf("a" to "1,b=2"),
+            CloudDriveApi.parseSetCookieHeaders(listOf("a=1,b=2; Path=/"), joined = false),
         )
     }
 }

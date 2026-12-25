@@ -76,7 +76,9 @@ import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.interaction.onRightClickIfSupported
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
+import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
+import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_source_add
 import me.him188.ani.app.ui.lang.settings_media_source_bt
@@ -103,6 +105,7 @@ import me.him188.ani.app.ui.lang.settings_media_source_selected_count
 import me.him188.ani.app.ui.lang.settings_media_source_sort
 import me.him188.ani.app.ui.lang.settings_media_source_stop_test
 import me.him188.ani.app.ui.lang.settings_media_source_test_connection
+import me.him188.ani.app.ui.lang.source_deep_test
 import me.him188.ani.app.ui.settings.framework.ConnectionTester
 import me.him188.ani.app.ui.settings.framework.ConnectionTesterResultIndicator
 import me.him188.ani.app.ui.settings.framework.ConnectionTesterRunner
@@ -177,10 +180,13 @@ internal fun SettingsScope.MediaSourceGroup(
     val navigator = LocalNavigator.current
     val uiScope = rememberCoroutineScope()
     var showSelectTemplate by remember { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
+    if (showImport) MediaSourceImportDialog(onDismissRequest = { showImport = false })
     if (showSelectTemplate) {
         // 选一个数据源来添加
         SelectMediaSourceTemplateDialog(
-            templates = state.availableMediaSourceTemplates,
+            templates = state.availableMediaSourceTemplates.addableByHand(),
+            header = { MediaSourceImportItem(onClick = { showSelectTemplate = false; showImport = true }) },
             onClick = { template ->
                 showSelectTemplate = false
 
@@ -234,7 +240,7 @@ internal fun SettingsScope.MediaSourceGroup(
         mediaSources.all { it.instanceId in selectionState.selectedIds }
 
     // 组合在页面导航的 BackHandler 之后, 保证多选模式下返回键优先退出多选, 而不是退出设置页
-    BackHandler(enabled = selectionState.inSelection) {
+    BackHandlerWithGesture(enabled = selectionState.inSelection) {
         selectionState.clear()
     }
 
@@ -316,6 +322,8 @@ internal fun SettingsScope.MediaSourceGroup(
 
                     var showMoreDropdown by remember { mutableStateOf(false) }
                     var showConfirmDeletionDialog by rememberSaveable { mutableStateOf(false) }
+                    var showDeepTest by remember { mutableStateOf(false) }
+                    if (showDeepTest) SourceDeepTestDialog(item, onDismissRequest = { showDeepTest = false })
                     if (showConfirmDeletionDialog) {
                         AlertDialog(
                             onDismissRequest = { showConfirmDeletionDialog = false },
@@ -376,7 +384,7 @@ internal fun SettingsScope.MediaSourceGroup(
                                 )
                             }
 
-                            DropdownMenu(showMoreDropdown, onDismissRequest = { showMoreDropdown = false }) {
+                            DropdownMenu(showMoreDropdown, onDismissRequest = { showMoreDropdown = false }, modifier = Modifier.menuHeightCap()) {
                                 ToggleEnabledMenuItem(
                                     item,
                                     onEnabledChange = { edit.toggleMediaSourceEnabled(item, it) },
@@ -387,6 +395,13 @@ internal fun SettingsScope.MediaSourceGroup(
                                     onClick = {
                                         showMoreDropdown = false
                                         openConfiguration()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Lang.source_deep_test)) },
+                                    onClick = {
+                                        showMoreDropdown = false
+                                        showDeepTest = true
                                     },
                                 )
                                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -572,12 +587,15 @@ internal fun SettingsScope.MediaSourceItem(
     Item(
         modifier = modifier,
         supportingContent = {
-            Text(
-                mediaSourceSummary(item),
-                Modifier.alpha(contentAlpha),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column {
+                Text(
+                    mediaSourceSummary(item),
+                    Modifier.alpha(contentAlpha),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                SourceProfileLine(item.mediaSourceId, Modifier.alpha(contentAlpha))
+            }
         },
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -647,6 +665,7 @@ internal fun SelectMediaSourceTemplateDialog(
     onClick: (MediaSourceTemplate) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -668,6 +687,7 @@ internal fun SelectMediaSourceTemplateDialog(
                     Modifier.verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    header()
                     templates.forEach { item ->
                         MediaSourceCard(
                             onClick = { onClick(item) },
@@ -696,7 +716,7 @@ internal fun SelectMediaSourceTemplateDialog(
                 }
             }
         },
-        modifier = modifier,
+        modifier = modifier.windowSizeCap(), // iOS 转屏 (见 windowSizeCap)
     )
 }
 

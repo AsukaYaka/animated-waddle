@@ -29,7 +29,10 @@ import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
 import me.him188.ani.app.data.network.mapper.orBangumiPlaceholder
 import me.him188.ani.app.data.persistent.database.dao.SubjectRelations
 import me.him188.ani.app.data.repository.RepositoryException
+import me.him188.ani.app.domain.mediasource.search.AnimeNameIndex
+import me.him188.ani.app.domain.mediasource.search.ParallelMainWorks
 import me.him188.ani.datasources.api.PackedDate
+import me.him188.ani.datasources.api.source.MediaFetchHostWork
 import me.him188.ani.datasources.bangumi.next.apis.SubjectBangumiNextApi
 import me.him188.ani.datasources.bangumi.next.models.BangumiNextSlimSubject
 import me.him188.ani.datasources.bangumi.next.models.BangumiNextSubject
@@ -73,6 +76,10 @@ data class SubjectRelationIndex(
     val sequelSubjectNames: List<String>,
     /** [seriesMainSubjectIds] 里能找到的条目节点 (自己的节点来自邻居的关系列表, 孤立条目没有). 识别拆分季用, 见 [splitSeasonOf]. */
     val seriesMainNodes: List<SeriesNode> = emptyList(),
+    /** 本条目接在后面编号的本篇, 见 [findHostWork] */
+    val hostWork: MediaFetchHostWork? = null,
+    /** 与本条目同时播出的本篇的名字, 见 [ParallelMainWorks] */
+    val parallelMainWorkNames: List<String> = emptyList(),
 ) {
     companion object {
         val Empty = SubjectRelationIndex(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
@@ -208,7 +215,8 @@ class SubjectSeriesIndexService(
                 }
                 logger.info {
                     "bgm-direct: seriesIndex subject=$subjectId -> main=${computed.seriesMainSubjectIds} " +
-                            "sequels=${computed.sequelSubjects} rootNames=${computed.seriesRootNames.take(2)}"
+                            "sequels=${computed.sequelSubjects} rootNames=${computed.seriesRootNames.take(2)}" +
+                            (computed.hostWork?.let { " host=${it.names.take(2)} (${it.episodeCount} episodes)" } ?: "")
                 }
                 cacheLock.withLock {
                     cache[subjectId] = computed
@@ -275,6 +283,36 @@ class SubjectSeriesIndexService(
                 edgesLock.withLock { edgesInFlight.remove(subjectId) }
             }
         }
+
+    /** 每个条目那一页关联 (见 [relatedNodesOf]), 按 subjectId 缓存 */
+    private val relatedLock = Mutex()
+    private val relatedCache = LinkedHashMap<Int, List<Pair<Int, SeriesNode>>>()
+
+    /**
+     * 一个条目那一页关联里的动画: 关系 id 与精简条目, 照接口的顺序 (同 [fetchEdges] 取的那一页, 不止前传 / 续集). 「同系列作品」从主线每一部往外走一层用
+     * (见 `seriesWorksFlow`). 按 subjectId 缓存在内存里: 订阅详情里左右换番, 同一个系列的几部常问到同样的条目.
+     */
+    suspend fun relatedNodesOf(subjectId: Int): List<Pair<Int, SeriesNode>> {
+        relatedLock.withLock { relatedCache[subjectId] }?.let { return it }
+        val fetched = withContext(ioDispatcher) {
+            try {
+                bangumiSubjectApi {
+                    getSubjectRelations(
+                        subjectID = subjectId,
+                        type = BangumiNextSubjectType.Anime,
+                        limit = SERIES_RELATIONS_PAGE_SIZE,
+                    ).body().data.map { it.relation.id to it.subject.toSeriesNode() }
+                }
+            } catch (e: Exception) {
+                throw RepositoryException.wrapOrThrowCancellation(e)
+            }
+        }
+        relatedLock.withLock {
+            relatedCache[subjectId] = fetched
+            while (relatedCache.size > EDGES_CACHE_SIZE) relatedCache.remove(relatedCache.keys.first())
+        }
+        return fetched
+    }
 
     /**
      * TMDB 匹配找系列主条目名的候选, 同 [SubjectRelationIndex.seriesRootNames], 只走用得上的那部分:
@@ -345,6 +383,11 @@ class SubjectSeriesIndexService(
             sequelSubjects = sequels.toList(),
             sequelSubjectNames = sequels.toList().flatMap { namesOf(it, edges) },
             seriesMainNodes = mainLine.mapNotNull { nodeOf(it, edges) },
+            hostWork = findHostWork(subjectId, isolated = mainLine.size == 1, graph?.invoke()) {
+                requestCount.incrementAndGet()
+                fetchMainStories(subjectId)
+            },
+            parallelMainWorkNames = graph?.invoke()?.let { ParallelMainWorks.namesOf(subjectId, it, AnimeNameIndex.of(it)) }.orEmpty(),
         )
     }
 
@@ -379,6 +422,15 @@ class SubjectSeriesIndexService(
             prequels = relations.filter { it.relation.id == SERIES_RELATION_PREQUEL }.map { it.subject.toSeriesNode() },
             sequels = relations.filter { it.relation.id == SERIES_RELATION_SEQUEL }.map { it.subject.toSeriesNode() },
         )
+    }
+
+    /** 本条目的「主线故事」(番外、OVA 所依附的本篇), 见 [findHostWork]. */
+    private suspend fun fetchMainStories(subjectId: Int): List<SeriesNode> = bangumiSubjectApi {
+        getSubjectRelations(
+            subjectID = subjectId,
+            type = BangumiNextSubjectType.Anime,
+            limit = SERIES_RELATIONS_PAGE_SIZE,
+        ).body().data.filter { it.relation.id == SERIES_RELATION_MAIN_STORY }.map { it.subject.toSeriesNode() }
     }
 
     private fun BangumiNextSlimSubject.toSeriesNode() = SeriesNode(
@@ -420,6 +472,9 @@ internal const val SERIES_RELATION_PREQUEL = 2
 
 /** 关系类型「续集」. */
 internal const val SERIES_RELATION_SEQUEL = 3
+
+/** 关系类型「主线故事」: 关联条目是本条目 (番外、OVA) 所依附的本篇. */
+internal const val SERIES_RELATION_MAIN_STORY = 12
 
 /**
  * 一次只取一页关联, 这么多条 (按 order、id 排). 离线出系列关系图的一方 (bangumi-sequel-seasons, 见 [SeriesGraphTable])

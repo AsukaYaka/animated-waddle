@@ -56,7 +56,7 @@ $C open-player                   # bring a retained background session back to t
 Raw calls: `$C get api/player`, `$C post api/player/control action=seek ms=60000`, `$C post api/player/episode id=1704817`
 (episode ids are in `GET api/player` → `episodes[{id, label, current}]`). A value with non-ASCII text (web-source candidate ids
 and cache ids such as `api/caches/play id=孤独摇滚！-937291386` contain Chinese) gets mangled on the Windows command line: write it to
-a UTF-8 file and pass `key@file` (curl reads it from the file), as `select` does; otherwise the app answers `这个数据源已不在列表里` /
+a UTF-8 file and pass `key@file` (curl reads it from the file), as `select` does; otherwise the app answers `列表中未找到此数据源` /
 `这条缓存已经不在了`.
 
 - `GET api/player` → `available`, `background`, `selectedSource`, `selectedId`, `groups[{name, items[{id, title, size, resolution, url}]}]`,
@@ -66,7 +66,9 @@ a UTF-8 file and pass `key@file` (curl reads it from the file), as `select` does
 - `playback.position` updates about once a second; `seek-measure` therefore has ~1 s granularity. The PC and TV clocks differ by
   about a second, so line up console calls with logcat by events, not by timestamps.
 
-Other routes (read the handlers in `TvRemoteControl.kt` and the `Remote*.kt` next to it for parameters):
+Every route with its parameters and response fields: `.agents/skills/web-console-api/SKILL.md` (written for agents that only
+have the console address; the handlers in `TvRemoteControl.kt` and the `Remote*.kt` next to it are the source of truth).
+Other routes:
 `api/player/episode` `api/player/upnext` `api/player/refetch` `api/player/full-search` `api/player/request` `api/player/cache`
 `api/player/details` `api/player/track` `api/player/danmaku/*` `api/player/review*` `api/player/drive*` (cloud drive picks)
 `api/player/shares*`, `api/search*`, `api/history*`, `api/caches*` / `api/cache*`, `api/sources/subs*`, `api/profiles*`,
@@ -91,8 +93,8 @@ $C devswitch someSettingKey 1    # a registered setting
   `val wallEdge = number("wallEdge", "海报墙左右边距 (dp)", default = 48f, range = 0f..160f)` or `toggle("heroBlur", "hero 模糊背景", default = true)`,
   and read `DevSwitches.wallEdge.value` where the constant was (Compose state: composables recompose when it changes). Values live in
   memory only (an app restart resets them) and a release build never changes them.
-- An existing TV setting: add a `RemoteSettingSpec` to `RemoteSettingsCatalog.debugItems` (`ui/remote/RemoteGenericSettings.kt`),
-  written like the public catalog entries; it is stored in the settings as usual.
+- An existing TV setting: add a `RemoteSettingSpec` to `RemoteDebugSettings.items` (`ui/remote/RemoteDebugSettings.kt`),
+  naming the settings field (`fieldName`); it is stored in the settings as usual.
 - Install the debug build, `$C url <pkg>`, then `$C devswitch …`. Delete the entries when the work is done.
 
 The debug group also has a read-only **播放链路探针** card (it stays; it is not one of the entries you delete), backed by
@@ -127,7 +129,7 @@ $CONSOLE_STATE_DIR/url)api/debug/db"`.
   name, where `run-as` does not. Enum columns hold the enum name (`collectionType='WISH'`).
 - **Collection list refresh**: `POST api/debug/collections/refresh type=WISH|DOING|DONE|ON_HOLD|DROPPED|ALL`, the same step as
   pulling to refresh on the collection page; returns `inSync`.
-- **Main screen tab**: `POST api/debug/nav page=Exploration|Collection|CacheManagement` pops back to the main screen and switches
+- **Main screen tab**: `POST api/debug/nav page=Exploration|Collection|Subscriptions|CacheManagement` pops back to the main screen and switches
   the tab like the side rail does (it does not push a second main screen).
 - **Block requests** (`DebugNetworkHooks`): `POST api/debug/net/block rules=api.bgm.tv,api.bangumi.vip hang=3`. A request whose
   URL contains one of the fragments fails like an unreachable host (`hang` seconds first = a timeout); `rules=` clears; memory
@@ -142,6 +144,113 @@ $CONSOLE_STATE_DIR/url)api/debug/db"`.
   (`id` / `kind` / `title` / `value` / `toggle` / `checked`), the info column (`info.title` / `body`), the last toast
   (`lastToast{text, agoMs}`) and `pendingConfirm`; `POST api/debug/settings/click row=<row id>` or `title=<middle column title>`
   `[confirm=1]` presses OK on that row (`confirm=1` also confirms the dialog it opens); `POST api/debug/settings/back` goes up a level.
+
+### The screen itself: read it, press keys, click by text (`api/debug/ui*`, debug builds only)
+
+Works on every page and dialog without the page registering anything (`RemoteDebugUi.kt`): the app reads its own windows (native
+views through the view tree, Compose through the semantics tree) and sends itself key events: through the system input pipeline
+(the remote's own path) up to Android 12, and from Android 13 on, where the system no longer lets an app inject keys, by handing
+them to the window that takes keys the way the system does (`keyPath` in the answer says which; `path=system|app` forces one).
+Use it to walk a flow and check what it shows; one call is one step plus its result.
+
+```bash
+$C ui                            # every window, top first: its elements (> focused, * can take focus), the focus row, recent toasts
+$C ui brief                      # only the focus, its row and the first texts of each window
+$C key "DOWN,RIGHT*3,OK"         # press keys (each waits for the screen to settle), then print where the focus landed
+$C key OK expect=订阅            # press only if the focused element's text contains 订阅; otherwise nothing is pressed
+$C key "OK@800"                  # hold OK for 0.8 s: a long press, with the system's repeat rhythm
+$C key "LEFT@1500,200ms,BACK" gap=100   # a hold, a pause, a key; gap = fixed delay between keys instead of waiting
+$C click 订阅                     # move the focus onto the element with this text and press OK (press=0: only focus it)
+$C wait 已订阅 timeout=8000       # until the text is on screen or in a toast; wait-gone <text> for the opposite
+```
+
+- Key names: `UP DOWN LEFT RIGHT OK BACK MENU PLAY FF REW NEXT PREV STOP ENTER`, any Android key name (`CAPTIONS`) or a key code.
+  `NAME*3` repeats, `NAME@800` holds for 800 ms, `300ms` pauses. At most 200 steps and 60 s per call.
+- The answer after `key` / `click` / `wait` is the brief form (`full=1` for all elements) plus `sent` / `settled` / `matches` /
+  `via` / `found`. `settled=false` only means the screen kept changing for the whole `timeout` (playback progress, a countdown).
+- **Never press OK blind.** A prompt that shows up late (the new-version prompt a few seconds after a cold start, a dialog that
+  finishes loading) takes the focus, and the OK you meant for something else lands on its default button. Read the focus in the
+  previous answer, and pass `expect=<text>` on every `key` that confirms something: it checks the focus and presses in one call.
+- `click` puts the focus on the element directly. It is for getting somewhere; to test how the focus moves, use `key`.
+  A row of options that hands the focus to its selected one cannot be entered this way: go to the row, then LEFT / RIGHT.
+  It presses OK only after the focus has landed on that element, and fails otherwise (it never presses OK on something else).
+- The in-app key path skips the system dispatcher and the IME: with a soft keyboard open a real key goes to the IME first, and
+  media keys nobody handles are not forwarded to the media session.
+- Toasts are system toasts outside the app's windows: they are in `toasts[]` (and `wait` sees them), not among the elements.
+- It cannot see what is painted straight onto a canvas (badge numbers, progress bars, focus glow and dim, video) or whether
+  something is covered or clipped: look at a screenshot for those. Selected state is there only where the UI declares it
+  (a native view's `isSelected`, Compose `selected` semantics).
+- Keys only reach the app while it is in front (`front:false` and an `ok:false` answer otherwise); system dialogs are out of reach.
+  While a dialog is opening no window takes keys for a few frames: `key` waits up to 1.5 s for one before it gives up.
+- A hold that opens a dialog (a long press) goes the way a real remote's does once the dialog takes the keys: the repeats stop,
+  the window underneath gets a cancelled key-up, and the key-up itself lands on the dialog (which never saw the key-down).
+- The console address shown on the TV (the startup QR dialog) comes back with the token masked.
+
+### Scripted walks: a whole flow in one run (`scripts/walk.py`)
+
+When the same flow has to be walked again after every UI change (an interaction walkthrough, a regression of a dialog chain),
+write it down once as a walk file and let `walk.py` run it. Every step checks what the app reads from its own screen, so nobody
+has to look at a screenshot to know where the walk is; a screenshot and the text the app read are still saved at every `snap`,
+for people to look at afterwards and to compare between runs.
+
+```bash
+bash $C url <package>                      # once per app start: the runner reads the same console address
+W="uv run python -I .agents/skills/web-console-test/scripts/walk.py"
+$W <walk.py> --out <dir>                   # run every lane; exit code 1 if a lane failed
+$W <walk.py> --out <dir> --only confirm,settings    # only these lanes
+$W <walk.py> --out <dir> --baseline <earlier dir>   # also list the snaps whose text differs from that run
+$W <walk.py> --list                        # lane ids and titles
+$W <walk.py> --out <dir> --no-teardown     # leave the app as the last lane left it, to look at a failure by hand
+$W <walk.py> --out <dir> --video           # adb screenrecord of every lane (3 minutes at most each)
+```
+
+`<dir>` gets `shots/<id>.png`, `ui/<id>.txt` (what the app read, in a stable form) and `ui/<id>.json`, `manifest.json` (lanes,
+snaps, failures), `log.txt` (every action with its time), and for a failed lane `fail/fail-<lane>.png` + `.txt`: the screen at
+the moment it failed. A lane that fails stops there; its `after`, the remaining lanes and the teardown still run.
+
+A walk file is Python; the runner hands it these functions (no imports needed):
+
+```python
+walk("订阅交互走查", package="…tv.debug2")
+volatile_text(r"\d+ ?%", "<百分比>")        # text that differs on every run, so --baseline does not report it
+
+@setup                                     # before the first lane (@teardown: after the last, also after failures)
+def _(): ...
+
+@lane("confirm", "点「订阅」")              # one flow; it sets up its own state so --only works
+def _():
+    call("api/debug/subscribe/set", confirm=1)          # POST to the console (get(...) for GET); ok:false fails the lane
+    call("api/debug/subscribe/open", what="subscribe", subject=665390)
+    see("不再询问", timeout=8000)           # wait until the text is on screen or in a toast (gone(text): until it left)
+    focus("订阅")                           # the focused element's text contains this
+    has("新剧集", "全部剧集"); hasnt("已完结")   # texts on screen right now
+    selected("不需要"); checked("不再询问", False)    # the state the element reports
+    snap("w_confirm", "连载中的番：焦点在「订阅」")     # screenshot + what the app read, under this id
+    keys("UP,RIGHT*2")                      # remote keys, same grammar as `console.sh key`
+    ok("新剧集")                            # OK, pressed only if the focus is on this text; ok(text, hold=900) = long press
+    goto("稍后设置")                        # put the focus on the element with this text, pressing nothing on it
+    tap("订阅 2 部")                        # goto + ok
+    screen()                               # the current screen: .focus_label, .has(text), .find(text), .top() (the dialog's own elements), .toasts
+    note("两条提示同时弹出")                 # an observation, stored with the last snap
+    pause(3500); skip("这台设备上没有下载")   # wait; give the lane up as skipped
+```
+
+- A confirm key always carries the text the focus must be on: `keys("OK")` without `expect=` is refused by the runner.
+- `focus` / `has` / `hasnt` / `selected` / `checked` keep looking for up to 3 s (`timeout=`): a dialog that has just appeared
+  takes the keys a few frames later.
+- `goto` first asks the app to focus the element; a row of options hands the focus to its selected one instead, and then it
+  walks LEFT / RIGHT along that row. It is for getting somewhere; to show how the focus moves, use `keys` and check with `focus`.
+- `--baseline` compares, for each snap, the window that takes keys plus the toasts: what sits behind a dialog (a carousel, a row
+  of recommendations) changes on its own. A toast shot over such a page takes `compare="toasts"`; `compare="all"` compares
+  every window. Both runs are rendered again from `ui/<id>.json`, so an older baseline still compares fairly.
+- System toasts queue up: three toasts in a row are on screen one after another, about 3.5 s each. Wait them out before a
+  screenshot that should not carry an old one, and give a toast shot `delay=600` so it has faded in.
+- Text is matched by containment, and the page behind a dialog is still read: 「第 17 集」 also matches the button 「播放第 17 集」.
+  Use a piece only the element you mean has (「第 17 集 · 」), and `screen().top()` when listing what a dialog shows.
+- Things a dialog remembers between openings (a help card left open) are still there in the next lane: set them, do not assume.
+- State that only real waiting produces (a download that fails, a source that rate-limits) is laid over what the UI reads with a
+  debug endpoint of that feature, when it has one; say in the caption that it was staged.
+- Keep walk files next to the feature's other test notes (`walks/` in this skill). Their output never goes into the repository.
 
 ## 3. Evidence: logcat next to the console
 
@@ -160,6 +269,8 @@ grep -E "\( *$PID\)" logcat.txt | grep -E "Session status|Opened dl-|Read [0-9]+
 
 ## 4. When you still need keys
 
+- On a debug build, press keys through the console (`$C key …`, see "The screen itself" above): no process per key, real holds,
+  and the answer says where the focus landed. The rest of this section is for packages without the debug group (release builds).
 - Each `adb shell input keyevent` call starts a process (~0.5 s). Controls auto-hide after a few seconds and a "double press" window
   is ~0.6 s, so chain keys in **one** shell: `adb shell "input keyevent KEYCODE_DPAD_DOWN; sleep 0.8; input keyevent KEYCODE_DPAD_LEFT KEYCODE_DPAD_LEFT"`.
 - TV player: up/down shows the controls (focus on the progress bar); left/right on the progress bar scrubs with the preview bubble;

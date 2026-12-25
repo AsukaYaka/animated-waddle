@@ -10,9 +10,12 @@
 package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.ui.platform.UriHandler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.preference.ProxyConfig
 import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
@@ -28,6 +31,10 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.MeteredNetworkDetector
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.lang.touch_profile_export
+import me.him188.ani.app.ui.lang.touch_profile_export_description
+import me.him188.ani.app.ui.lang.touch_profile_import
+import me.him188.ani.app.ui.lang.touch_profile_import_description
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed_content
@@ -63,6 +70,7 @@ import me.him188.ani.app.ui.lang.settings_account_pending_local_value
 import me.him188.ani.app.ui.lang.settings_account_profile_nickname
 import me.him188.ani.app.ui.lang.settings_account_profile_not_set
 import me.him188.ani.app.ui.lang.settings_account_profile_user_id
+import me.him188.ani.app.ui.lang.settings_danmaku_confirm
 import me.him188.ani.app.ui.lang.settings_danmaku_regex_filter_group
 import me.him188.ani.app.ui.lang.settings_debug_logged_out
 import me.him188.ani.app.ui.lang.settings_debug_logout
@@ -76,6 +84,15 @@ import me.him188.ani.app.ui.lang.settings_log_file_not_found
 import me.him188.ani.app.ui.lang.settings_log_send_to_phone
 import me.him188.ani.app.ui.lang.settings_log_send_to_phone_failed
 import me.him188.ani.app.ui.lang.settings_log_send_to_phone_no_network
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_error
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_export_file
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_export_file_description
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_export_file_done
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_import_file
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_import_file_description
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_import_file_invalid
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_succees
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_warning
 import me.him188.ani.app.ui.lang.settings_update_auto_check
 import me.him188.ani.app.ui.lang.settings_update_auto_check_description
 import me.him188.ani.app.ui.lang.settings_update_auto_download
@@ -86,6 +103,8 @@ import me.him188.ani.app.ui.lang.settings_update_checking
 import me.him188.ani.app.ui.lang.settings_update_checking_mirror
 import me.him188.ani.app.ui.lang.settings_update_current_version
 import me.him188.ani.app.ui.lang.settings_update_new_version
+import me.him188.ani.app.ui.lang.settings_update_popup_downloading
+import me.him188.ani.app.ui.lang.settings_update_popup_installing
 import me.him188.ani.app.ui.lang.settings_update_type
 import me.him188.ani.app.ui.lang.settings_update_type_stable_short
 import me.him188.ani.app.ui.lang.settings_update_up_to_date
@@ -104,6 +123,10 @@ import me.him188.ani.app.ui.lang.tv_settings_danmaku_rule_hint
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rules_add
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rules_add_description
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rules_delete
+import me.him188.ani.app.ui.lang.tv_settings_debug_console
+import me.him188.ani.app.ui.lang.tv_settings_debug_console_copied
+import me.him188.ani.app.ui.lang.tv_settings_debug_console_description
+import me.him188.ani.app.ui.lang.tv_settings_debug_console_off
 import me.him188.ani.app.ui.lang.tv_settings_debug_crash
 import me.him188.ani.app.ui.lang.tv_settings_debug_refresh_failed
 import me.him188.ani.app.ui.lang.tv_settings_debug_refresh_ok
@@ -123,26 +146,29 @@ import me.him188.ani.app.ui.lang.tv_settings_login_qr_caption
 import me.him188.ani.app.ui.lang.tv_settings_login_qr_description
 import me.him188.ani.app.ui.lang.tv_settings_login_relay_unsupported
 import me.him188.ani.app.ui.lang.tv_settings_login_success
-import me.him188.ani.app.ui.lang.tv_settings_on_phone
 import me.him188.ani.app.ui.lang.tv_settings_paragraphs
 import me.him188.ani.app.ui.lang.tv_settings_profile_header
 import me.him188.ani.app.ui.lang.tv_settings_qr_preparing
 import me.him188.ani.app.ui.lang.tv_settings_switch_profile_description
 import me.him188.ani.app.ui.lang.tv_settings_update_download_failed
 import me.him188.ani.app.ui.lang.tv_settings_update_downloaded
-import me.him188.ani.app.ui.lang.tv_settings_update_downloading
 import me.him188.ani.app.ui.lang.tv_settings_update_new_hint
 import me.him188.ani.app.ui.lang.tv_settings_update_type_stable_description
 import me.him188.ani.app.ui.lang.tv_settings_update_type_test
 import me.him188.ani.app.ui.lang.tv_settings_update_type_test_description
 import me.him188.ani.app.ui.lang.tv_settings_update_whats_new
 import me.him188.ani.app.ui.lang.tv_settings_update_whats_new_description
+import me.him188.ani.app.ui.settings.account.TouchProfileImportDialog
+import me.him188.ani.app.ui.settings.account.exportCurrentProfileToFile
 import me.him188.ani.app.ui.settings.tabs.AniHelperDestination
 import me.him188.ani.app.ui.settings.tabs.log.LogLanShareState
+import me.him188.ani.app.ui.settings.tabs.media.pickSettingsBackupFile
+import me.him188.ani.app.ui.settings.tabs.media.saveSettingsBackupFile
 import me.him188.ani.app.ui.update.AppUpdatePresentation
 import me.him188.ani.app.ui.update.AppUpdateState
 import me.him188.ani.app.ui.update.UpdateCheckProgress
-import kotlin.math.roundToInt
+import me.him188.ani.app.ui.update.UpdatePromptState
+import kotlin.time.Duration.Companion.milliseconds
 
 /** 账号、更新、日志、关于、调试用到的几份值. */
 internal object TvAppSettingKeys {
@@ -157,6 +183,7 @@ internal object TvAppSettingKeys {
     val loginPath = TvSettingKey.Live("loginPath") { GlobalKoin.get<BangumiEndpointProvider>().loginPath }
     val update = TvSettingKey.Stored("update") { it.updateSettings }
     val updatePresentation = TvSettingKey.Live("updatePresentation") { deps -> deps.appUpdate.presentationFlow }
+    val updateChecked = TvSettingKey.Live("updateChecked") { deps -> deps.updateChecked }
     val metered = TvSettingKey.Live("metered") { GlobalKoin.get<MeteredNetworkDetector>().isMeteredNetworkFlow }
 
     /** 「扫码传到手机」的服务此刻的样子 (焦点在那一行时才起). */
@@ -169,6 +196,11 @@ internal object TvAppSettingKeys {
 
     /** 性能诊断此刻在做什么 (录制时每半秒更新剩余秒数). */
     val perfStatus = TvSettingKey.Live("perfStatus") { deps -> deps.platform.perfStatus?.map { TvOptionalText(it) } ?: emptyFlow() }
+
+    /** debug 包调试接口的地址; 没有调试接口的端一直没有值 (那一行不显示). */
+    val debugConsoleUrl = TvSettingKey.Live("debugConsoleUrl") { deps ->
+        deps.platform.debugConsole?.url?.map { TvConsoleUrl(it) } ?: emptyFlow()
+    }
 }
 
 /** 可能没有的一段字 (实时值不能是 null). */
@@ -180,9 +212,9 @@ internal data class TvLogShare(val state: LogLanShareState?)
 // ---- 账号 ----
 
 /**
- * 账号, 从上到下: 用户 (切换用户、改成本地 / Bangumi 用户这些, 放最前面免得被下面的长列表挤到看不到) →
- * Bangumi 登录 (没登录或登录失效时是登录入口: 扫码登录、在电视上登录; 登录着是你是谁、退出登录) → 我的反馈 (主页点头像就到这一页,
- * 见 feedbackItems) → 注册与登录的常见问题 (没登录时, 在最下面). 多用户的增删改在选人页与手机控制台里.
+ * 账号 (主页点头像就到这一页), 从上到下: 用户 (切换用户、改成本地 / Bangumi 用户这些, 放最前面免得被下面的长列表挤到看不到) →
+ * Bangumi 登录 (没登录或登录失效时是登录入口: 扫码登录、在电视上登录; 登录着是你是谁、退出登录) →
+ * 注册与登录的常见问题 (没登录时, 在最下面). 多用户的增删改在选人页与手机控制台里. 通知与我的反馈在侧边栏的「通知」里.
  */
 internal fun TvSettingsItemsBuilder.accountItems() {
     val account = TvAppSettingKeys.account
@@ -223,6 +255,15 @@ internal fun TvSettingsItemsBuilder.accountItems() {
         Lang.settings_account_clear_records, Lang.settings_account_clear_records_description, keys = keys,
         visible = { it.isLocal() },
     ) { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> TvClearRecordsDialog(env.deps.profile, dismiss) }) }
+    // 本地用户导出成文件 / 从文件导入 (见 TouchProfileArchive): 电视上在 Web 控制台里做, 触屏版在这里
+    run(
+        Lang.touch_profile_export, Lang.touch_profile_export_description, keys = listOf(account, TvSettingKeys.touchPage),
+        visible = { it.isLocal() && it[TvSettingKeys.touchPage] == true },
+    ) { env -> exportCurrentProfileToFile(env.toast) }
+    run(
+        Lang.touch_profile_import, Lang.touch_profile_import_description, keys = listOf(account, TvSettingKeys.touchPage), chevron = true,
+        visible = { it.isLocal() && it[TvSettingKeys.touchPage] == true },
+    ) { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> TouchProfileImportDialog(dismiss) }) }
     // 整台电视一份, 不跟着当前用户; 两个以上用户时才有. 触屏版不给多用户的设置
     toggleOf(
         keys + TvSettingKeys.touchPage, Lang.settings_account_choose_profile_on_launch,
@@ -257,8 +298,7 @@ internal fun TvSettingsItemsBuilder.accountItems() {
         visible = { !it.isLocal() && it[account]?.selfInfo?.isSessionValid == true },
     ) { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> TvLogoutDialog(env.deps.profile, dismiss) }) }
 
-    // ---- 反馈, 登录的常见问题 (最下面) ----
-    feedbackItems(showHeader = { true })
+    // ---- 注册与登录的常见问题 (没登录时, 最下面) ----
     loginHelpItems()
 }
 
@@ -340,7 +380,7 @@ private fun loginStatus(state: BangumiOAuthManager.State?): TvText? = when (stat
     else -> null
 }
 
-private fun loginQr(v: TvSettingsValues): TvQr {
+private fun loginQr(v: TvSettingsValues): TvQr? {
     // 不走官方 / 自建时授权走不通: 码换成控制台的账号页 (加密直连填账号密码, 镜像用个人令牌)
     if (v[TvAppSettingKeys.loginPath] != BangumiLoginPath.BROWSER) return consoleQr(v, "#settings/account")
     val relay = v[TvAppSettingKeys.loginRelay] ?: TvLoginRelay()
@@ -384,17 +424,51 @@ private fun startLoginRelay(env: TvSettingsEnv) {
     }
 }
 
+// ---- 设置备份 (只有触屏版列) ----
+
+/** 导出成文件 / 从文件导入 (内容同控制台导出的那份, 剪贴板里的备份存成文本文件也能导入); 导入会覆盖现在的设置, 先问一句. */
+internal fun TvSettingsItemsBuilder.backupItems() {
+    run(Lang.settings_storage_backup_op_export_file, Lang.settings_storage_backup_op_export_file_description) { env ->
+        val saved = try {
+            saveSettingsBackupFile(env.deps.settings.cacheDirectoryGroupState.onGetBackupData())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            env.toast(getStringOffMain(Lang.settings_storage_backup_op_backup_error))
+            return@run
+        }
+        if (saved) env.toast(getStringOffMain(Lang.settings_storage_backup_op_export_file_done))
+    }
+    run(
+        Lang.settings_storage_backup_op_import_file, Lang.settings_storage_backup_op_import_file_description,
+        confirm = TvSettingsConfirm(
+            title = tvText(Lang.settings_storage_backup_op_import_file),
+            text = tvText(Lang.settings_storage_backup_op_restore_warning),
+            confirmLabel = tvText(Lang.settings_danmaku_confirm),
+            destructive = true,
+        ),
+    ) { env ->
+        val restored = try {
+            val content = pickSettingsBackupFile() ?: return@run
+            content.isNotBlank() && env.deps.settings.cacheDirectoryGroupState.onRestoreSettings(content)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        env.toast(
+            getStringOffMain(if (restored) Lang.settings_storage_backup_op_restore_succees else Lang.settings_storage_backup_op_import_file_invalid),
+        )
+    }
+}
+
 // ---- 弹幕过滤规则 (播放器那一类的末尾) ----
 
-/** 规则逐条开关、删除; 新规则要打字, 在手机控制台里加. */
+/** 规则逐条开关、删除; 新规则要打字 (表单, 见 [TvSettingsForms.danmakuRule]). */
 internal fun TvSettingsItemsBuilder.danmakuRuleItems() {
     val rules = TvSettingKeys.danmakuRules
     header(Lang.settings_danmaku_regex_filter_group)
-    action(
-        Lang.tv_settings_danmaku_rules_add, Lang.tv_settings_danmaku_rules_add_description,
-        value = { tvText(Lang.tv_settings_on_phone) },
-        qr = { consoleQr(it, "#settings/play", legacy = true) },
-    ) { emptyList() }
+    form(Lang.tv_settings_danmaku_rules_add, Lang.tv_settings_danmaku_rules_add_description, TvSettingsForms.danmakuRule)
     entries(
         listOf(rules),
         entries = { it[rules].orEmpty() },
@@ -440,8 +514,10 @@ internal fun TvSettingsItemsBuilder.danmakuRuleItems() {
 // ---- 更新 ----
 
 /**
- * 软件更新. 新版本的提示、下载进度、装不装都在「检查更新」那一行上 (行尾写状态, 确定做下一步); 下载总在应用内 (电视上没有浏览器,
- * 「应用内下载」不列), 下完自动安装 (见 TvSettingsUpdateHost).
+ * 软件更新. 「检查更新」那一行: 按确定先查 (不管之前查到过什么, 见 [tvUpdateRowStep]), 结果写在行尾; 查到了再按一下同通知里的「自动更新」
+ * (交给界面最外层那一份: 开始下载、看进度或安装, 见 UpdatePromptState.requestDownload).
+ * 下载总在应用内 (电视上没有浏览器, 「应用内下载」不列), 下完自动安装.
+ * 下载的进度、取消、重试与安装在动作面板顶上 (开始下载时弹一次), 这一行只写「正在下载更新」, 按确定打开动作面板, 不重复进度.
  */
 internal fun TvSettingsItemsBuilder.updateItems() {
     val update = TvAppSettingKeys.update
@@ -455,14 +531,18 @@ internal fun TvSettingsItemsBuilder.updateItems() {
         val page = env.deps.platform.whatsNewPage ?: return@run
         env.show(TvSettingsOverlay.Dialog { dismiss -> page(dismiss) })
     }
+    val checked = TvAppSettingKeys.updateChecked
+    fun TvSettingsValues.checked() = this[checked]?.isFor(this[update]?.releaseClass) == true
     action(
-        Lang.settings_update_check, keys = listOf(presentation),
-        value = { v -> v[presentation]?.let(::updateStatus) },
-        details = { v -> v[presentation]?.let(::updateDetails) },
+        Lang.settings_update_check, keys = listOf(presentation, update, checked),
+        value = { v -> v[presentation]?.let { updateStatus(it, v.checked()) } },
+        details = { v -> v[presentation]?.let { updateDetails(it, v.checked()) } },
     ) { v ->
         val p = v[presentation] ?: return@action emptyList()
-        if (p.isCheckingUpdate || p.state is AppUpdateState.Downloading || p.state is AppUpdateState.Installing) return@action emptyList()
-        listOf(TvSettingsEdit.Run { env -> onUpdateRowClicked(env, p) })
+        val step = tvUpdateRowStep(p, v.checked())
+        if (step == TvUpdateRowStep.None) return@action emptyList()
+        val releaseClass = v[update]?.releaseClass
+        listOf(TvSettingsEdit.Run { env -> onUpdateRowClicked(env, p, step, releaseClass) })
     }
     toggle(
         update, Lang.settings_update_auto_check, Lang.settings_update_auto_check_description,
@@ -489,38 +569,50 @@ internal fun TvSettingsItemsBuilder.updateItems() {
     link(Lang.settings_update_view_changelog) { AniHelperDestination.RELEASE_PREFIX + currentAniBuildConfig.versionName }
 }
 
-private fun updateStatus(p: AppUpdatePresentation): TvText? {
+/** [checked]: 这次进设置后按此刻的更新类型查成过; 没有时不写查到什么 (那是别的时候、也许是另一个更新类型查到的). */
+private fun updateStatus(p: AppUpdatePresentation, checked: Boolean): TvText? {
     val state = p.state
     return when {
         p.isCheckingUpdate -> (p.checkProgress as? UpdateCheckProgress.Mirror)
             ?.let { tvText(Lang.settings_update_checking_mirror, it.index, it.total) }
             ?: tvText(Lang.settings_update_checking)
 
-        state is AppUpdateState.Downloading -> tvText(Lang.tv_settings_update_downloading, (state.progress * 100).roundToInt())
+        state is AppUpdateState.Downloading -> tvText(Lang.settings_update_popup_downloading)
+        state is AppUpdateState.Installing -> tvText(Lang.settings_update_popup_installing)
+        p.checkUpdateError != null -> tvText(Lang.settings_update_check_failed)
+        !checked -> null
         state is AppUpdateState.Downloaded -> tvText(Lang.tv_settings_update_downloaded)
         state is AppUpdateState.DownloadFailed -> tvText(Lang.tv_settings_update_download_failed)
         state is AppUpdateState.HasNewVersion -> tvText(Lang.settings_update_new_version, state.version.name)
-        p.checkUpdateError != null -> tvText(Lang.settings_update_check_failed)
         state is AppUpdateState.AlreadyUpToDate -> tvText(Lang.settings_update_up_to_date)
         else -> null
     }
 }
 
 /** 有新版本时说明栏写它的主要改动. */
-private fun updateDetails(p: AppUpdatePresentation): TvText? {
+private fun updateDetails(p: AppUpdatePresentation, checked: Boolean): TvText? {
+    if (!checked) return null
     val version = (p.state as? AppUpdateState.HasNewVersion)?.version ?: return null
     val changes = version.majorChanges.joinToString("\n") { "· $it" }
     return tvText(Lang.tv_settings_update_new_hint, changes)
 }
 
-private fun onUpdateRowClicked(env: TvSettingsEnv, p: AppUpdatePresentation) {
+private fun onUpdateRowClicked(env: TvSettingsEnv, p: AppUpdatePresentation, step: TvUpdateRowStep, releaseClass: ReleaseClass?) {
     val viewModel = env.deps.appUpdate
-    val uriHandler = env.uriHandler()
-    when (val state = p.state) {
-        is AppUpdateState.Downloaded -> viewModel.install(env.context)
-        is AppUpdateState.DownloadFailed -> viewModel.restartDownload(uriHandler)
-        is AppUpdateState.HasUpdate -> viewModel.startDownload(state.version, uriHandler)
-        else -> viewModel.startCheckLatestVersion(uriHandler, manual = true)
+    when (step) {
+        TvUpdateRowStep.None -> {}
+        TvUpdateRowStep.Update -> p.newVersion?.let { UpdatePromptState.requestDownload(it.name) }
+        TvUpdateRowStep.Check -> {
+            val checked = env.deps.updateChecked
+            checked.value = TvUpdateChecked(null)
+            viewModel.startCheckLatestVersion(env.uriHandler(), manual = true)
+            // 查完 (呈现也换成了这次的结果) 才算查过, 免得查的这会儿拿上一次的结果当下一步. 另起协程等: 设置里的操作一个做完才做下一个
+            tvSettingsWriteScope.launch {
+                do delay(100.milliseconds) while (viewModel.isChecking)
+                val result = viewModel.presentationFlow.first { !it.isCheckingUpdate }
+                if (result.checkUpdateError == null) checked.value = TvUpdateChecked(releaseClass)
+            }
+        }
     }
 }
 
@@ -585,6 +677,23 @@ private fun logShareQr(state: LogLanShareState?): TvQr = when (state) {
 internal fun TvSettingsItemsBuilder.debugItems() {
     val debug = TvSettingKeys.debug
     toggle(debug, Lang.settings_debug_mode, Lang.settings_debug_mode_description, read = { it.enabled }, write = { copy(enabled = it) })
+    val consoleUrl = TvAppSettingKeys.debugConsoleUrl
+    action(
+        Lang.tv_settings_debug_console,
+        keys = listOf(consoleUrl),
+        details = { values ->
+            values[consoleUrl]?.url?.let { tvText(Lang.tv_settings_debug_console_description, it) }
+                ?: tvText(Lang.tv_settings_debug_console_off)
+        },
+    ) { values ->
+        val url = values[consoleUrl]?.url ?: return@action emptyList()
+        listOf(
+            TvSettingsEdit.Run { env ->
+                env.deps.platform.debugConsole?.copy(url)
+                env.toast(getStringOffMain(Lang.tv_settings_debug_console_copied))
+            },
+        )
+    }
     toggle(
         debug, Lang.settings_debug_show_all_episodes, Lang.settings_debug_show_all_episodes_description,
         read = { it.showAllEpisodes },

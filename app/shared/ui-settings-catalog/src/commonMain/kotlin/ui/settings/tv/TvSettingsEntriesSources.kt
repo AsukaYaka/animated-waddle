@@ -20,14 +20,18 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.preference.CloudDriveAccount
 import me.him188.ani.app.data.models.preference.FullSearchMode
 import me.him188.ani.app.data.models.preference.LowRamDevice
-import me.him188.ani.app.data.models.preference.effectiveFullSearchMode
 import me.him188.ani.app.data.models.preference.VideoResolverSettings
+import me.him188.ani.app.data.models.preference.effectiveFullSearchMode
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.SearchConcurrency
+import me.him188.ani.app.domain.media.selector.KindOrder
+import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveQrLoginState
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveService
@@ -42,14 +46,11 @@ import me.him188.ani.app.ui.lang.media_subtitle_language_english
 import me.him188.ani.app.ui.lang.media_subtitle_language_japanese
 import me.him188.ani.app.ui.lang.settings_account_logout
 import me.him188.ani.app.ui.lang.settings_media_advanced_settings
+import me.him188.ani.app.ui.lang.settings_media_alliance
+import me.him188.ani.app.ui.lang.settings_media_alliance_description
 import me.him188.ani.app.ui.lang.settings_media_any
 import me.him188.ani.app.ui.lang.settings_media_auto_enable_last
 import me.him188.ani.app.ui.lang.settings_media_auto_enable_last_description
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_always
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_description
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_manual
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_on_panel
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_15min
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_1d
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_1h
@@ -58,8 +59,19 @@ import me.him188.ani.app.ui.lang.settings_media_cache_ttl_5min
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_6h
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_none
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_login_qr_description
+import me.him188.ani.app.ui.lang.settings_media_excluded_alliance
+import me.him188.ani.app.ui.lang.settings_media_excluded_alliance_description
+import me.him188.ani.app.ui.lang.settings_media_required_title_description
+import me.him188.ani.app.ui.lang.settings_media_required_title
+import me.him188.ani.app.ui.lang.settings_media_excluded_title_description
+import me.him188.ani.app.ui.lang.settings_media_excluded_title
 import me.him188.ani.app.ui.lang.settings_media_fast_select_web
 import me.him188.ani.app.ui.lang.settings_media_fast_select_web_description
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_always
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_description
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_manual
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_on_panel
 import me.him188.ani.app.ui.lang.settings_media_hide_no_subtitle
 import me.him188.ani.app.ui.lang.settings_media_hide_no_subtitle_description
 import me.him188.ani.app.ui.lang.settings_media_hide_single_episode
@@ -71,8 +83,6 @@ import me.him188.ani.app.ui.lang.settings_media_max_wait_time_description
 import me.him188.ani.app.ui.lang.settings_media_none
 import me.him188.ani.app.ui.lang.settings_media_prefer_seasons
 import me.him188.ani.app.ui.lang.settings_media_prefer_seasons_description
-import me.him188.ani.app.ui.lang.settings_media_prefer_source_type
-import me.him188.ani.app.ui.lang.settings_media_prefer_source_type_description
 import me.him188.ani.app.ui.lang.settings_media_preference_override_notice
 import me.him188.ani.app.ui.lang.settings_media_preference_title
 import me.him188.ani.app.ui.lang.settings_media_resolution
@@ -83,12 +93,10 @@ import me.him188.ani.app.ui.lang.settings_media_search_concurrency_description
 import me.him188.ani.app.ui.lang.settings_media_search_concurrency_unlimited
 import me.him188.ani.app.ui.lang.settings_media_show_disabled
 import me.him188.ani.app.ui.lang.settings_media_show_disabled_description
-import me.him188.ani.app.ui.lang.settings_media_source_bt
 import me.him188.ani.app.ui.lang.settings_media_source_no_preference
 import me.him188.ani.app.ui.lang.settings_media_source_subscription
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_refresh_all
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_updating
-import me.him188.ani.app.ui.lang.settings_media_source_web
 import me.him188.ani.app.ui.lang.settings_media_subtitle_language
 import me.him188.ani.app.ui.lang.settings_media_video_link_resolve_timeout
 import me.him188.ani.app.ui.lang.settings_media_video_link_resolve_timeout_description
@@ -124,6 +132,8 @@ import me.him188.ani.app.ui.lang.tv_settings_paragraphs
 import me.him188.ani.app.ui.lang.tv_settings_qr_preparing
 import me.him188.ani.app.ui.lang.tv_settings_source_failed
 import me.him188.ani.app.ui.lang.tv_settings_source_hint
+import me.him188.ani.app.ui.lang.tv_settings_source_kind_order
+import me.him188.ani.app.ui.lang.tv_settings_source_kind_order_description
 import me.him188.ani.app.ui.lang.tv_settings_source_ok
 import me.him188.ani.app.ui.lang.tv_settings_source_testing
 import me.him188.ani.app.ui.lang.tv_settings_source_timeout
@@ -143,6 +153,11 @@ import me.him188.ani.app.ui.lang.tv_settings_subscription_status_failed
 import me.him188.ani.app.ui.lang.tv_settings_subscription_status_never
 import me.him188.ani.app.ui.lang.tv_settings_subscription_updated_at
 import me.him188.ani.app.ui.lang.tv_settings_value_pair
+import me.him188.ani.app.ui.lang.tv_source_group_drive
+import me.him188.ani.app.ui.lang.tv_source_kind_bt
+import me.him188.ani.app.ui.lang.tv_source_kind_web
+import me.him188.ani.app.ui.settings.tabs.media.CloudDrivePasswordLoginDialog
+import me.him188.ani.app.ui.settings.tabs.media.WebDavServerAddDialog
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.Resolution
 import me.him188.ani.datasources.api.topic.SubtitleLanguage
@@ -151,6 +166,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** 数据源、观看偏好用到的几份值. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -204,7 +220,7 @@ internal data class TvDrive(val service: CloudDriveService, val account: CloudDr
  * 数据源: 订阅 (全部刷新、逐个删除)、网盘 (退出登录)、数据源 (逐个启用 / 停用, 长按挪顺序, 一键测试). 新增与编辑要打字, 在手机控制台里.
  *
  * 触屏版 ([TvSettingKeys.touchPage]): 网盘、订阅与数据源列表是嵌进来的原来设置页那一块 (见 TouchSettingsPage), 这里只给它没有的:
- * 订阅更新时恢复顺序、WebDAV (添加与登录).
+ * 订阅更新时恢复顺序、WebDAV (添加与登录); 要打字的这几项点一下在本机填表. 导入数据源配置与 AniBaka 规则在嵌进来的「添加数据源」里 (「导入配置或规则」).
  */
 internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     val keys = TvSourceSettingKeys
@@ -216,7 +232,7 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
         keys = listOf(touchPage),
         value = { tvText(Lang.tv_settings_on_phone) },
         visible = { it[touchPage] != true },
-        qr = { consoleQr(it, "#sources", legacy = true) },
+        qr = { consoleQr(it, "#sources") },
     ) { emptyList() }
     action(
         Lang.tv_settings_sources_test_all, Lang.tv_settings_sources_test_all_description,
@@ -247,7 +263,6 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     ) { source ->
         listOf(TvSettingsEdit.Run { GlobalKoin.get<MediaSourceManager>().setEnabled(source.instanceId, !source.isEnabled) })
     }
-
     // 订阅
     header(Lang.settings_media_source_subscription)
     action(
@@ -289,20 +304,30 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     ) { sub -> listOf(TvSettingsEdit.Run { env -> env.deps.settings.mediaSourceSubscriptionGroupState.delete(sub) }) }
 
     // 网盘: 没登录的那一行, 焦点停上去就要一张登录二维码画在说明栏 (手机上的网盘 App 扫), 离开就作废; 过期了按确定换一张.
-    // WebDAV 服务器 (NAS) 要填地址与账号密码: 添加与没登录时的二维码都打开手机控制台数据源标签的本地页
+    // WebDAV 服务器 (NAS) 要填地址与账号密码: 电视上添加与没登录时的二维码都打开手机控制台数据源标签的本地页, 触屏版点一下在本机填表
     header(Lang.tv_settings_drives)
     action(
         Lang.tv_settings_drive_webdav_add, Lang.tv_settings_drive_webdav_add_description,
-        value = { tvText(Lang.tv_settings_on_phone) },
-        qr = { consoleQr(it, "#sources/webdav") },
-    ) { emptyList() }
-    // 触屏版只列 WebDAV 服务器 (账号密码登录); 其余网盘在嵌进来的那一块里
+        keys = listOf(touchPage),
+        value = { v -> if (v[touchPage] == true) null else tvText(Lang.tv_settings_on_phone) },
+        // 电视上只能在手机控制台里填: 没有控制台的电视端不列
+        visible = { v -> v[touchPage] == true || hasConsole(v) },
+        qr = { v -> if (v[touchPage] == true) null else consoleQr(v, "#sources/webdav") },
+    ) { v ->
+        if (v[touchPage] != true) {
+            emptyList()
+        } else {
+            listOf(TvSettingsEdit.Run { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> WebDavServerAddDialog(onDismissRequest = dismiss) }) })
+        }
+    }
+    touchWebDavServers()
+    // 触屏版只列 WebDAV 服务器 (账号密码登录; 自己加的在上面那几行管); 其余网盘在嵌进来的那一块里
     entries(
         listOf(keys.drives, keys.driveQr, touchPage),
         entries = { v ->
             // 本地文件夹不用登录, 在控制台里管, 这里不列
             val drives = v[keys.drives].orEmpty().filterNot { it.service.protocol.isLocalFolder }
-            if (v[touchPage] == true) drives.filter { it.service.protocol.supportsPasswordLogin } else drives
+            if (v[touchPage] == true) drives.filter { it.service.protocol.supportsPasswordLogin && !it.service.isManagedWebDav() } else drives
         },
         key = { it.service.driveId },
         title = { tvText(it.service.protocol.displayName(Locale.current.toLanguageTag())) },
@@ -326,7 +351,7 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
         qr = { v, drive ->
             when {
                 drive.account.isLoggedIn -> null
-                drive.service.protocol.supportsPasswordLogin -> consoleQr(v, "#sources/local")
+                drive.service.protocol.supportsPasswordLogin -> if (v[touchPage] == true) null else consoleQr(v, "#sources/local")
                 else -> driveLoginQr(drive, v[keys.driveQr]?.get(drive.service.driveId))
             }
         },
@@ -352,7 +377,14 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     ) { drive ->
         when {
             drive.account.isLoggedIn -> listOf(TvSettingsEdit.Run { drive.service.logout() })
-            drive.service.protocol.supportsPasswordLogin -> emptyList()
+            // 账号密码: 电视上在手机控制台里填 (这一行只画码), 触屏版点一下在本机填表
+            drive.service.protocol.supportsPasswordLogin -> listOf(
+                TvSettingsEdit.Run { env ->
+                    if (env.deps.touch != null) {
+                        env.show(TvSettingsOverlay.Dialog { dismiss -> CloudDrivePasswordLoginDialog(drive.service, onDismissRequest = dismiss) })
+                    }
+                },
+            )
             else -> listOf(TvSettingsEdit.Run { env -> env.restartFocusTask() })
         }
     }
@@ -438,8 +470,12 @@ fun subscriptionLabel(url: String): String {
 
 // ---- 观看偏好 ----
 
-/** 偏好哪类数据源: 在线 / BT / 不偏好 (设置里存的是可空的 [MediaSourceKind], 单选的值不能是 null). */
-private enum class TvPreferKind(val kind: MediaSourceKind?) { Web(MediaSourceKind.WEB), Bt(MediaSourceKind.BitTorrent), None(null) }
+/** 「数据源类型的先后」里一类的名字 ([SourceCategory] 的名字) */
+private fun sourceCategoryLabel(name: String): TvText = when (SourceCategory.entries.firstOrNull { it.name == name }) {
+    SourceCategory.BT -> tvText(Lang.tv_source_kind_bt)
+    SourceCategory.DRIVE -> tvText(Lang.tv_source_group_drive)
+    SourceCategory.WEB, null -> tvText(Lang.tv_source_kind_web)
+}
 
 /**
  * 观看偏好: 字幕语言与分辨率的优先顺序 (排序), 选源时的各项开关与等待时长. 偏好的字幕组 / 排除的字幕组要打字, 在手机控制台里.
@@ -463,22 +499,41 @@ internal fun TvSettingsItemsBuilder.mediaSelectorItems() {
         summary = { list -> sorterSummary(list) { tvText(Resolution.tryParse(it)?.displayName ?: it) } },
         write = { list -> copy(fallbackResolutions = list.filter { it.second }.map { it.first }) },
     )
+    // 字幕组 (要打字, 见 TvSettingsForms): 偏好的越靠前越优先; 排除的不会被自动选中
+    form(
+        Lang.settings_media_alliance, Lang.settings_media_alliance_description, TvSettingsForms.preferredAlliances,
+        keys = listOf(preference),
+        value = { v -> tvLinesCount(v[preference]?.alliancePatterns.orEmpty().size) },
+    )
+    form(
+        Lang.settings_media_excluded_alliance, Lang.settings_media_excluded_alliance_description, TvSettingsForms.excludedAlliances,
+        keys = listOf(preference),
+        value = { v -> tvLinesCount(v[preference]?.excludedAlliancePatterns.orEmpty().size) },
+    )
+    // 标题关键词 (要打字, 见 TvSettingsForms): 排除的不自动选; 须包含的写了以后一条都没匹配到的不自动选
+    form(
+        Lang.settings_media_excluded_title, Lang.settings_media_excluded_title_description, TvSettingsForms.excludedTitles,
+        keys = listOf(preference),
+        value = { v -> tvLinesCount(v[preference]?.excludedTitlePatterns.orEmpty().size) },
+    )
+    form(
+        Lang.settings_media_required_title, Lang.settings_media_required_title_description, TvSettingsForms.requiredTitles,
+        keys = listOf(preference),
+        value = { v -> tvLinesCount(v[preference]?.requiredTitlePatterns.orEmpty().size) },
+    )
 
     header(Lang.settings_media_advanced_settings)
-    choice(
-        selector, Lang.settings_media_prefer_source_type, Lang.settings_media_prefer_source_type_description,
-        options = { TvPreferKind.entries },
-        label = {
-            tvText(
-                when (it) {
-                    TvPreferKind.Web -> Lang.settings_media_source_web
-                    TvPreferKind.Bt -> Lang.settings_media_source_bt
-                    TvPreferKind.None -> Lang.settings_media_source_no_preference
-                },
-            )
+    // 勾着的照先后, 都不勾为不限 (MediaSelectorSettings.kindOrder)
+    sorter(
+        selector, Lang.tv_settings_source_kind_order, Lang.tv_settings_source_kind_order_description,
+        read = { s -> s.effectiveKindOrder.map { it.name }.extendTo(KindOrder.DEFAULT.map { it.name }) },
+        label = { sourceCategoryLabel(it) },
+        summary = { list ->
+            val checked = list.filter { it.second }.map { sourceCategoryLabel(it.first) }
+            if (checked.isEmpty()) tvText(Lang.settings_media_source_no_preference)
+            else checked.reduce { acc, text -> tvText(Lang.tv_settings_list_join, acc, text) }
         },
-        read = { s -> TvPreferKind.entries.first { it.kind == s.preferKind } },
-        write = { copy(preferKind = it.kind) },
+        write = { list -> withKindOrder(list.filter { it.second }.mapNotNull { (name, _) -> SourceCategory.entries.firstOrNull { it.name == name } }) },
     )
     // 下面四项只在偏好在线源时有意义 (讲的都是在线源的搜 / 选 / 解析)
     toggle(
@@ -616,3 +671,11 @@ private fun cacheTtlLabel(duration: Duration): TvText = when (duration) {
     1.days -> tvText(Lang.settings_media_cache_ttl_1d)
     else -> tvText(duration.toString())
 }
+
+/** 「月-日 时:分」(`MM-dd HH:mm`), 按 [zone] 的当地时间. */
+internal fun monthDayTime(millis: Long, zone: TimeZone): String {
+    val t = Instant.fromEpochMilliseconds(millis).toLocalDateTime(zone)
+    return "${pad2(t.month.number)}-${pad2(t.day)} ${pad2(t.hour)}:${pad2(t.minute)}"
+}
+
+private fun pad2(value: Int): String = value.toString().padStart(2, '0')

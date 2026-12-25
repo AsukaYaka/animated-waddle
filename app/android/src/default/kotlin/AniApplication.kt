@@ -32,26 +32,32 @@ import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.persistent.database.dao.TorrentCacheEpisodeEntity
 import me.him188.ani.app.data.persistent.database.dao.TorrentCacheInfoEntity
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
+import me.him188.ani.app.domain.foundation.AppForeground
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.get
+import me.him188.ani.app.domain.foundation.follow
 import me.him188.ani.app.domain.media.cache.location.MediaCacheLocations
 import me.him188.ani.app.domain.media.fetch.AndroidSearchConcurrency
 import me.him188.ani.app.domain.media.fetch.AndroidSearchDispatcher
+import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
 import me.him188.ani.app.domain.torrent.service.AniTorrentService
 import me.him188.ani.app.domain.torrent.service.PikPakCacheServiceController
+import me.him188.ani.app.domain.torrent.service.TorrentSaveState
 import me.him188.ani.app.domain.torrent.service.TorrentServiceConnectionManager
-import me.him188.ani.app.platform.AndroidLoggingConfigurator
+import me.him188.ani.app.platform.AndroidLanServiceBrowser
+import me.him188.ani.app.platform.AndroidLocalNetworkAccess
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.DevSwitchesAndroid
+import me.him188.ani.app.platform.PhoneDeviceScreen
 import me.him188.ani.app.platform.PreviousExits
 import me.him188.ani.app.videoplayer.media.SeekPreviewCrashMarker
-import me.him188.ani.app.platform.AppStartupTasks
 import me.him188.ani.app.platform.JvmLogHelper
 import me.him188.ani.app.platform.StartupTimeMonitor
 import me.him188.ani.app.platform.StepName
 import me.him188.ani.app.platform.createAppRootCoroutineScope
 import me.him188.ani.app.platform.getCommonKoinModule
+import me.him188.ani.app.platform.platformLanServiceBrowser
 import me.him188.ani.app.platform.startCommonKoinModule
 import me.him188.ani.app.platform.trace.recordAppStart
 import me.him188.ani.app.ui.foundation.aniSharedSketch
@@ -60,6 +66,7 @@ import me.him188.ani.utils.analytics.Analytics
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.ktor.HttpPhaseLog
 import me.him188.ani.utils.ktor.LegacyTrust
+import me.him188.ani.utils.ktor.LocalNetworkGate
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -68,7 +75,6 @@ import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.openani.mediamp.ffmpeg.FFmpegKit
-import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import kotlin.time.TimeSource
@@ -76,6 +82,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import me.him188.ani.app.domain.profile.UserProfileRegistry
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.android.activity.ProfileRestartActivity
+import me.him188.ani.app.domain.devicemigration.DeviceMigrationDataFiles
 import me.him188.ani.utils.io.inSystem
 import me.him188.ani.utils.io.toKtPath
 
@@ -108,6 +115,7 @@ class AniApplication : Application() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         DevSwitchesAndroid.install(base)
+        PhoneDeviceScreen.install(base)
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -120,9 +128,7 @@ class AniApplication : Application() {
         if (currentProcess.contains(ProfileRestartActivity.PROCESS_SUFFIX)) return
         val startupTimeMonitor = StartupTimeMonitor()
 
-        val logsDir = applicationContext.getLogsDir().absolutePath
-        AndroidLoggingConfigurator.configure(logsDir)
-        AppStartupTasks.printVersions()
+        applicationContext.configureAppLogging(inTorrentService = currentProcess.contains("torrent_service"))
         if (currentProcess == packageName) PreviousExits.log(this)
         if (currentProcess == packageName) SeekPreviewCrashMarker.checkPreviousRun(this)
         startupTimeMonitor.mark(StepName.Logging)
@@ -147,6 +153,16 @@ class AniApplication : Application() {
         HttpPhaseLog.enabled = { DevSwitches.playDiagnostics.value }
         if (DevSwitches.playDiagnostics.value) MainThreadStallWatch.install()
 
+        DeviceMigrationDataFiles.applyStaged(filesDir.toKtPath().inSystem)
+
+        // 调试开关的状态先在这里建好: 组合与 Web 控制台的线程第一次同时访问时, 状态会建在组合拿的快照之后, 组合一读就抛
+        DevSwitches.all
+        // 手机找回换了 IP 的电视时在局域网里查 (见 PlatformLanServiceBrowser); 安卓 17 起先要「本地网络」权限 (见 AndroidLocalNetworkAccess)
+        AndroidLocalNetworkAccess.install(this)
+        platformLanServiceBrowser = AndroidLanServiceBrowser(this, accessGate = AndroidLocalNetworkAccess::ensureGranted)
+        // 局域网里的媒体库 (Emby / Jellyfin、WebDAV) 与电视: 发往局域网的请求先过同一道门 (见 LocalNetworkGate)
+        LocalNetworkGate.gate = AndroidLocalNetworkAccess::ensureGranted
+
         // 本进程属于哪个用户: 必须在建数据库与配置 (startKoin) 之前定下来, 见 UserProfiles
         UserProfiles.install(
             UserProfileRegistry.load(filesDir.resolve(UserProfileRegistry.FILE_NAME).toKtPath().inSystem),
@@ -158,11 +174,13 @@ class AniApplication : Application() {
 
         val anitorrentTorrents: MutableStateFlow<Flow<List<TorrentCacheInfoEntity>>?> = MutableStateFlow(null)
         val anitorrentEpisodes: MutableStateFlow<Flow<List<TorrentCacheEpisodeEntity>>?> = MutableStateFlow(null)
+        val anitorrentSaves: MutableStateFlow<Flow<List<TorrentSaveState>>?> = MutableStateFlow(null)
         val mediaCacheLocations: MutableStateFlow<MediaCacheLocations?> = MutableStateFlow(null)
         val connectionManager = TorrentServiceConnectionManager(
             this,
             serviceTorrentsFlow = anitorrentTorrents,
             serviceEpisodesFlow = anitorrentEpisodes,
+            serviceSavesFlow = anitorrentSaves,
             mediaCacheLocationsFlow = mediaCacheLocations,
             startServiceImpl = ::startAniTorrentService,
             stopServiceImpl = ::stopService,
@@ -174,7 +192,7 @@ class AniApplication : Application() {
 
         scope.launch(Dispatchers.IO_) {
             runCatching {
-                JvmLogHelper.deleteOldLogs(File(logsDir))
+                JvmLogHelper.deleteOldLogs(applicationContext.getLogsDir())
             }.onFailure {
                 Log.e("AniApplication", "Failed to delete old logs", it)
             }
@@ -192,6 +210,7 @@ class AniApplication : Application() {
         startupTimeMonitor.mark(StepName.Modules)
 
         val koin = getKoin()
+        koin.get<SubscriptionFollowSeries>().enableOnPhone(this)
         // 图片磁盘缓存第一次打开要把整份 journal 读一遍 (几千条), 读完之前所有图片请求都在等 —— 冷启动时这就是封面全灰的那几秒,
         // 还没编译优化的包上要好几秒. 进程一起来就在后台先打开, 与界面启动并行; 用主界面与屏保共用的那个实例 (见 aniSharedSketch)
         scope.launch(Dispatchers.IO_) {
@@ -221,6 +240,9 @@ class AniApplication : Application() {
             torrentCacheInfoDao.getAllEpisodes(),
             anitorrentMediaIds,
         ) { entities, ids -> entities.filter { it.mediaId in ids } }
+        anitorrentSaves.value = dataStores.mediaCacheMetadataStore.data.map { saves ->
+            saves.filter { it.engine == MediaCacheEngineKey.Anitorrent }.map { TorrentSaveState(it.origin.mediaId, it.metadata.episodeId, it.metadata.paused) }
+        }
         mediaCacheLocations.value = koin.get<MediaCacheLocations>()
         // 27 以下 BT 引擎跑在应用进程内, 没有独立进程服务可连, 不启动这个循环 (否则它会去起服务).
         if (supportsTorrentServiceProcess) {
@@ -235,6 +257,8 @@ class AniApplication : Application() {
             processLifecycle = ProcessLifecycleOwner.get().lifecycle,
             scope = scope,
         ).start()
+        // 远程文件 (通知、配置) 回到前台时取新的, 见 RemoteRefresh
+        AppForeground.follow(ProcessLifecycleOwner.get().lifecycle)
 
         ExternalContentProviderFactoryImpl.initializeApp(this)
         FFmpegKit.initialize(this)
@@ -327,6 +351,7 @@ class AniApplication : Application() {
     private fun stopService() {
         // 27 以下压根没启动过这个服务
         if (!supportsTorrentServiceProcess) return
+        logger<AniApplication>().info { "Asking the torrent service to stop, from ${Throwable().stackTrace.drop(1).take(4).joinToString(" <- ")}" }
         startService(
             Intent(this, AniTorrentService.actualServiceClass)
                 .apply { putExtra(AniTorrentService.INTENT_STOP_EXTRA, true) },

@@ -9,8 +9,6 @@
 
 package me.him188.ani.app.ui.foundation.tv.nativeview
 
-import android.graphics.Bitmap
-import android.os.Build
 import androidx.compose.runtime.Composable
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
@@ -37,6 +35,19 @@ internal fun tvBackdropBlurSpec(level: TvBackdropBlurLevel): TvBackdropBlurSpec 
     TvBackdropBlurLevel.Strong -> TvBackdropBlurSpec(longEdgePx = 160, radiusPx = 10)
 }
 
+/** 详情页整屏模糊底那一档 (设置里详情页的模糊程度): 详情页默认按它解 (见 TvDetailsBlurredBackdrop). */
+@Composable
+internal fun tvDetailsBackdropBlurSpec(): TvBackdropBlurSpec = tvBackdropBlurSpec(LocalThemeSettings.current.tvDetailsBackdropBlur)
+
+/**
+ * 平板版画法 (探索页的热门轮播与海报墙的 hero 态, 见 TvPadHeroLayer) 的模糊底那一档: 设置里海报墙那一档, 同 hero 态整页的模糊背景;
+ * 平板版画法一直铺模糊底, 海报墙选了不铺时按默认的重 (同安卓平板的原生探索页).
+ */
+@Composable
+internal fun tvPadHeroBlurSpec(): TvBackdropBlurSpec = tvBackdropBlurSpec(
+    LocalThemeSettings.current.tvWallBackdropBlur.takeIf { it != TvBackdropBlurLevel.None } ?: TvBackdropBlurLevel.Strong,
+)
+
 /**
  * 有 hero 态的海报墙页 (探索 / 追番 / 搜索) 的 hero 态铺不铺整页模糊背景: 「海报上按确定」是先看简介 (只有这一档有 hero 态, 见 TvPosterConfirmAction)
  * 且海报墙的模糊没选不铺. 铺着时 hero 标题的 logo 压在模糊背景上 (见 TvNativeHeroTextView.logoBackdrop).
@@ -45,12 +56,6 @@ internal fun tvBackdropBlurSpec(level: TvBackdropBlurLevel): TvBackdropBlurSpec 
 internal fun tvHeroWallBlurEnabled(): Boolean = LocalThemeSettings.current.let {
     it.tvPosterConfirm == TvPosterConfirmAction.Hero && it.tvWallBackdropBlur != TvBackdropBlurLevel.None
 }
-
-/**
- * 量压暗用的像素 (见 tvBackdropWorstLuminance): 图的长边超过 [TV_BACKDROP_MEASURE_LONG_EDGE_PX] 时先缩小再取 —— 模糊过的图缩小后亮度分布不变,
- * 在主线程上量也只要零点几毫秒 (海报墙的模糊层是在解好的回调里、主线程上量的). 硬件位图读不了像素, 先拷一份 (模糊变换出来的是普通位图, 这里只是保险).
- */
-internal fun tvBackdropMeasurePixels(bitmap: Bitmap): IntArray = tvBackdropMeasureSample(bitmap).pixels
 
 /** 量过的一张图: 缩到长边 [TV_BACKDROP_MEASURE_LONG_EDGE_PX] 以内的像素 ([width] × [height], ARGB). */
 internal class TvBackdropSample(val pixels: IntArray, val width: Int, val height: Int) {
@@ -73,27 +78,3 @@ internal class TvBackdropSample(val pixels: IntArray, val width: Int, val height
         return (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
     }
 }
-
-/** 同 [tvBackdropMeasurePixels], 带上尺寸; 长边缩到 [longEdgePx] 以内. */
-internal fun tvBackdropMeasureSample(bitmap: Bitmap, longEdgePx: Int = TV_BACKDROP_MEASURE_LONG_EDGE_PX): TvBackdropSample {
-    val hardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE
-    val readable = if (hardware) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
-    val longEdge = maxOf(readable.width, readable.height)
-    val source = if (longEdge > longEdgePx) {
-        val scale = longEdgePx.toFloat() / longEdge
-        Bitmap.createScaledBitmap(
-            readable,
-            (readable.width * scale).roundToInt().coerceAtLeast(1),
-            (readable.height * scale).roundToInt().coerceAtLeast(1),
-            true,
-        )
-    } else {
-        readable
-    }
-    val pixels = IntArray(source.width * source.height)
-    source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-    return TvBackdropSample(pixels, source.width, source.height)
-}
-
-/** 量亮度时图最多这么大 (长边 px). */
-private const val TV_BACKDROP_MEASURE_LONG_EDGE_PX = 160

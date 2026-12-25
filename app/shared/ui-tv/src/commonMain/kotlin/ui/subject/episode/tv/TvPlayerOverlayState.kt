@@ -80,7 +80,7 @@ enum class TvEpisodeStripState {
 /**
  * 焦点当前所在的区域. 由各行容器的 onFocusChanged 上报 —— 只在获得焦点时更新,
  * 失焦不清除 (焦点交接的瞬间两边都是无焦点, 清除会产生瞬时 NONE 抖动).
- * 根按键路由据此决定边界行为 (如图标行按下进详情页, 面板内按返回回进度条).
+ * 根按键路由据此决定边界行为 (如图标行按下进详情页, 面板内按返回回胶囊).
  */
 enum class TvPlayerFocusRegion {
     NONE,
@@ -195,6 +195,12 @@ class TvPlayerOverlayState(
      * 放在这里是因为返回键走根路由 ([TvEpisodeScreen] 里先关它, 再关表情选择器 / 弹窗).
      */
     val commentImageZoom = TvImageZoomState()
+
+    /**
+     * 评论面板上次停在哪一楼 (主楼的 stableId; 焦点走到的、点开过的): 收起控制层或换了胶囊再打开评论面板时落回这一楼 (见 TvCommentsPanel).
+     * 换集、换排序时清掉; null = 从第一楼开始. 活到离开播放页.
+     */
+    internal var lastCommentThreadId: String? = null
 
     /**
      * 面板条目焦点找回锚: 每次自增一下, 面板宿主就把焦点送回**当前聚焦的那一条**
@@ -580,7 +586,7 @@ class TvPlayerOverlayState(
         replyingComment = null
     }
 
-    /** 把焦点送回进度条行 (面板内按返回等). */
+    /** 把焦点送回进度条行. */
     fun focusProgress() {
         requestFocus(TvPlayerFocusTarget.PROGRESS)
     }

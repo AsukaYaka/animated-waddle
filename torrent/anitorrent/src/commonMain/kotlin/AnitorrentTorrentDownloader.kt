@@ -14,11 +14,13 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
@@ -26,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.files.Path
 import me.him188.ani.app.torrent.anitorrent.session.AnitorrentDownloadSession
 import me.him188.ani.app.torrent.anitorrent.session.TorrentAddInfo
@@ -40,17 +43,14 @@ import me.him188.ani.app.torrent.api.files.EncodedTorrentInfo
 import me.him188.ani.app.torrent.api.peer.PeerFilter
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.io.SystemPath
-import me.him188.ani.utils.io.SystemPaths
 import me.him188.ani.utils.io.absolutePath
 import me.him188.ani.utils.io.createDirectories
-import me.him188.ani.utils.io.createTempFile
 import me.him188.ani.utils.io.delete
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.inSystem
 import me.him188.ani.utils.io.list
 import me.him188.ani.utils.io.readText
 import me.him188.ani.utils.io.resolve
-import me.him188.ani.utils.io.writeBytes
 import me.him188.ani.utils.io.writeText
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
@@ -58,6 +58,7 @@ import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.seconds
 
 internal expect fun createAnitorrentTorrentDownloader(
     rootDataDirectory: SystemPath,
@@ -99,6 +100,9 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
 
     companion object {
         private const val FAST_RESUME_FILENAME = "fastresume"
+
+        /** 再开同一个种子时等上一个会话关完最多等多久 (关会话自己最多等 7.5 秒删除事件) */
+        private val PREVIOUS_SESSION_CLOSE_WAIT = 15.seconds
 
         /**
          * `internal` since used by [createAnitorrentTorrentDownloader]
@@ -188,6 +192,20 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         } catch (e: Exception) {
             logger.error(e) { "Error while handling event" }
         }
+    }
+
+    /**
+     * 种子删掉以后原生事件里的句柄已经失效 (编号给 0) 时, 按名字找被删的是哪个会话; 同名的几个里先挑正在关的那个.
+     * 在原生事件的线程上调, 不能等: 只看已经拿到种子信息的会话 ([AnitorrentDownloadSession.nameIfKnown]). 还没拿到的
+     * (没人做种的磁力链接) 可能一直拿不到, 等它会把事件循环卡住, 之后所有种子的进度、种子信息、删除都收不到.
+     */
+    fun sessionRemovedByName(torrentName: String): AnitorrentDownloadSession? {
+        val sessions = openSessions.value.values
+        val named = sessions.filter { it.nameIfKnown() == torrentName }
+        named.firstOrNull { it.isClosing }?.let { return it }
+        named.firstOrNull()?.let { return it }
+        // 没拿到种子信息的会话不知道名字: 正在关的这种只有一个时就是它 (不然关会话要等满超时才收尾, 再开同一个种子也要等)
+        return sessions.filter { it.isClosing && it.nameIfKnown() == null }.singleOrNull()
     }
 
     @OptIn(ExperimentalStdlibApi::class)
@@ -292,13 +310,29 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         data: EncodedTorrentInfo,
         saveDir: SystemPath,
         parentCoroutineContext: CoroutineContext,
+    ): TorrentSession {
+        // 同一个种子的上一个会话正在关 (删除、没人再等它的种子信息): 等它从会话表里出去再开 (锁外等, 不挡别的种子).
+        // 拿正在关的那个会得到一个原生种子已经移除的会话: 没信息的永远等种子信息, 有信息的句柄失效、一直不动
+        val key = data.data.contentHashCode().toString()
+        if (openSessions.value[key]?.isClosing == true) {
+            withTimeoutOrNull(PREVIOUS_SESSION_CLOSE_WAIT) { openSessions.first { it[key]?.isClosing != true } }
+        }
+        return startDownloadLocked(key, data, saveDir, parentCoroutineContext)
+    }
+
+    private suspend fun startDownloadLocked(
+        key: String,
+        data: EncodedTorrentInfo,
+        saveDir: SystemPath,
+        parentCoroutineContext: CoroutineContext,
     ): TorrentSession = withHandleTaskQueue {
         // 这个函数的 native 部分跑得也都很快, 整个函数十几毫秒就可以跑完, 所以 lock 也不会影响性能 (刚启动时需要尽快恢复 resume)
 
         val info = AnitorrentAddTorrentInfo.decodeFrom(data)
         val fastResumeFile = saveDir.resolve(FAST_RESUME_FILENAME)
 
-        openSessions.value[data.data.contentHashCode().toString()]?.let {
+        openSessions.value[key]?.let {
+            check(!it.isClosing) { "The previous session of this torrent is still closing" }
             logger.info { "Found existing session" }
             return@withHandleTaskQueue it
         }
@@ -306,6 +340,7 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         logger.info { "Starting a session in ${saveDir.absolutePath}" }
         val handle = native.createTorrentHandle()
         val addInfo = native.createTorrentAddInfo()
+        var torrentFile: SystemPath? = null
         when (info.data) {
             is AnitorrentTorrentData.MagnetUri -> {
                 addInfo.setMagnetUri(info.data.uri)
@@ -314,8 +349,8 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
 
             is AnitorrentTorrentData.TorrentFile -> {
                 withContext(Dispatchers.IO_) {
-                    val tempFile = SystemPaths.createTempFile("anitorrent", ".torrent")
-                    tempFile.writeBytes(info.data.data)
+                    val tempFile = TempTorrentFiles.write(info.data.data)
+                    torrentFile = tempFile
                     addInfo.setTorrentFilePath(tempFile.absolutePath)
                 }
                 logger.info { "Creating a session using torrent file. data length=${info.data.data.size}" }
@@ -328,7 +363,12 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         }
 
         // start_download 之后它就会开始发射 event
-        if (!native.startDownload(handle, addInfo, saveDir.path)) {
+        val started = try {
+            native.startDownload(handle, addInfo, saveDir.path)
+        } finally {
+            torrentFile?.let { withContext(NonCancellable + Dispatchers.IO_) { TempTorrentFiles.delete(it) } }
+        }
+        if (!started) {
             throw IllegalStateException("Failed to start download, native failed")
         }
 
@@ -387,6 +427,16 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         extraTrackers = config.extraTrackers
         if (added.isNotEmpty()) openSessions.value.values.forEach { it.addTrackers(added) }
         native.applyConfig(config)
+    }
+
+    /**
+     * 网络恢复后重开网络套接字, 把 [sessions] 重新连起来 (见 [TorrentHandle.reconnectPeers]).
+     * 返回原生库有没有这两个函数 (桌面端的上游原生库没有).
+     */
+    fun reconnectAfterOutage(sessions: Collection<AnitorrentDownloadSession>): Boolean {
+        val supported = native.reopenNetworkSockets()
+        sessions.forEach { it.reconnectPeers() }
+        return supported
     }
 
     override fun close() {

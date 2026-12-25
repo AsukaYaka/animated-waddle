@@ -75,6 +75,7 @@ import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.subject.details.components.COVER_WIDTH_TO_HEIGHT_RATIO
 import me.him188.ani.app.ui.subject.person.PeopleRowItem
 import me.him188.ani.app.ui.subject.person.PosterRowItem
+import me.him188.ani.app.ui.subject.person.rememberPeopleCardPreview
 
 /**
  * 「查看全部」弹窗 (电视与平板的居中弹窗形态, 外壳见 [ViewAllPanelDialog]) 里的画廊网格: 人物 ([PeopleGallery], 圆头像) 与作品
@@ -181,13 +182,11 @@ val VIEW_ALL_GALLERY_ROW_SPACING = 24.dp
 val VIEW_ALL_GALLERY_SIDE_INSET = 12.dp
 
 /**
- * 网格顶上让出多少: 往下滚了以后内容在这一截里渐隐 (标题行下面那条, 见 [ANI_SCROLL_FADE_UNDER_TITLE]), 不滚时首行的放大也画在这里面;
- * 原生版还往标题行下面那段间距里伸, 首行的投影画得开 (见 TvViewAllGalleries).
+ * 网格上下让出多少: 只给首行、末行聚焦时的放大与投影 (圆 1.115 倍、海报 1.12 倍, 放大的是图, 字在图下面不放大), 不给渐隐留空 ——
+ * 渐隐盖在内容上 (见 [viewAllGalleryTopFade] / [viewAllGalleryBottomFade]). 原生版顶上不让出: 往标题行下面那段间距里伸 (见 TvViewAllGalleries 的 topBleed),
+ * 首行的放大画在那一截里.
  */
-val VIEW_ALL_GALLERY_TOP_INSET = ANI_SCROLL_FADE_UNDER_TITLE
-
-/** 网格底下让出多少: 滚不完时内容在这一截里渐隐 (同 aniVerticalScrollFade), 不滚时末行的放大与投影也画在这里面. */
-val VIEW_ALL_GALLERY_BOTTOM_INSET = ANI_SCROLL_FADE
+val VIEW_ALL_GALLERY_FOCUS_ROOM = 12.dp
 
 /** 圆下缘到名字: 比详情页的行宽一点, 给压在圆下缘的标签让出位置. */
 val VIEW_ALL_GALLERY_TEXT_GAP = 8.dp
@@ -201,18 +200,26 @@ val VIEW_ALL_GALLERY_BADGE_OVERHANG = 3.dp
 val VIEW_ALL_GALLERY_COMPACT_COLUMN_SPACING = 20.dp
 
 /**
- * 紧凑档 (播放器胶囊上方) 网格上下各让出多少 / 滚不完时渐隐多长: 比 [VIEW_ALL_GALLERY_BOTTOM_INSET] 短, 最后一排露得更全 ——
+ * 紧凑档 (播放器胶囊上方) 网格上下各让出多少 / 滚不完时渐隐多长: 比弹窗里的渐隐 ([ANI_SCROLL_FADE]) 短, 最后一排露得更全 ——
  * 那里的底是一层很淡的烟灰, 渐隐太长整排都是半透明的.
  */
 val VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET = 20.dp
 
-/** 网格顶上让出多少 (见 [VIEW_ALL_GALLERY_TOP_INSET] / [VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET]). */
+/** 网格顶上让出多少 (见 [VIEW_ALL_GALLERY_FOCUS_ROOM] / [VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET]). */
 fun viewAllGalleryTopInset(compact: Boolean): Dp =
-    if (compact) VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET else VIEW_ALL_GALLERY_TOP_INSET
+    if (compact) VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET else VIEW_ALL_GALLERY_FOCUS_ROOM
 
-/** 网格底下让出多少 (见 [VIEW_ALL_GALLERY_BOTTOM_INSET] / [VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET]). */
+/** 网格底下让出多少 (见 [VIEW_ALL_GALLERY_FOCUS_ROOM] / [VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET]). */
 fun viewAllGalleryBottomInset(compact: Boolean): Dp =
-    if (compact) VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET else VIEW_ALL_GALLERY_BOTTOM_INSET
+    if (compact) VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET else VIEW_ALL_GALLERY_FOCUS_ROOM
+
+/** 往下滚了以后顶上渐隐多长: 弹窗里同标题行下面那条 ([ANI_SCROLL_FADE_UNDER_TITLE]), 盖在内容上. */
+fun viewAllGalleryTopFade(compact: Boolean): Dp =
+    if (compact) VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET else ANI_SCROLL_FADE_UNDER_TITLE
+
+/** 滚不完时底下渐隐多长 ([ANI_SCROLL_FADE]), 盖在内容上. */
+fun viewAllGalleryBottomFade(compact: Boolean): Dp =
+    if (compact) VIEW_ALL_GALLERY_COMPACT_VERTICAL_INSET else ANI_SCROLL_FADE
 
 /**
  * 紧凑档 (播放器胶囊上方) 网格左右各让出多少: 比 [VIEW_ALL_GALLERY_SIDE_INSET] 宽, 网格一直伸到叠层的边上 (叠层的左右内边距),
@@ -238,6 +245,16 @@ fun viewAllGalleryCellWidth(width: Dp, columns: Int = VIEW_ALL_GALLERY_COLUMNS, 
 /** 人物格里圆的直径: 平时同格宽, 紧凑档窄一圈. */
 fun viewAllGalleryCircleSize(cellWidth: Dp, compact: Boolean): Dp =
     if (compact) cellWidth * VIEW_ALL_GALLERY_COMPACT_CIRCLE_FRACTION else cellWidth
+
+/**
+ * 触屏 (平板 / iPad) 上人物画廊照稿缩小圆: 直径是相邻两格间距 (格宽 + 格间距) 的这么多 (稿里一排 6 个时圆 118、间距 212),
+ * 名字与副标题仍按格宽排, 圆在格里居中. 遥控器上圆 = 格宽: 聚焦放大的那一圈要这么大才看得清. 两套实现共用 (见 [viewAllGalleryTouchCircle]).
+ */
+const val VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP = 118f / 212f
+
+/** 触屏上人物画廊圆的直径: 格宽 [cellWidth] 时 (见 [VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP]), 不超过格宽. */
+fun viewAllGalleryTouchCircle(cellWidth: Dp): Dp =
+    ((cellWidth + VIEW_ALL_GALLERY_COLUMN_SPACING) * VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP).coerceAtMost(cellWidth)
 
 /** 圆下缘标签的字与配色 (两套实现共用). */
 @Immutable
@@ -269,15 +286,20 @@ object ComposeViewAllGalleries : ViewAllGalleries {
         compact: Boolean,
     ) {
         // 最下一行再按下: Compose 网格不拦方向键, 焦点搜索自己出网格, 外层 (弹窗 / 叠层) 的边接住; onExitDown 用不上
+        val touch = LocalTvTouchInputEnabled.current
         GalleryGrid(items.size, columns, initialFocusIndex, compact, modifier) { index, cellWidth ->
             onBind(index)
-            GalleryMonogramCell(
+            val circle = viewAllGalleryCircleSize(cellWidth, compact)
+            val previewed = rememberPeopleCardPreview(items[index]?.preview, CircleShape) { onClick(index) }
+            GalleryPeopleCell(
                 items[index],
                 cellWidth,
-                circleSize = viewAllGalleryCircleSize(cellWidth, compact),
-                onClick = { onClick(index) },
+                // 触屏上照稿缩小 (见 viewAllGalleryTouchCircle), 不超过原来的 (紧凑档本来就窄一圈); 字仍按格宽排
+                circleSize = if (touch) minOf(viewAllGalleryTouchCircle(cellWidth), circle) else circle,
+                onClick = previewed.onClick,
                 onLongPress = onLongPress?.let { { it(index) } },
                 modifier = if (index == initialFocusIndex) initialFocus else Modifier,
+                circleModifier = previewed.imageModifier,
             )
         }
     }
@@ -296,11 +318,13 @@ object ComposeViewAllGalleries : ViewAllGalleries {
     ) {
         GalleryGrid(items.size, columns, initialFocusIndex, compact, modifier) { index, cellWidth ->
             onBind(index)
+            val previewed = rememberPeopleCardPreview(items[index]?.preview, GALLERY_POSTER_SHAPE) { onClick(index) }
             GalleryPosterCell(
                 items[index],
                 cellWidth,
-                onClick = { onClick(index) },
+                onClick = previewed.onClick,
                 modifier = if (index == initialFocusIndex) initialFocus else Modifier,
+                coverModifier = previewed.imageModifier,
             )
         }
     }
@@ -325,7 +349,7 @@ private fun GalleryGrid(
         ProvideScrollFadeFocusMargin {
             LazyVerticalGrid(
                 GridCells.Fixed(columns),
-                Modifier.aniVerticalScrollFade(state, fade = viewAllGalleryBottomInset(compact), topFade = viewAllGalleryTopInset(compact)),
+                Modifier.aniVerticalScrollFade(state, fade = viewAllGalleryBottomFade(compact), topFade = viewAllGalleryTopFade(compact)),
                 state = state,
                 contentPadding = PaddingValues(
                     start = viewAllGallerySideInset(compact),
@@ -343,21 +367,25 @@ private fun GalleryGrid(
 }
 
 /**
- * 人物画廊的一格 (宽 [size], 圆的直径 [circleSize]): 圆 + 名字 + 一行副标题, 标签压在圆下缘. 聚焦 (遥控器) 时只放大圆并描一圈主题色细环, 字与标签不放大、跟着圆的下缘下移,
+ * 人物画廊的一格 (宽 [size], 圆的直径 [circleSize], 圆在格里居中): 圆 + 名字 + 一行副标题, 标签压在圆下缘. 聚焦 (遥控器) 时只放大圆并描一圈主题色细环, 字与标签不放大、跟着圆的下缘下移,
  * 副标题提亮 (取值同详情页圆头像行, 见 [TV_MONOGRAM_FOCUS_SCALE]). [item] 为 null = 分页还没到的占位.
+ * 平板详情页的角色 / 制作人员行也用它 (同画廊一个样子). [circleModifier] 挂在那个圆上 (不含聚焦放大; 长按预览从它抬起).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GalleryMonogramCell(
+fun GalleryPeopleCell(
     item: PeopleRowItem?,
     size: Dp,
     circleSize: Dp,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    circleModifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val showFocus = focused && !LocalTvTouchInputEnabled.current
+    val touch = LocalTvTouchInputEnabled.current
+    val showFocus = focused && !touch
+    val circle = circleSize
     val progress by animateFloatAsState(
         targetValue = if (showFocus) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = TV_SCROLL_STIFFNESS),
@@ -383,7 +411,7 @@ private fun GalleryMonogramCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val scale = 1f + (TV_MONOGRAM_FOCUS_SCALE - 1f) * progress
-        Box(Modifier.size(circleSize)) {
+        Box(Modifier.size(circle).then(circleModifier)) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -414,14 +442,14 @@ private fun GalleryMonogramCell(
                     badge,
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .graphicsLayer { translationY = (circleSize / 2 * (scale - 1f) + VIEW_ALL_GALLERY_BADGE_OVERHANG).toPx() },
+                        .graphicsLayer { translationY = (circle / 2 * (scale - 1f) + VIEW_ALL_GALLERY_BADGE_OVERHANG).toPx() },
                 )
             }
         }
         Column(
             Modifier
                 .padding(top = VIEW_ALL_GALLERY_TEXT_GAP)
-                .graphicsLayer { translationY = (circleSize / 2 * (scale - 1f)).toPx() },
+                .graphicsLayer { translationY = (circle / 2 * (scale - 1f)).toPx() },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(TV_MONOGRAM_LINE_GAP),
         ) {
@@ -461,13 +489,21 @@ private fun GalleryBadge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 作品画廊的一张: 2:3 海报 + 番名 + 一行小字 (遥控器上聚焦描边, 同人物页的作品卡). [item] 为 null = 分页还没到的占位. */
+/** 作品画廊海报的圆角 (长按预览抬起时照它). */
+private val GALLERY_POSTER_SHAPE = RoundedCornerShape(8.dp)
+
+/**
+ * 作品画廊的一张: 2:3 海报 + 番名 + 一行小字. [item] 为 null = 分页还没到的占位.
+ * 遥控器上聚焦描边 (同人物页的作品卡, 见 [tvFocusableCard]); 触屏上不画聚焦 (同海报墙卡): 按一下焦点就跟过来, 画了的话长按抬起的预览与放大的卡叠成两张.
+ * [coverModifier] 挂在海报那一块上 (长按预览从它抬起).
+ */
 @Composable
 private fun GalleryPosterCell(
     item: PosterRowItem?,
     width: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    coverModifier: Modifier = Modifier,
 ) {
     val textInset = tvCardTextInset()
     Column(
@@ -478,7 +514,8 @@ private fun GalleryPosterCell(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
-                .clip(RoundedCornerShape(8.dp))
+                .then(coverModifier)
+                .clip(GALLERY_POSTER_SHAPE)
                 .background(tvPeoplePlaceholderColor()),
         ) {
             item?.imageUrl?.let { AvatarImage(it, Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO), contentScale = ContentScale.Crop) }

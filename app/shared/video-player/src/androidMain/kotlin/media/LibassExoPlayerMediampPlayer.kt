@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -78,6 +79,7 @@ import org.openani.mediamp.PlaybackException
 import org.openani.mediamp.PlaybackState
 import org.openani.mediamp.exoplayer.ExoPlayerAudioTimeStretch
 import org.openani.mediamp.exoplayer.ExoPlayerMediampPlayer
+import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.features.audioTracks
 import org.openani.mediamp.features.subtitleTracks
 import org.openani.mediamp.io.SeekableInput
@@ -113,7 +115,8 @@ private val logger = logger("LibassExoPlayerMediampPlayer")
  * output is attached, so a [UriMediaData] is reopened at the position where it failed: [openMedia]
  * retries timeouts during an open, and [videoOutputTimeoutListener] reopens after timeouts during
  * playback. A [SeekableInputMediaData] (BT, local files) is closed by MediaMP when its session ends
- * and cannot be reopened as is, so its timeouts are reported as ordinary playback errors.
+ * and cannot be reopened as is, so its timeouts are reported as ordinary playback errors, and the app
+ * reloads the media in place (`PlaybackFailureRecovery`).
  */
 @OptIn(InternalForInheritanceMediampApi::class)
 @AndroidxOptIn(UnstableApi::class)
@@ -175,13 +178,17 @@ class LibassExoPlayerMediampPlayer private constructor(
         exoPlayer.addAnalyticsListener(PlaybackPerfProbe(exoPlayer, backgroundScope))
         exoPlayer.addAnalyticsListener(PlaybackActivityReporter())
         exoPlayer.addAnalyticsListener(decoderRebuild)
+        exoPlayer.addAnalyticsListener(LoadErrorLog)
+        trace.start(context)
         decoderParking.start(context)
     }
+
+    internal val trace = PlayerTrace(exoPlayer, currentMedia = { currentMediaData })
 
     private val decoderParking = VideoDecoderParking(
         exoPlayer,
         hasVisibleOutput = { findAndroidVideoSurface()?.holder?.surface?.isValid == true },
-        restartFromKeyframe = { seekTo(exoPlayer.currentPosition) },
+        seekTo = ::seekTo,
     )
 
     private val decoderRebuild = SeekPreviewDecoderRebuild(exoPlayer)
@@ -314,8 +321,11 @@ class LibassExoPlayerMediampPlayer private constructor(
         override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: Media3PlaybackException) {
             if (closed || !error.isVideoOutputDetachTimeout()) return
             // A timeout during an open is thrown from setMediaData and retried by openMedia.
-            if (exoMediampPlayer.state.value.mediaStatus == MediaStatus.Opening) return
-            val data = currentMediaData as? UriMediaData ?: return
+            if (exoMediampPlayer.state.value.mediaStatus == MediaStatus.Opening) {
+                return trace.onDetachTimeout(if (currentMediaData is UriMediaData) "retrying the open" else "the open fails")
+            }
+            val data = currentMediaData as? UriMediaData ?: return trace.onDetachTimeout("the app reloads the media")
+            trace.onDetachTimeout("reopening the link")
             val positionMillis = eventTime.currentPlaybackPositionMs
             val playWhenReady = exoPlayer.playWhenReady
             logger.warn(error) {
@@ -336,6 +346,10 @@ class LibassExoPlayerMediampPlayer private constructor(
 
     /** [registerAndroidVideoSurface] 侧残留回调用来自我注销, 见那边注释。 */
     internal val isClosed: Boolean get() = closed
+
+    /** 跟着设置「隧道播放」走, 见 [TunneledPlayback]. */
+    internal fun followTunneledPlayback(enabled: Flow<Boolean>) =
+        TunneledPlayback.follow(exoPlayer, backgroundScope, enabled, exoMediampPlayer.features[PlaybackSpeed]?.valueFlow ?: flowOf(1f))
 
     /**
      * 最近一次从视频轨解出的 SDR dataspace (见 [toSdrDataSpaceOrNull]); 0 表示当前轨不该覆盖。
@@ -588,6 +602,7 @@ class LibassExoPlayerMediampPlayer private constructor(
         // 先注册、旧 view 的 surfaceDestroyed 后到, 不加这个判断会把新一代刚出的帧标记抹掉
         if (findAndroidVideoSurface() === surfaceView) {
             _hasFrameOnCurrentSurface.value = false
+            trace.onOutputGone()
             decoderParking.onOutputGone()
         }
     }
@@ -595,7 +610,10 @@ class LibassExoPlayerMediampPlayer private constructor(
     /** [registerAndroidVideoSurface] 侧的 surfaceCreated 回调. */
     internal fun onVideoSurfaceCreated(surfaceView: SurfaceView) {
         applyVideoDataSpace()
-        if (findAndroidVideoSurface() === surfaceView) decoderParking.onOutputAvailable()
+        if (findAndroidVideoSurface() === surfaceView) {
+            trace.onOutputAvailable()
+            decoderParking.onOutputAvailable()
+        }
     }
 
     private fun releaseDataSpaceOwnership() {
@@ -740,7 +758,7 @@ private class LibassMediaSourcePipeline(
     )
     private val subtitleParserFactory = CharsetFixingSubtitleParserFactory(AssSubtitleParserFactory(assHandler))
     private val extractorsFactory = DefaultExtractorsFactory()
-        .withAssMkv(subtitleParserFactory, assHandler)
+        .withSubtitleFixes(subtitleParserFactory, assHandler)
 
     /** 被限速的网盘直链换一套缓冲策略 (见 [ThrottledSourceLoadControl]); 每准备一个媒体按它的提示头切换. */
     val loadControl = ThrottledSourceLoadControl(diskCacheOn = diskCacheEnabled())
@@ -827,7 +845,7 @@ private class LibassMediaSourcePipeline(
                 if (parallel != null) {
                     // 网盘直链: 分块并发下载, 连接走会换节点的客户端 (下载域名偶尔整组节点连不上, 见 RangeHttpClients);
                     // 播放跟不上时多开连接 (见 ThrottledSourceLoadControl.boosted)
-                    val upstream = RangeHttpClients.factory(proxyConfig(), userAgent, headers)
+                    val upstream = RefreshingHttpDataSource.wrap(RangeHttpClients.factory(proxyConfig(), userAgent, headers), data.uri)
                     // 设置里开了「边下边播」时, 下过的数据存在本机: 往回拖、拖动预览、再看同一个文件时从盘上读
                     val key = PlaybackDiskCache.keyOf(data)?.takeIf { diskCacheEnabled() }
                     val cache = key?.let { PlaybackDiskCache.get(context) }
@@ -879,7 +897,7 @@ private class LibassMediaSourcePipeline(
                             userAgent = userAgent,
                             headers = headers,
                             connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS,
-                        ),
+                        ).let { ResumingHttpDataSource.Factory(RefreshingHttpDataSource.wrap(it, data.uri), ::evictIdlePlaybackConnections, data.uri) },
                     )
                     // 设置里开了「边下边播」时下过的数据存在本机, 按地址认 (这类直链不像网盘那样另给内容标识).
                     // m3u8 播放列表不存: 列表随时可能更新, 去广告也要拿原样的列表
@@ -887,6 +905,7 @@ private class LibassMediaSourcePipeline(
                     if (cache == null) {
                         http
                     } else {
+                        PlaybackDiskCache.forgetContentLength(cache, data.playbackUri)
                         RoutingDataSourceFactory(
                             routesToPrimary = { Util.inferContentTypeForUriAndMimeType(it.uri, null) != C.CONTENT_TYPE_HLS },
                             primaryDataSourceFactory = PlaybackDiskCache.cacheDataSourceFactory(cache, http),
@@ -1065,6 +1084,8 @@ class LibassExoPlayerMediampPlayerFactory(
     private val diskCacheEnabled: () -> Boolean = { false },
     /** 见 [LibassExoPlayerMediampPlayer] 构造参数里的同名参数. */
     private val audioPassthrough: () -> AudioPassthroughMode = { AudioPassthroughMode.ALWAYS },
+    /** 设置「隧道播放」, 见 [TunneledPlayback]. */
+    private val tunneledPlayback: Flow<Boolean> = flowOf(false),
 ) : MediampPlayerFactory<LibassExoPlayerMediampPlayer> {
     override val forClass: KClass<LibassExoPlayerMediampPlayer>
         get() = LibassExoPlayerMediampPlayer::class
@@ -1089,7 +1110,7 @@ class LibassExoPlayerMediampPlayerFactory(
                 proxyConfig = proxyConfig,
                 diskCacheEnabled = diskCacheEnabled,
                 audioPassthrough = audioPassthrough,
-            )
+            ).also { it.followTunneledPlayback(tunneledPlayback) }
         } finally {
             Trace.endSection()
         }

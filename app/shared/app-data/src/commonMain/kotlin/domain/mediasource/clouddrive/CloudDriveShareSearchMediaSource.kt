@@ -15,10 +15,16 @@ import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.client.plugins.contentnegotiation.exclude
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
@@ -51,9 +57,9 @@ import me.him188.ani.app.domain.foundation.sourceRequestUserAgent
 import me.him188.ani.app.domain.mediasource.search.TitleForms
 import me.him188.ani.app.domain.mediasource.search.TitleIdentities
 import me.him188.ani.app.domain.mediasource.search.TitleIdentity
-import me.him188.ani.datasources.api.EpisodeSort
+import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
+import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.datasources.api.Media
-import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.paging.SinglePagePagedSource
 import me.him188.ani.datasources.api.paging.SizedSource
 import me.him188.ani.datasources.api.source.ConnectionStatus
@@ -73,11 +79,14 @@ import me.him188.ani.utils.xml.QueryParser
 import me.him188.ani.utils.xml.Html
 import me.him188.ani.utils.xml.parseSelectorOrNull
 import me.him188.ani.utils.ktor.ScopedHttpClient
+import me.him188.ani.utils.ktor.withoutCookies
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -178,6 +187,10 @@ internal class DriveShareSearchEngine(
     private val indexStore: DriveShareIndexStore = DriveShareIndexStore.None,
     /** 墙上时间 (毫秒): 存下来的索引跨重启比新旧. */
     private val now: () -> Long = { currentTimeMillis() },
+    /** 在后台重列过期的固定分享索引 (见 [refreshIndexLater]): 不随某一次搜索被暂停、取消. */
+    private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** 结果页链出去的站挂了时的退避 (见 [DriveShareHostBackoff]) */
+    private val hostBackoff: DriveShareHostBackoff = DriveShareHostBackoff.Default,
     /** 请求站点搜索接口; 失败返回 null, 站点本身出错 (5xx、连不上) 时抛 [ShareSiteUnavailableException]. */
     private val fetch: suspend (url: String) -> ByteArray?,
 ) {
@@ -196,12 +209,20 @@ internal class DriveShareSearchEngine(
     /**
      * 先查固定的分享, 当前这一集在里面找到了就不再搜站点. 每查完一个分享 (固定分享里的一个文件夹) 就交出它认出的剧集,
      * 选源面板不用等最慢的那个分享. 不同分享里的同一个文件不去重.
+     * 搜索站整次都没回过 (见 [searchSites]) 而固定的分享也一集都没给时, 抛 [ShareSiteUnavailableException]: 这个源查不成, 不是没有.
      */
     fun searchInBatches(request: MediaFetchRequest): Flow<List<DriveShareMatch>> = channelFlow {
+        if (fixedShares.isNotEmpty()) PlayTimeline.mark("fixed_start")
         val identity = identities.of(request)
+        if (fixedShares.isNotEmpty()) PlayTimeline.mark("fixed_identity", "${fixedShares.size} shares")
         val fixed = if (fixedShares.isEmpty()) emptyList() else searchFixedShares(request, identity) { send(it) }
         if (fixed.any { it.isEpisodeOf(request) } || config.searchUrl.isBlank()) return@channelFlow
-        searchSites(request, identity) { send(it) }
+        try {
+            searchSites(request, identity) { send(it) }
+        } catch (e: ShareSiteUnavailableException) {
+            if (fixed.isEmpty()) throw e
+            logger.info { "Share search: the site did not answer, keeping ${fixed.size} episodes from the fixed shares" }
+        }
     }
 
     // region 固定的分享
@@ -209,38 +230,45 @@ internal class DriveShareSearchEngine(
     private val indexLock = Mutex()
     private val indexes = HashMap<String, DriveShareIndex>()
 
-    /** 固定分享里对得上的文件夹; 每读完一个文件夹就交给 [deliver]. */
+    /**
+     * 固定分享里对得上的文件夹; 每读完一个文件夹就交给 [deliver].
+     *
+     * 各个分享分开找: 哪个分享先有索引就先在里面找、先读对上的文件夹, 不等别的分享列完 —— 合集有十几个分享、同时只列 [SHARE_CONCURRENCY] 个,
+     * 要的那个常常早就列好了. 索引过了 [SHARE_INDEX_TTL] 时先拿旧索引找: 合集的目录很少变, 旧索引里对上的文件夹读出了这一部的剧集就用,
+     * 不重列这个分享; 旧索引里没有、或对上的文件夹读不出这一部 (分享者挪走、取消共享了)、或根本没有索引时, 在分享里按番名搜文件夹
+     * ([searchedIndexOf], 十几个分享同时搜, 一两秒) —— 搜不到就是这个分享里没有, 不重列; 网盘不支持搜索或搜索出错才重列再找.
+     * 没重列的过期索引搜完在后台重列 ([refreshIndexLater]).
+     * 同名优先与外层盖里层 ([hitsIn]) 在一个分享里判; 一共最多读 [MAX_FIXED_FOLDERS] 个文件夹.
+     */
     private suspend fun searchFixedShares(
         request: MediaFetchRequest,
         identity: TitleIdentity?,
         deliver: suspend (List<DriveShareMatch>) -> Unit,
     ): List<DriveShareMatch> {
-        val keywords = SubjectSearchPlan.of(request).keywords(KeywordStyle.literal(DriveSubjectMatcher.NAME_KEYWORDS)).primary
-            .map { TitleForms.compact(it.keyword) }
+        val names = SubjectSearchPlan.of(request).keywords(KeywordStyle.literal(DriveSubjectMatcher.NAME_KEYWORDS)).primary
+            .map { it.keyword }
+        val keywords = names.map { TitleForms.compact(it) }
         if (keywords.isEmpty()) return emptyList()
-        val semaphore = Semaphore(SHARE_CONCURRENCY)
-        val indexed = coroutineScope {
-            fixedShares.map { link ->
-                async { semaphore.withPermit { indexOf(link)?.let { index -> index.folders.map { link to it } }.orEmpty() } }
-            }.awaitAll().flatten()
-        }
-        // 有和番名完全相同的文件夹就只要它: 合集里同系列的作品挨着放 (「偶像大师」与「偶像大师 灰姑娘女孩」)
-        val hits = keywords.flatMap { keyword ->
-            val matched = indexed.filter { (_, folder) ->
-                folderMatches(folder.path.last(), keyword) && identity?.namesOtherWork(folder.path) != true
-            }
-            matched.filter { (_, folder) -> folderTitle(folder.path.last()) == keyword }.ifEmpty { matched }
-        }.distinctBy { (link, folder) -> link.shareId to folder.fid }
-        // 外层文件夹对上了, 里层就不用再单独列
-        val selected = hits.filterNot { (link, folder) ->
-            hits.any { (other, outer) -> other.shareId == link.shareId && outer !== folder && folder.path.size > outer.path.size && folder.path.take(outer.path.size) == outer.path }
-        }.take(MAX_FIXED_FOLDERS)
-        logger.info { "Fixed shares: ${selected.size} folders for ${keywords.first()}: ${selected.map { it.second.path.joinToString("/") }}" }
+        val depth = config.shareIndexDepth.coerceIn(1, MAX_INDEX_DEPTH)
         val skipFolders = reader.subjectSeason(request, identity).otherSeasonFolders()
-        return coroutineScope {
-            selected.map { (link, folder) ->
+        PlayTimeline.mark("fixed_season")
+        // 列分享与读文件夹各用各的名额: 对上的文件夹不排在别的分享的列表后面
+        val listing = Semaphore(SHARE_CONCURRENCY)
+        val reading = Semaphore(SHARE_CONCURRENCY)
+        val readLock = Mutex()
+        val readFolders = LinkedHashMap<Pair<String, String>, String>()
+
+        suspend fun readHits(link: DriveShareLink, index: DriveShareIndex): List<DriveShareMatch> = coroutineScope {
+            val folders = readLock.withLock {
+                hitsIn(index, keywords, identity).filter { folder ->
+                    val key = link.shareId to folder.fid
+                    key in readFolders || readFolders.size < MAX_FIXED_FOLDERS && readFolders.put(key, folder.path.joinToString("/")) == null
+                }
+            }
+            folders.map { folder ->
                 async {
-                    semaphore.withPermit {
+                    reading.withPermit {
+                        PlayTimeline.mark("fixed_read_start", "${link.shareId} ${folder.path.last()}")
                         try {
                             val videos = reader.readFolder(link.shareId, link.passcode, folder.fid, folder.path.drop(1), skipFolders)
                             reader.match(request, FoundShare(link.shareId, link.passcode, folder.path.last()), videos, identity)
@@ -250,24 +278,131 @@ internal class DriveShareSearchEngine(
                             logger.warn { "Failed to read folder ${folder.path} of share ${link.shareId}: $e" }
                             emptyList()
                         }
-                    }.also { deliver(it) }
+                    }.also {
+                        PlayTimeline.mark("fixed_read", "${link.shareId} ${it.size}")
+                        deliver(it)
+                    }
                 }
             }.awaitAll().flatten()
         }
+
+        val searchNames = names.distinct().take(MAX_FOLDER_SEARCH_NAMES)
+        val searching = Semaphore(FOLDER_SEARCH_CONCURRENCY)
+
+        val found = coroutineScope {
+            fixedShares.map { link ->
+                async {
+                    PlayTimeline.mark("fixed_share", link.shareId)
+                    val cached = cachedIndexOf(link, depth)
+                    PlayTimeline.mark("fixed_index", "${link.shareId} ${if (cached == null) "none" else if (cached.isFresh()) "fresh" else "stale"}")
+                    if (cached != null && cached.isFresh()) return@async readHits(link, cached)
+                    if (cached != null) {
+                        val matches = readHits(link, cached)
+                        if (matches.isNotEmpty()) {
+                            logger.info { "Fixed share ${link.shareId}: the folders of its index from ${(now() - cached.indexedAtMillis).milliseconds.inWholeHours}h ago still hold this subject, not listing it again" }
+                            refreshIndexLater(link, depth)
+                            return@async matches
+                        }
+                    }
+                    if (DevSwitches.driveShareFolderSearch.value) {
+                        searchedIndexOf(link, searchNames, keywords, identity, depth, searching)?.let { index ->
+                            PlayTimeline.mark("fixed_searched", "${link.shareId} ${index.folders.size}")
+                            refreshIndexLater(link, depth)
+                            return@async readHits(link, index)
+                        }
+                    }
+                    val index = listing.withPermit { listIndex(link, depth) } ?: return@async emptyList()
+                    PlayTimeline.mark("fixed_listed", link.shareId)
+                    readHits(link, index)
+                }
+            }.awaitAll().flatten()
+        }
+        logger.info { "Fixed shares: ${readFolders.size} folders for ${keywords.first()}: ${readFolders.values.toList()}" }
+        return found
     }
 
     /**
-     * 分享 [link] 前几层的文件夹, [SHARE_INDEX_TTL] 内不重列: 先看内存, 再看 [indexStore] (应用重启后), 都没有才列.
-     * 打不开时为 null (下次再试).
+     * 索引 [index] 里对得上 [keywords] 的文件夹. 有和番名完全相同的文件夹就只要它: 合集里同系列的作品挨着放 (「偶像大师」与「偶像大师 灰姑娘女孩」);
+     * 外层文件夹对上了, 里层就不用再单独列.
      */
-    private suspend fun indexOf(link: DriveShareLink): DriveShareIndex? {
-        val depth = config.shareIndexDepth.coerceIn(1, MAX_INDEX_DEPTH)
-        fun DriveShareIndex.isFresh() = this.depth == depth && now() - indexedAtMillis in 0 until SHARE_INDEX_TTL.inWholeMilliseconds
-        indexLock.withLock { indexes[link.shareId]?.takeIf { it.isFresh() }?.let { return it } }
-        indexStore.get(link.shareId)?.takeIf { it.isFresh() }?.let { saved ->
-            indexLock.withLock { indexes[link.shareId] = saved }
-            return saved
+    private fun hitsIn(index: DriveShareIndex, keywords: List<String>, identity: TitleIdentity?): List<DriveShareIndexedFolder> {
+        val hits = keywords.flatMap { keyword ->
+            val matched = index.folders.filter { folder ->
+                folderMatches(folder.path.last(), keyword) && identity?.namesOtherWork(folder.path) != true
+            }
+            matched.filter { folder -> folderTitle(folder.path.last()) == keyword }.ifEmpty { matched }
+        }.distinctBy { it.fid }
+        return hits.filterNot { folder ->
+            hits.any { outer -> outer !== folder && folder.path.size > outer.path.size && folder.path.take(outer.path.size) == outer.path }
         }
+    }
+
+    private fun DriveShareIndex.isFresh(): Boolean = now() - indexedAtMillis in 0 until SHARE_INDEX_TTL.inWholeMilliseconds
+
+    /** 分享 [link] 列到 [depth] 层的索引, 不管多旧: 先看内存, 再看 [indexStore] (应用重启后); 都没有时为 null. */
+    private suspend fun cachedIndexOf(link: DriveShareLink, depth: Int): DriveShareIndex? {
+        indexLock.withLock { indexes[link.shareId] }?.takeIf { it.depth == depth }?.let { return it }
+        val saved = indexStore.get(link.shareId)?.takeIf { it.depth == depth } ?: return null
+        indexLock.withLock { indexes.getOrPut(link.shareId) { saved } }
+        return saved
+    }
+
+    /**
+     * 在分享 [link] 里按番名 [names] 搜文件夹 (依次试, 搜回的文件夹里有按 [keywords] 认得出的就停), 搜回的当作这个分享的一份临时索引, 不存.
+     * 服务端按相关度模糊匹配, 搜回的文件夹照样过 [hitsIn]; 认出的文件夹套着的、也认得出的里层去掉 (读外层时一起读到).
+     * 网盘不支持、或搜索出错时为 null (由调用方重列).
+     */
+    private suspend fun searchedIndexOf(
+        link: DriveShareLink,
+        names: List<String>,
+        keywords: List<String>,
+        identity: TitleIdentity?,
+        depth: Int,
+        searching: Semaphore,
+    ): DriveShareIndex? {
+        val found = LinkedHashMap<String, DriveFile>()
+        try {
+            val title = shares.open(link.shareId, link.passcode)
+            fun indexOf(folders: Collection<DriveFile>) =
+                DriveShareIndex(depth, now(), folders.map { DriveShareIndexedFolder(it.fid, listOf(title, it.fileName)) })
+            for (name in names) {
+                val folders = searching.withPermit { shares.searchFolders(link.shareId, link.passcode, name) } ?: return null
+                folders.forEach { found.getOrPut(it.fid) { it } }
+                val accepted = hitsIn(indexOf(found.values), keywords, identity).mapTo(HashSet()) { it.fid }
+                if (accepted.isNotEmpty()) return indexOf(found.values.filterNot { it.parentFid in accepted && it.fid in accepted })
+            }
+            return indexOf(found.values)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn { "Failed to search folders of share ${link.shareId}, listing it instead: $e" }
+            return null
+        }
+    }
+
+    private val refreshingIndexes = HashSet<String>()
+    private val refreshPermit = Semaphore(1)
+
+    /**
+     * 过一会儿在后台重列分享 [link] 的索引 (这一次搜索用了旧索引或按名字搜, 没有重列): 一次一个分享, 同一个分享同时只排一次,
+     * 列完存起来, 之后的搜索直接用新的.
+     */
+    private fun refreshIndexLater(link: DriveShareLink, depth: Int) {
+        backgroundScope.launch {
+            if (!indexLock.withLock { refreshingIndexes.add(link.shareId) }) return@launch
+            try {
+                delay(INDEX_REFRESH_DELAY)
+                refreshPermit.withPermit {
+                    if (cachedIndexOf(link, depth)?.isFresh() != true) listIndex(link, depth)
+                }
+            } finally {
+                withContext(NonCancellable) { indexLock.withLock { refreshingIndexes.remove(link.shareId) } }
+            }
+        }
+    }
+
+    /** 现列分享 [link] 前 [depth] 层的文件夹, 记进内存与 [indexStore]. 打不开时为 null (下次再试). */
+    private suspend fun listIndex(link: DriveShareLink, depth: Int): DriveShareIndex? {
         val folders = try {
             val title = shares.open(link.shareId, link.passcode)
             val result = ArrayList<DriveShareIndexedFolder>()
@@ -309,7 +444,8 @@ internal class DriveShareSearchEngine(
      *    这样搜到的多是整个系列的合集, 里面的文件照样按路径认部 ([DrivePathAttribution]), 认不出是这一部的不要.
      * 每个词搜到的分享按站点剧名写的季排先后 ([bySeason]), 打开前 [DriveShareSearchConfig.maxShares] 个; 打开过的分享不再打开.
      * 站点本身连着 [MAX_SITE_FAILURES] 次出错 ([ShareSiteUnavailableException]: 5xx、连不上、连接被重置) 就不再换词搜: 换了词也连不上,
-     * 每次还要白等搜索间隔与超时. 中间回过一次 (哪怕什么都没搜到) 就重新数.
+     * 每次还要白等搜索间隔与超时. 中间回过一次 (哪怕什么都没搜到) 就重新数. 整次一次都没回过时把最后那个错抛出来 (查不成, 不是没有:
+     * 选源显示查不成).
      */
     private suspend fun searchSites(
         request: MediaFetchRequest,
@@ -328,6 +464,9 @@ internal class DriveShareSearchEngine(
         val matches = ArrayList<DriveShareMatch>()
         var searches = 0
         var siteFailures = 0
+        // 搜索站回过没有 (哪怕没搜到), 与最后一次站点出错
+        var answered = false
+        var lastFailure: ShareSiteUnavailableException? = null
 
         fun siteDown(): Boolean = (siteFailures >= MAX_SITE_FAILURES).also { down ->
             if (down) logger.info { "Share search: site failed $siteFailures times in a row, not trying the other keywords" }
@@ -341,9 +480,11 @@ internal class DriveShareSearchEngine(
                 searchSite(keyword, identity)
             } catch (e: ShareSiteUnavailableException) {
                 siteFailures++
+                lastFailure = e
                 return null
             }.filter { it.shareId !in opened }
             siteFailures = 0
+            answered = true
             if (found.isEmpty()) return null
             val selected = bySeason(found, season).take(config.maxShares.coerceAtLeast(1))
             opened += selected.map { it.shareId }
@@ -360,7 +501,7 @@ internal class DriveShareSearchEngine(
 
         names@ for (name in keywords.primary) {
             for (keyword in listOf(name) + keywords.writingsOf(name)) {
-                if (siteDown()) return
+                if (siteDown()) break@names
                 searchAndRead(keyword) ?: continue
                 // 认出的还没覆盖每一集时换下一个名字; 这个名字的别的写法多半搜到同一批分享, 不再试
                 if (matches.isNotEmpty() && coversAllEpisodes(matches, request)) break@names else continue@names
@@ -370,18 +511,11 @@ internal class DriveShareSearchEngine(
             if (coversAllEpisodes(matches, request) || siteDown()) break
             searchAndRead(keyword)
         }
+        if (!answered) lastFailure?.let { throw it }
     }
 
-    /**
-     * [matches] 覆盖了条目已播出的每一集正片 (sort 或 ep 对得上). 播出日期在今天以后的不算: 连载中的番还没播的集哪儿都搜不到,
-     * 算上它们就永远覆盖不全, 每次都把扩大搜索全搜一遍. 不知道播出日期的照算.
-     */
-    private fun coversAllEpisodes(matches: List<DriveShareMatch>, request: MediaFetchRequest): Boolean {
-        val episodes = matches.mapTo(HashSet()) { it.episode }
-        val today = PackedDate.now()
-        return request.episodes.filter { it.sort is EpisodeSort.Normal && (!it.airDate.isValid || it.airDate <= today) }
-            .all { it.sort in episodes || it.ep in episodes }
-    }
+    private fun coversAllEpisodes(matches: List<DriveShareMatch>, request: MediaFetchRequest): Boolean =
+        request.coversAiredEpisodes(matches.mapTo(HashSet()) { it.episode })
 
     /**
      * 播放线索里的分享文件夹 [location] 对得上的剧集 (认季的规则与名字同搜到时). 分享失效 (取消、违规)、
@@ -468,11 +602,19 @@ internal class DriveShareSearchEngine(
             val title = TITLE_TAG.find(html)?.groupValues?.get(1)?.trim()?.take(40)
             "Share search page 「$title」: ${pageLinks.size} links ${pageLinks.take(3)}, opening ${pages.size}"
         }
+        val searchHost = DriveShareHostBackoff.hostOf(url)
         return pages.flatMap { (href, title) ->
-            // 详情页出错只跳过这一页 (搜索页回了, 站点在)
+            // 详情页出错只跳过这一页 (搜索页回了, 站点在). 详情页在别的站上、那个站挂了的退避 (见 [DriveShareHostBackoff]): 冷着的不打;
+            // 打不通的记一次 (搜索页回了 = 网没断); 回了清零. 同一个站上的详情页偶尔出错不记
+            val host = DriveShareHostBackoff.hostOf(href)?.takeIf { it != searchHost }
+            if (host != null && hostBackoff.cooling(host)) {
+                logger.info { "Share search: skipping $href, its site is cooling down" }
+                return@flatMap emptyList()
+            }
             val page = try {
-                fetch(href)
+                fetch(href).also { if (host != null) hostBackoff.answered(host) }
             } catch (e: ShareSiteUnavailableException) {
+                if (host != null) hostBackoff.failed(host)
                 null
             } ?: return@flatMap emptyList()
             links.extract(page.decodeToString()).map { link -> FoundShare(link.shareId, link.passcode, title) }
@@ -520,8 +662,11 @@ internal class DriveShareSearchEngine(
 
         private val PAGE_SEARCH_INTERVAL = 3.5.seconds
 
-        /** 固定分享的文件夹列表缓存多久: 合集更新不频繁, 每次查询都重列几十个文件夹太慢. */
-        private val SHARE_INDEX_TTL = 6.hours
+        /**
+         * 固定分享的文件夹列表多久内直接用: 合集更新不频繁, 每次查询都重列几十个文件夹太慢. 过了这么久, 旧列表只在对上的文件夹
+         * 还读得出这一部时用 (见 [searchFixedShares]), 否则重列. 默认 6 小时, 调试开关 [DevSwitches.driveShareIndexTtlHours] 可调.
+         */
+        private val SHARE_INDEX_TTL get() = DevSwitches.driveShareIndexTtlHours.value.toDouble().hours
 
         /** 一个固定分享最多记多少个文件夹, 往下最多列几层. */
         private const val MAX_INDEXED_FOLDERS = 3000
@@ -530,7 +675,14 @@ internal class DriveShareSearchEngine(
         /** 固定分享里一次最多打开几个对上的文件夹. */
         private const val MAX_FIXED_FOLDERS = 6
 
-        private val TITLE_TAG = Regex("""<title>(.*?)</title>""", RegexOption.DOT_MATCHES_ALL)
+        /** 固定分享按名字搜文件夹: 每个分享最多试几个名字, 各分享一起最多同时发几个搜索请求. */
+        private const val MAX_FOLDER_SEARCH_NAMES = 3
+        private const val FOLDER_SEARCH_CONCURRENCY = 16
+
+        /** 过期的固定分享索引搜完多久才在后台重列: 不和开播抢网络. */
+        private val INDEX_REFRESH_DELAY = 1.minutes
+
+        private val TITLE_TAG = Regex("""<title>([\s\S]*?)</title>""")
 
         /** 合集文件夹名前面的序号与画质标记 (`A 4k 番名`). */
         private val FOLDER_LEADING_TAGS = Regex("""^(?:\s*(?:[A-Za-z0-9]|[248]k|\d{3,4}p)\s+)+""", RegexOption.IGNORE_CASE)
@@ -649,6 +801,7 @@ class CloudDriveShareSearchMediaSource(
      * 有要的这一集就不再去查别处 (追番时第二集起只列一个文件夹); 没有 (新的一集还没更新、线索失效) 时照常查.
      */
     override suspend fun fetch(query: MediaFetchRequest): SizedSource<MediaMatch> {
+        PlayTimeline.mark("share_fetch", arguments.name)
         val (drive, engine) = engine() ?: run {
             logger.warn { "${arguments.name}: cloud drive ${arguments.drive} is not configured" }
             return SinglePagePagedSource { emptyList<MediaMatch>().asFlow() }
@@ -663,6 +816,7 @@ class CloudDriveShareSearchMediaSource(
         val totalSizeState = MutableStateFlow<Int?>(null)
         return batchedSizedSource(
             channelFlow {
+                PlayTimeline.mark("share_collect", arguments.name)
                 val seen = HashSet<String>()
                 suspend fun deliver(matches: List<DriveShareMatch>) {
                     val fresh = matches.filter { seen.add("${it.share.shareId}/${it.file.fid}") }
@@ -675,7 +829,13 @@ class CloudDriveShareSearchMediaSource(
                 if (onLineage.any { it.isEpisodeOf(query) }) {
                     logger.info { "${arguments.name}: episode ${query.episodeSort} of subject ${query.subjectId} is in the lineage share, skipping search" }
                 } else {
-                    engine.searchInBatches(query).collect { deliver(it) }
+                    try {
+                        engine.searchInBatches(query).collect { deliver(it) }
+                    } catch (e: ShareSiteUnavailableException) {
+                        // 搜索站整次都没回过: 什么都没交出时这个源查不成 (选源显示查不成, 不是没有); 播放线索里的分享给了的照用
+                        if (seen.isEmpty()) throw e
+                        logger.info { "${arguments.name}: the site did not answer, keeping ${seen.size} episodes from the lineage share" }
+                    }
                 }
                 totalSizeState.value = seen.size
                 finishedState.value = true
@@ -705,6 +865,9 @@ class CloudDriveShareSearchMediaSource(
                 overrideUserAgent(userAgent)
                 // 请求头 Accept 里有 json 时苹果 CMS (ThinkPHP) 按 JSON 请求渲染网页, 搜索结果页是坏的
                 if (arguments.config.detailLinkSelector.isNotBlank()) exclude(ContentType.Application.Json)
+                // 苹果 CMS 按会话 Cookie 限制两次搜索的间隔 (常见 3~6 秒, 被挡时回「系统提示」页), 换词、连通测试紧接着搜索都会撞上;
+                // 找分享只读公开页面与接口, 不需要会话
+                withoutCookies()
             }.readRawBytes()
         }
     } catch (e: CancellationException) {

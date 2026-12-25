@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -70,7 +71,6 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFocusOnTap
 import me.him188.ani.app.ui.foundation.tvLongPressKey
-import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_storage_cache_location_internal
 import me.him188.ani.app.ui.lang.tv_background_task_cache_move
@@ -78,15 +78,8 @@ import me.him188.ani.app.ui.lang.tv_background_task_cache_move_cancel
 import me.him188.ani.app.ui.lang.tv_background_task_cache_move_resume
 import me.him188.ani.app.ui.lang.tv_background_task_cache_move_stop
 import me.him188.ani.app.ui.lang.tv_background_task_cache_move_waiting
-import me.him188.ani.app.ui.lang.tv_background_task_device_migration
-import me.him188.ani.app.ui.lang.tv_background_task_device_migration_stop
-import me.him188.ani.app.ui.lang.tv_background_task_device_migration_stopped
 import me.him188.ani.app.ui.lang.tv_background_task_media_library
 import me.him188.ani.app.ui.lang.tv_background_task_next
-import me.him188.ani.app.ui.lang.tv_background_task_profile_import
-import me.him188.ani.app.ui.lang.tv_background_task_profile_import_waiting
-import me.him188.ani.app.ui.profile.ProfileImportSession
-import me.him188.ani.app.ui.remote.RemoteDeviceMigration
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
@@ -100,6 +93,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * @property hint 任务本身聚焦时面板底下的标签行写的 (说长按去哪)
  * @property resume 右端「继续」: 停在半路、等着什么的任务让它接着跑; `null` = 不画 (没在等, 或此刻接不上)
  * @property resumeLabel 「继续」聚焦时标签行写的
+ * @property resumeIcon 「继续」的图标: 默认文件夹里一个箭头 (读作「移动」, 搬缓存); 别的任务按它做的事换 (重新下载、安装)
  * @property stop 右端 ✕ 停下 (取消) 它; `null` = 不画 ✕ (功能本身停不了, 或此刻停不了)
  * @property stopLabel ✕ 聚焦时标签行写的
  */
@@ -113,22 +107,26 @@ internal class TvBackgroundTask(
     val hint: String? = null,
     val resume: (() -> Unit)? = null,
     val resumeLabel: String? = null,
+    val resumeIcon: ImageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
     val stop: (() -> Unit)? = null,
     val stopLabel: String? = null,
 )
 
 /**
- * 正在后台跑的任务 (把缓存搬到别的盘、下完的缓存放入片库、导入收藏、换电视): 各功能自己跑、自己出进度, 这里汇成一个列表给动作面板顶上显示,
+ * 正在后台跑的任务 (下载新版本、把缓存搬到别的盘、下完的缓存放入片库、导入收藏、换电视、订阅排着查找版本): 各功能自己跑、自己出进度, 这里汇成一个列表给动作面板顶上显示,
  * 用户离开那一页也看得到还在不在跑、跑到哪了. 结束时各功能照旧弹提示. 加一种任务: 在这里加一个来源.
  * 能停的给 ✕ (搬缓存; 换电视在下载阶段), 停的结果同那个功能自己停下时一样提示; 导入收藏停不了, 不给.
  *
  * 搬缓存有一部分因为在播先不搬时, 那一批搬完后这一条照样留着, 进度停在已经搬好的地方 ([MediaCacheMover.waiting]):
  * 「继续」关掉播放器 (停播后自己接着搬), ✕ 取消 (剩下的留在原处).
  *
+ * 动作面板是导航外面的弹窗, 组合里没有导航器 (读 LocalNavigator 会抛): 要换页的任务由调用的人传进来.
+ *
  * @param closePlayer 关掉后台保留着的播放器; `null` = 此刻没有 (「继续」画成按不了)
+ * @param openSubscriptions 去订阅页 (「正在为订阅查找版本」长按做的); `null` = 去不了
  */
 @Composable
-internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?): List<TvBackgroundTask> {
+internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?, openSubscriptions: (() -> Unit)? = null): List<TvBackgroundTask> {
     val mover = remember { GlobalKoin.getOrNull<MediaCacheMover>() }
     // 搬家每写 256 KB 报一次进度, 面板上半秒更新一次就够
     val moveFlow = remember { mover?.progress?.atMostEvery(500.milliseconds) ?: flowOf(null) }
@@ -138,12 +136,13 @@ internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?): List<TvBackg
     val publisher = remember { GlobalKoin.getOrNull<MediaLibraryPublisher>() }
     val publishFlow = remember { publisher?.progress?.atMostEvery(500.milliseconds) ?: flowOf(null) }
     val publish by publishFlow.collectAsState(publisher?.progress?.value)
-    val import by ProfileImportSession.state.collectAsState()
-    val migration by RemoteDeviceMigration.progress.collectAsState()
-    val toaster = LocalToaster.current
 
     val internalName = stringResource(Lang.settings_storage_cache_location_internal)
     val tasks = mutableListOf<TvBackgroundTask>()
+    // 下载新版本排最前: 开始下载时弹出的面板先显示它 (见 rememberTvAppUpdateTask)
+    rememberTvAppUpdateTask()?.let { tasks += it }
+    // 下载并安装 (电视上按的「安装测试包」与手机控制台发起的), 同排在前面
+    rememberTvAppInstallTask()?.let { tasks += it }
     fun driveName(id: String?): String = id?.let {
         GlobalKoin.getOrNull<MediaCacheLocations>()?.locations?.value?.firstOrNull { it.id == id }?.label?.takeIf { it.isNotBlank() }
     } ?: internalName
@@ -184,34 +183,9 @@ internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?): List<TvBackg
             progress = if (p.bytesTotal > 0) (p.bytesDone.toFloat() / p.bytesTotal).coerceIn(0f, 1f) else null,
         )
     }
-    (import as? ProfileImportSession.State.Running)?.let { s ->
-        tasks += TvBackgroundTask(
-            key = "profile-import",
-            title = stringResource(Lang.tv_background_task_profile_import, s.sourceName),
-            detail = if (s.waitingForRateLimit) {
-                stringResource(Lang.tv_background_task_profile_import_waiting)
-            } else {
-                "${s.done}/${s.total}"
-            },
-            progress = if (s.total > 0) s.done.toFloat() / s.total else null,
-        )
-    }
-    migration?.let { m ->
-        val stoppedText = stringResource(Lang.tv_background_task_device_migration_stopped)
-        tasks += TvBackgroundTask(
-            key = "device-migration",
-            title = stringResource(Lang.tv_background_task_device_migration),
-            detail = if (m.total > 0) "${m.text} ${m.done.bytes} / ${m.total.bytes}" else m.text,
-            progress = if (m.total > 0) (m.done.toFloat() / m.total).coerceIn(0f, 1f) else null,
-            // 开始写入之后停不了 (停在中间会留下一半), 那时不给 ✕. 手机上的进度页自己会看到「已停止」
-            stop = if (m.cancellable) {
-                { if (RemoteDeviceMigration.stop()) toaster.toast(stoppedText) }
-            } else {
-                null
-            },
-            stopLabel = stringResource(Lang.tv_background_task_device_migration_stop),
-        )
-    }
+    // 导入收藏、换电视: 只有安卓上有 (见 rememberPlatformBackgroundTasks)
+    tasks += rememberPlatformBackgroundTasks()
+    rememberTvSubscribeVersionsTask(openSubscriptions)?.let { tasks += it }
     return tasks
 }
 
@@ -219,7 +193,7 @@ internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?): List<TvBackg
  * 至多每 [period] 给一个值 (中间的只留最新的), 但隔了一阵之后的第一个值马上给: 任务开始、搬缓存从「等停播」变回进度时不晚半拍,
  * 否则那一下两样都没有, 整格消失再出现, 焦点被交回卡片.
  */
-private fun <T> Flow<T>.atMostEvery(period: Duration): Flow<T> = conflate().transform {
+internal fun <T> Flow<T>.atMostEvery(period: Duration): Flow<T> = conflate().transform {
     emit(it)
     delay(period)
 }
@@ -243,6 +217,8 @@ private fun <T> Flow<T>.atMostEvery(period: Duration): Flow<T> = conflate().tran
  * @param onFocusedRowGone 聚焦着时任务都结束了 (整格没了): 节点没了 Compose 不会自动改派焦点, 由面板接回卡片上
  * @param partModifier 加在每一块能聚焦的上面: 面板用它把「下」接到卡片
  * @param bodyModifier 只加在任务本身上: 面板用它把打开时的焦点送到这里 (开始移动缓存之后自动弹出面板时)
+ * @param onOpened 长按打开了一个任务之后 (面板用它把自己关掉, 露出打开的那一页)
+ * @param bottomGap 下面留给播放卡片的空 (手机面板由外面排间距, 给 0)
  */
 @Composable
 internal fun TvBackgroundTaskSlot(
@@ -252,6 +228,8 @@ internal fun TvBackgroundTaskSlot(
     modifier: Modifier = Modifier,
     partModifier: Modifier = Modifier,
     bodyModifier: Modifier = Modifier,
+    onOpened: () -> Unit = {},
+    bottomGap: Dp = 16.dp,
 ) {
     // 显示的是哪个 (key), 和它当时排第几 (它结束时按位置找邻居)
     var shownKey by remember { mutableStateOf<String?>(null) }
@@ -311,7 +289,7 @@ internal fun TvBackgroundTaskSlot(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp)
+            .padding(bottom = bottomGap)
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(10.dp)),
     ) {
@@ -320,6 +298,12 @@ internal fun TvBackgroundTaskSlot(
                 val next = (index + 1) % tasks.size
                 shownKey = tasks[next].key
                 shownIndex = next
+            }
+        }
+        val open = task.open?.let { action ->
+            {
+                action()
+                onOpened()
             }
         }
         // 任务本身: 同播放卡片的主体, 玻璃底, 聚焦时半透明主题色
@@ -342,13 +326,13 @@ internal fun TvBackgroundTaskSlot(
                 }
                 .background(bodyContainer)
                 // 遥控器: 短按换下一个, 按住打开; 确认键由它认领, 不落到下面的 combinedClickable 上
-                .tvLongPressKey(onLongPress = { task.open?.invoke() }, onShortPress = showNext)
+                .tvLongPressKey(onLongPress = { open?.invoke() }, onShortPress = showNext)
                 .tvTouchFocusOnTap()
                 // 触屏: 点一下换下一个, 长按打开
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onLongClick = task.open,
+                    onLongClick = open,
                     onClick = showNext,
                 )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -390,7 +374,7 @@ internal fun TvBackgroundTaskSlot(
         }
         if (resumeColumn) {
             TvBackgroundTaskButton(
-                Icons.AutoMirrored.Rounded.DriveFileMove,
+                task.resumeIcon,
                 contentDescription = task.resumeLabel,
                 focused = focusedPart == TvBackgroundTaskPart.Resume,
                 enabled = TvBackgroundTaskPart.Resume in parts,

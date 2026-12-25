@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -42,6 +43,7 @@ import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
+import me.him188.ani.app.domain.subscription.noteInAppCollectionChange
 
 /** 开始重温的结果, 见 [SubjectRewatch.start]. */
 enum class RewatchStartResult {
@@ -92,6 +94,12 @@ class SubjectRewatch(
         subjectId in map && row?.collectionType == UnifiedCollectionType.DOING
     }.distinctUntilChanged()
 
+    /** 正在重温的条目 (一页卡片的长按菜单用, 不逐条查库). */
+    val rewatchingIdsFlow: Flow<Set<Int>> = flow {
+        loaded()
+        emitAll(entries.filterNotNull().map { it.keys })
+    }.distinctUntilChanged()
+
     suspend fun isActive(subjectId: Int): Boolean = subjectId in loaded()
 
     /**
@@ -111,6 +119,8 @@ class SubjectRewatch(
             .associate { it.episodeId to it.selfCollectionType }
         val now = clock()
         update { it + (subjectId to SubjectRewatchEntry(subjectId, startedAt = now, lastUpdated = subject.lastUpdated, episodes = watched)) }
+        // 库里这一行改成在看: 是这台电视上的重温, 不当成别的设备上改的收藏
+        noteInAppCollectionChange(subjectId, UnifiedCollectionType.DOING)
         if (!database.subjectRewatch().beginRewatch(subjectId, now)) {
             // 读完之后收藏类型被改了
             remove(subjectId)
@@ -131,6 +141,20 @@ class SubjectRewatch(
         remove(subjectId)
         logger.info { "Rewatch ended: subject $subjectId" }
         return true
+    }
+
+    /**
+     * 结束重温并直接改成 [type] (见 [SubjectRewatchDao.endRewatchInto]): 改收藏状态时用, 本地一步到位, 不经过看过.
+     *
+     * @return 开始重温时 Bangumi 那份 (看过 + 收藏更新时间), 调用方写 Bangumi 失败时退回它; 没在重温 (或本地已经不是在看, 这时只删记录) 为 null,
+     * 调用方照常改
+     */
+    suspend fun endInto(subjectId: Int, type: UnifiedCollectionType): Pair<UnifiedCollectionType, Long>? {
+        val entry = loaded()[subjectId] ?: return null
+        val ended = database.subjectRewatch().endRewatchInto(subjectId, type, clock(), entry.episodes)
+        remove(subjectId)
+        logger.info { "Rewatch ended into $type: subject $subjectId" }
+        return if (ended) UnifiedCollectionType.DONE to entry.lastUpdated else null
     }
 
     /** 换了登录账号: 记录全部作废, 库里那几行等新账号的数据重取时盖掉 (新登录会把取数时间清零, 见 `SessionManager`). */
