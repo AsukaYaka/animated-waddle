@@ -516,7 +516,8 @@ class ManualBrowseState(
                 instance.source.createMedia(subject, channel.name, episode, target.episodeSort)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // 含 LinkageError / NoClassDefFoundError: 必须返回 false 让界面弹「加载失败」提示, 不能无声穿透协程
                 logger.warn(e) { "ManualBrowseState: createMedia failed for ${episode.url}" }
                 return false
             }
@@ -547,7 +548,7 @@ class ManualBrowseState(
                 // 调用方自己被取消则继续传播; 只有 onPlay 所在的后台任务被取消才算失败
                 currentCoroutineContext().ensureActive()
                 false
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 logger.warn(e) { "ManualBrowseState: onPlay failed" }
                 false
             }

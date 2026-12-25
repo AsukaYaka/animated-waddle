@@ -1448,12 +1448,16 @@ open class EpisodeViewModel(
     /** 现在这一集的选源器, 还没建好就等它建好; 等的途中换了集为 `null` (不能把资源选进别的集). */
     private suspend fun mediaSelectorOfCurrentEpisode(): MediaSelector? {
         val session = fetchPlayState.episodeSessionFlow.value
-        return fetchPlayState.episodeSessionFlow
-            .mapLatest { current ->
-                if (current !== session) return@mapLatest null
-                current.fetchSelectFlow.filterNotNull().first().mediaSelector
-            }
-            .first()
+        return withTimeoutOrNull(15_000) {
+            fetchPlayState.episodeSessionFlow
+                .mapLatest { current ->
+                    if (current !== session) return@mapLatest null
+                    current.fetchSelectFlow.filterNotNull().first().mediaSelector
+                }
+                .first()
+        }.also {
+            if (it == null) logger.warn { "Timed out waiting for MediaSelector of current episode; cannot start manual play yet" }
+        }
     }
 
     private fun withMediaFetchSession(block: (MediaFetchSession) -> Unit) {
@@ -1528,7 +1532,7 @@ open class EpisodeViewModel(
     suspend fun playBrowsedMedia(media: Media, memory: ManualBrowseMemory?) { // 手机遥控电视的手动查找也走它 (RemotePhoneManualBrowse)
         val mediaSelector = mediaSelectorOfCurrentEpisode() ?: return
         if (memory != null) {
-            mediaSelector.select(media)
+            if (!mediaSelector.select(media)) reloadCurrentMedia()
             try {
                 manualBrowseMemoryRepository.set(subjectId, memory)
             } catch (e: CancellationException) {
@@ -1537,7 +1541,7 @@ open class EpisodeViewModel(
                 logger.warn(e) { "Failed to save manual browse memory for subject $subjectId" }
             }
         } else {
-            mediaSelector.selectTemporarily(media)
+            if (!mediaSelector.selectTemporarily(media)) reloadCurrentMedia()
         }
     }
 

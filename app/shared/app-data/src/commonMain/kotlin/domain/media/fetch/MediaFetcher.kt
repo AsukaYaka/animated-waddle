@@ -270,7 +270,18 @@ class MediaSourceMediaFetcher(
                 var terminalState: MediaSourceFetchState.Completed? = null
                 pagedSources
                     .flatMapMerge { sources ->
-                        sources.mediaBatches()
+                        // 在子流内就地兜住非取消的 Throwable (含 NoClassDefFoundError / UnsatisfiedLinkError):
+                        // flatMapMerge 的子协程异常若逃到会绕过下游 .catch 直接取消整条流, 导致该源永远停在 Working 而卡死自动选源.
+                        sources.mediaBatches().catch { t ->
+                            if (t is CancellationException) throw t
+                            terminalState = MediaSourceFetchState.Failed(t, restartCount)
+                            logUpstreamException(t)
+                        }
+                    }
+                    .catch { t ->
+                        if (t is CancellationException) throw t
+                        terminalState = MediaSourceFetchState.Failed(t, restartCount)
+                        logUpstreamException(t)
                     }
                     .run { searchLimiter?.let { withSearchPermit(it, kind, searchTier, sourceInfo.displayName, mediaSourceId) } ?: this }
                     // 只有搜索本身换到这个源的通道上: 起步交的空结果、状态与结果的发布留在原处, 排在后面的源也不会连这一步都轮不到

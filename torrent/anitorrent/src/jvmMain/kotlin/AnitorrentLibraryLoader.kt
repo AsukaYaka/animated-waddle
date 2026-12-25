@@ -45,6 +45,13 @@ object AnitorrentLibraryLoader : TorrentLibraryLoader {
     @kotlin.jvm.Throws(IOException::class)
     private fun loadDependencies() {
         if (platform.isAndroid()) {
+            // Android 6 (API 23) legacy 包带有补 getifaddrs/freeifaddrs/__pwrite_chk 的兼容库;
+            // 预加载使其进入全局符号表, 非 legacy 包无此库时静默跳过.
+            try {
+                System.loadLibrary("android6compat")
+            } catch (e: UnsatisfiedLinkError) {
+                logger.info { "Optional android6compat library not present: ${e.message}" }
+            }
             System.loadLibrary("anitorrent")
             return
         }

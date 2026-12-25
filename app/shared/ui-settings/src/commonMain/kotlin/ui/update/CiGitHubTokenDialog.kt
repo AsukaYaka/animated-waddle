@@ -31,6 +31,13 @@ import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.ci_token_auto_resume
+import me.him188.ani.app.ui.lang.ci_token_back_to_qr
+import me.him188.ani.app.ui.lang.ci_token_dialog_title
+import me.him188.ani.app.ui.lang.ci_token_manual_on_tv
+import me.him188.ani.app.ui.lang.ci_token_scan_hint
+import me.him188.ani.app.ui.lang.ci_token_step1
+import me.him188.ani.app.ui.lang.ci_token_step2
 import me.him188.ani.app.ui.lang.settings_debug_dev_builds_cancel
 import me.him188.ani.app.ui.lang.settings_debug_dev_builds_token_description
 import me.him188.ani.app.ui.lang.settings_debug_dev_builds_token_placeholder

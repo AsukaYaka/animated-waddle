@@ -4,6 +4,8 @@
 `0.2.0-izuko8`。替换规则在 `build-logic/src/main/kotlin/anitorrentNative.kt`, 本地仓库在 `settings.gradle.kts` 里登记。
 桌面端的原生库仍是上游 0.2.0。
 
+Android 6 (`-Pani.android.legacy=true`) 单独使用 `0.2.0-izuko8-android6`：为 `armeabi-v7a` 的原生库补了 `getifaddrs` / `freeifaddrs` / `__pwrite_chk` 兼容层 `libandroid6compat.so`（见 `android6compat/README.md`），并在 Kotlin 加载 `anitorrent` 前先预加载它。
+
 ## 改了什么
 
 源码 = [open-ani/anitorrent](https://github.com/open-ani/anitorrent) v0.2.0 (`05756d03`) + `anitorrent.patch`,

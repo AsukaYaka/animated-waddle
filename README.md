@@ -72,7 +72,7 @@ Animated 是基于 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 构建的�
 ## 兼容性说明
 
 - 支持 Android 6.0（API 23）及以上 Android TV。Android 6.0–8.0 使用 `legacy` 兼容 APK。
-- Android 6 上 BT / 磁力播放目前不可用，这是原生 BT 库缺少系统符号导致的；在线源、网盘等其他功能不受影响。
+- Android 6 上 BT / 磁力已通过补系统符号兼容层（`getifaddrs` / `freeifaddrs` / `__pwrite_chk`）适配；若个别设备原生库仍无法加载，会自动跳过 BT 源而不影响在线源、网盘等其他功能。
 - Android 6 / 7 设备上的 BT 引擎在应用退到后台后更容易被系统回收。
 - 本项目是电视端客户端。与 Animeko 服务端绑定的弹幕池、一起看和跨设备播放进度同步等功能不提供；详见[与 Animeko 的区别](docs/guide/faq.md)。
 

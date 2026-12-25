@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.ui.platform.UriHandler
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
@@ -31,10 +32,6 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.MeteredNetworkDetector
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.ui.foundation.getStringOffMain
-import me.him188.ani.app.ui.lang.touch_profile_export
-import me.him188.ani.app.ui.lang.touch_profile_export_description
-import me.him188.ani.app.ui.lang.touch_profile_import
-import me.him188.ani.app.ui.lang.touch_profile_import_description
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed_content
@@ -109,6 +106,10 @@ import me.him188.ani.app.ui.lang.settings_update_type
 import me.him188.ani.app.ui.lang.settings_update_type_stable_short
 import me.him188.ani.app.ui.lang.settings_update_up_to_date
 import me.him188.ani.app.ui.lang.settings_update_view_changelog
+import me.him188.ani.app.ui.lang.touch_profile_export
+import me.him188.ani.app.ui.lang.touch_profile_export_description
+import me.him188.ani.app.ui.lang.touch_profile_import
+import me.him188.ani.app.ui.lang.touch_profile_import_description
 import me.him188.ani.app.ui.lang.touch_settings_login
 import me.him188.ani.app.ui.lang.touch_settings_login_description
 import me.him188.ani.app.ui.lang.tv_perf_diag_dialog_hint
@@ -118,6 +119,12 @@ import me.him188.ani.app.ui.lang.tv_perf_diag_title
 import me.him188.ani.app.ui.lang.tv_profile_switch
 import me.him188.ani.app.ui.lang.tv_settings_account_bangumi
 import me.him188.ani.app.ui.lang.tv_settings_bangumi_account_header
+import me.him188.ani.app.ui.lang.tv_settings_ci_token_desc_set
+import me.him188.ani.app.ui.lang.tv_settings_ci_token_desc_unset
+import me.him188.ani.app.ui.lang.tv_settings_ci_token_not_set
+import me.him188.ani.app.ui.lang.tv_settings_ci_token_saved_toast
+import me.him188.ani.app.ui.lang.tv_settings_ci_token_set
+import me.him188.ani.app.ui.lang.tv_settings_ci_token_title
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rule_delete_confirm
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rule_hint
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rules_add
@@ -169,7 +176,6 @@ import me.him188.ani.app.ui.update.AppUpdateState
 import me.him188.ani.app.ui.update.CiGitHubTokenDialog
 import me.him188.ani.app.ui.update.UpdateCheckProgress
 import me.him188.ani.app.ui.update.UpdatePromptState
-import kotlin.time.Duration.Companion.milliseconds
 
 /** 账号、更新、日志、关于、调试用到的几份值. */
 internal object TvAppSettingKeys {

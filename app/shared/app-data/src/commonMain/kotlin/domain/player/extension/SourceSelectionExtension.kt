@@ -123,7 +123,7 @@ class SourceSelectionExtension(
                 return
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 logger.warn(e) { "Automatic source selection failed (attempt ${attempt + 1}/$AUTO_SELECT_ATTEMPTS)" }
                 if (attempt + 1 < AUTO_SELECT_ATTEMPTS) delay(AUTO_SELECT_RETRY_DELAY)
             }
@@ -135,7 +135,7 @@ class SourceSelectionExtension(
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         logger.warn(e) { "Selecting by $name failed, going on with the next step" }
         null
     }
