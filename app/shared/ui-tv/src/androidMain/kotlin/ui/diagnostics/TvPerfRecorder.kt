@@ -129,7 +129,9 @@ internal class TvPerfRecorder(
         rxLastSecond = TrafficStats.getUidRxBytes(Process.myUid())
         lastSecondNs = startNs
         TvPlaybackSentinel.recorderStarted(timelineFromNs ?: startNs)
-        safe("frames") { window.addOnFrameMetricsAvailableListener(frameListener, handler) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            safe("frames") { window.addOnFrameMetricsAvailableListener(frameListener, handler) }
+        }
         safe("trim") { context.registerComponentCallbacks(trimCallbacks) }
         handler.post(sampleTick)
         handler.post(memoryTick)
@@ -142,7 +144,9 @@ internal class TvPerfRecorder(
         running = false
         val detached = CountDownLatch(1)
         mainHandler.post {
-            safe("frames") { window.removeOnFrameMetricsAvailableListener(frameListener) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                safe("frames") { window.removeOnFrameMetricsAvailableListener(frameListener) }
+            }
             detached.countDown()
         }
         detached.await(2, TimeUnit.SECONDS)

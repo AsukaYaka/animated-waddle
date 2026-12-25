@@ -203,6 +203,7 @@ ambiguous),CI 与文档都必须写全变体名。
   WebView 用系统 WebView 自己的根证书库, 不在覆盖范围内。
 - **ONNX Runtime**: Android 依赖锁在 1.20.0 (1.21 起 AAR minSdk 24), 桌面仍用 1.22.0.
 - **BT**: API 27 以下继续走进程内引擎 (见 `supportsTorrentServiceProcess`), 后台保活较弱。
+- **Android 6 选源与 BT 修复**: `ChineseConverter` 在 API 23 走纯 Kotlin 字表 `ChineseSimplifier`（`android.icu` 仅在 API 24+ 的独立 `IcuTransliteratorProvider` 中引用），避免 `NoClassDefFoundError` 卡死选源；`0.2.0-izuko8-android6` 原生库为 `armeabi-v7a` 补了 `getifaddrs`/`freeifaddrs`/`__pwrite_chk`（`libandroid6compat.so`），让 BT 在 Android 6 正常加载；`ManualBrowseState`/`MediaFetcher`/`SourceSelectionExtension` 对非取消 `Throwable` 做了兜底防止单源异常静默卡死。
 - **兼容包**: `LEGACY_ANDROID_MIN_SDK` 决定兼容包下限与自动更新选包规则。
 - **API 24/25 调用**: 兼容包 minSdk 降到 23 后, 新增代码要避免直接用 24/25 才有的 API, 或在
   `Build.VERSION.SDK_INT` 判断后再用; lint 的 NewApi 会指出不安全的调用。
