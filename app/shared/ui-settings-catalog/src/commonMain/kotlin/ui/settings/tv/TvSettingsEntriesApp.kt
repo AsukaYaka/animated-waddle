@@ -592,12 +592,13 @@ internal fun TvSettingsItemsBuilder.updateItems() {
     ) { v ->
         listOf(
             TvSettingsEdit.Run { env ->
+                val savedToast = getStringOffMain(Lang.tv_settings_ci_token_saved_toast)
                 env.show(TvSettingsOverlay.Dialog { dismiss ->
                     CiGitHubTokenDialog(
                         onSave = { token ->
                             dismiss()
                             env.deps.appUpdate.saveCiToken(token)
-                            env.toast(getStringOffMain(Lang.tv_settings_ci_token_saved_toast))
+                            env.toast(savedToast)
                             val ready = env.deps.appUpdate.presentationFlow.value
                             if (ready.newVersion != null && ready.state !is AppUpdateState.Downloading && ready.state !is AppUpdateState.Installing) {
                                 UpdatePromptState.requestDownload(ready.newVersion!!.name)
