@@ -1815,6 +1815,38 @@ fun TvEpisodeScreenContent(
                     .focusable(), // 根节点可聚焦: 纯视频态持焦收按键
             ) {
                 // 弹幕层与视频面的先后看弹幕画在哪 (见 TvDanmakuAroundVideo)
+                val subtitleObstructionTop = remember(overlay) { { overlay.subtitleObstructionTopPx() } }
+                TvDanmakuAroundVideo(
+                    danmaku = {
+                        if (vm.player is TvRemotePlayer) return@TvDanmakuAroundVideo // 遥控模式: 弹幕在电视上
+                        // 拖动预览画在全屏上时藏起来: 弹幕停在开始拖的那一刻, 盖在预览位置的画面上对不上.
+                        // 弹幕层不随控件挪: 控件 (平板的顶栏与渐变底) 画在它上面, 开关控件时弹幕原地不动
+                        TraceSection("Animated:Player/Danmaku") {
+                            TvPlayerDanmaku(
+                                vm.player, danmakuHostState, vm.uiDanmakuEventFlow,
+                                enabled = page.danmakuEnabled,
+                                hidden = { seekPreview?.hidesFullScreenExtras == true },
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                    },
+                    video = {
+                        // 遥控模式: 画面在电视上, 这里铺剧照 (见 TvRemoteVideo)
+                        if (tvRemoteVideoBackdrop(vm, page.episodePresentation.episodeId, Modifier.matchParentSize())) return@TvDanmakuAroundVideo
+                        // 视频面: 独立稳定槽位, 覆盖层任何变化不触碰. 控制层在场时底部字幕挪到它上面
+                        CompositionLocalProvider(LocalSubtitleObstructionTop provides subtitleObstructionTop) {
+                            TraceSection("Animated:Player/VideoPlayer") {
+                                VideoPlayer(
+                                    vm.player,
+                                    Modifier.matchParentSize(),
+                                )
+                            }
+                        }
+                    },
+                )
+
+                // 平板模式: 出第一帧之前视频框里先放这一集的剧照 (见 TabletEpisodeStill); 电视上不组合
+                if (tablet != null) TabletEpisodeStill(vm, page.episodePresentation.episodeId, startHeld, Modifier.matchParentSize())
 
                 // 触屏手势层 (电视上不组合): 在视频面之上、一切覆盖层之下 —— 覆盖层里可点/可滚的节点
                 // 在 z 序上压着它, 命中它们的事件到不了这里, 只有落在空白处的手势才算画面手势
@@ -1936,7 +1968,7 @@ fun TvEpisodeScreenContent(
                 }
                 if (tablet != null) {
                     // 平板模式: 画面上换成触屏控件 (见 TabletPlayerControls), 电视的胶囊行 / 图标行 / 选集条不组合
-                    TraceSection("Izuko:Player/TabletControls") {
+                    TraceSection("Animated:Player/TabletControls") {
                         TabletPlayerControls(
                             vm = vm,
                             page = page,
