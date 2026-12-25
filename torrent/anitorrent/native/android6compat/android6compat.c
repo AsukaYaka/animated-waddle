@@ -7,7 +7,7 @@
 
 typedef unsigned int size_t;
 typedef int ssize_t;
-typedef long off_t;
+typedef long long off_t; /* 64-bit file offset on bionic (NDK off_t is 64-bit with _FILE_OFFSET_BITS=64 in libtorrent) */
 #define NULL ((void *)0)
 #define AF_INET 2
 #define AF_INET6 10
@@ -23,7 +23,7 @@ typedef long off_t;
 struct in_addr { unsigned int s_addr; };
 struct sockaddr { unsigned short sa_family; char sa_data[14]; };
 struct sockaddr_in { unsigned short sin_family; unsigned short sin_port; struct in_addr sin_addr; unsigned char sin_zero[8]; };
-struct ifreq { char ifr_name[IFNAMSIZ]; union { struct sockaddr ifru_addr; int ifru_flags; char ifru_pad[24]; } ifr_ifru; };
+struct ifreq { char ifr_name[IFNAMSIZ]; union { struct sockaddr ifru_addr; int ifru_flags; char ifru_pad[16]; } ifr_ifru; };
 #define ifr_addr ifr_ifru.ifru_addr
 #define ifr_flags ifr_ifru.ifru_flags
 struct ifconf { int ifc_len; union { char *ifcu_buf; struct ifreq *ifcu_req; } ifc_ifcu; };
@@ -36,7 +36,9 @@ extern void *memcpy(void *, const void *, size_t);
 extern void *memset(void *, int, size_t);
 extern size_t strlen(const char *);
 extern void abort(void) __attribute__((noreturn));
-extern int __errno(void);
+_Static_assert(sizeof(struct sockaddr) == 16, "sockaddr must be 16 bytes");
+_Static_assert(sizeof(struct ifreq) == 32, "ifreq must be 32 bytes on Linux");
+_Static_assert(sizeof(off_t) == 8, "off_t must be 64-bit");
 
 struct ifaddrs_entry {
     struct ifaddrs_entry *ifa_next;
@@ -142,9 +144,9 @@ void freeifaddrs(struct ifaddrs_entry *ifa) {
     }
 }
 
-extern ssize_t pwrite(int fd, const void *buf, size_t count, off_t offset);
+extern ssize_t pwrite64(int fd, const void *buf, size_t count, off_t offset);
 
 ssize_t __pwrite_chk(int fd, const void *buf, size_t count, off_t offset, size_t bufsize) {
     if (count > bufsize) abort();
-    return pwrite(fd, buf, count, offset);
+    return pwrite64(fd, buf, count, offset);
 }
