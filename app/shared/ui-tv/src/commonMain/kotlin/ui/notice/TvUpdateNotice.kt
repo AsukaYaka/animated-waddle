@@ -110,7 +110,7 @@ internal object TvUpdateNotice : TvNoticeKind {
 
 
     /** 「查看详情」链接/二维码的说明: CI 测试包跳到 GitHub Actions 构建页, 正式版跳到发布页 */
-    private fun linkCaption(version: NewVersion): String =
+    private suspend fun linkCaption(version: NewVersion): String =
         if (version.isCiArtifact()) "查看 CI 构建详情" else getStringOffMain(Lang.settings_update_popup_see_details)
 
     override fun consoleHref(notice: Notice): String = "#settings/maintain"
