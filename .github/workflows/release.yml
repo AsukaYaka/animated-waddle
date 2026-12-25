@@ -9,11 +9,20 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build and publish stable release
-    if: ${{ !contains(github.ref_name, '-') }}
+  build:
+    name: Build ${{ matrix.variant }} TV release APKs
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: regular
+            legacy_flag: ''
+            label: regular
+          - variant: legacy
+            legacy_flag: '-Pani.android.legacy=true'
+            label: legacy
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +50,7 @@ jobs:
           fi
           tag="${GITHUB_REF_NAME#v}"
           # versionCode 用 UTC 分钟时间戳（远大于历史固定值 50406），保证正式版可直接覆盖安装 versionCode 较高的 CI 包。
+          # 两套变体使用同一个版本号公式, 常规与 legacy 包均可互相覆盖安装。
           code=$(( $(date -u +%s) / 60 ))
           if (( code <= 50406 )); then
             code=50406
@@ -96,39 +106,62 @@ jobs:
           JSON
       - name: Build release APKs
         run: |
-          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pversion.name=${{ steps.version.outputs.version }} -Pandroid.version.code=${{ steps.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
+          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease ${{ matrix.legacy_flag }} -Pversion.name=${{ steps.version.outputs.version }} -Pandroid.version.code=${{ steps.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
       - name: Prepare release assets
         run: |
           set -euo pipefail
           mkdir -p release-assets
           out='app/android/build/outputs/apk/defaultTv/release'
+          suffix=''
+          if [[ "${{ matrix.variant }}" == "legacy" ]]; then
+            suffix='-legacy'
+          fi
           for apk in "$out"/*.apk; do
             base="$(basename "$apk")"
             abi="${base#android-default-tv-}"
             abi="${abi%-release.apk}"
-            cp "$apk" "release-assets/animated-${{ steps.version.outputs.version }}-$abi.apk"
+            cp "$apk" "release-assets/animated-${{ steps.version.outputs.version }}${suffix}-$abi.apk"
           done
           ls -l release-assets
-      - name: Build Android 6 legacy release APKs
-        run: |
-          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease -Pani.android.legacy=true -Pversion.name=${{ steps.version.outputs.version }} -Pandroid.version.code=${{ steps.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
-      - name: Add legacy release assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-apks-${{ matrix.variant }}
+          path: release-assets/*.apk
+          retention-days: 1
+
+  release:
+    name: Publish stable release
+    needs: build
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compute release version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-apks-*
+          path: release-assets
+          merge-multiple: true
+      - name: List all APKs and verify 8 packages
         run: |
           set -euo pipefail
-          out='app/android/build/outputs/apk/defaultTv/release'
-          for apk in "$out"/*.apk; do
-            base="$(basename "$apk")"
-            abi="${base#android-default-tv-}"
-            abi="${abi%-release.apk}"
-            cp "$apk" "release-assets/animated-${{ steps.version.outputs.version }}-legacy-$abi.apk"
-          done
-          ls -l release-assets
+          ls -lh release-assets
+          count=$(ls release-assets/*.apk | wc -l)
+          if [[ "$count" -ne 8 ]]; then
+            echo "::error::Expected 8 release APKs, found $count"
+            exit 1
+          fi
       - name: Generate release changelog
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # 拉取 tag 历史以便脚本计算上一个正式版 tag (actions/checkout 默认 fetch-depth=1 也已在第一步拉全 tag)
           git fetch --tags --force origin || true
           python3 scripts/generate-release-notes.py \
             --tag "$GITHUB_REF_NAME" \
@@ -140,7 +173,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # 已存在的 draft/重跑 release 也一并刷新更新日志, 确保每次发布都附带最新 changelog
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$GITHUB_REF_NAME" \
               --repo "$GITHUB_REPOSITORY" \
