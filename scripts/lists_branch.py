@@ -41,7 +41,7 @@ def fetch_remote() -> bool:
 
 
 def sync() -> None:
-    """让本地 lists 跟上远端: 定时检查 (check_endpoints.py) 会直接往远端提交, 接着旧的改会把它的改动盖掉.
+    """让本地 lists 跟上远端: 远端可能被定时任务或其他维护者更新, 接着旧的改会分叉.
     本地没有或落后就快进到远端; 本地有没推的提交就用本地的; 两边都有新提交时停下."""
     if not fetch_remote():
         print(f"取不到远端的 {BRANCH}, 用本地的", file=sys.stderr)

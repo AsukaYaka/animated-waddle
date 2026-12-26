@@ -143,8 +143,8 @@ open class RepoHostedList(
  * 放清单的一份远程文件: 取它、定时检查 ([RemoteRefresh]), 取到后把各份清单 ([RepoHostedList]) 的那一节交给它们各自存下.
  *
  * 两种排法:
- * - [sectioned]: 一份文件放好几份清单, 一份一节 —— `{"<清单名>": {"<字段>": ["条目", …]}, …}`. 本项目的清单都合在清单分支的
- *   [ENDPOINTS_FILE_NAME] 里 ([endpoints]): 一次请求取完, 改一处就行;
+ * - [sectioned]: 一份文件放好几份清单, 一份一节 —— `{"<清单名>": {"<字段>": ["条目", …]}, …}`. 各份清单合在上游仓库清单分支的
+ *   [ENDPOINTS_FILE_NAME] 里 ([endpoints], 仓库见 [GitHubFileSources.LISTS_REPOSITORY]): 一次请求取完;
  * - 不分节: 整份文件就是一份清单 (`{"<字段>": [...]}`), 给放在别的仓库、由那边自己写的清单用 (如对应表仓库的反馈入口).
  *
  * 什么时候取: 每 [CHECK_INTERVAL] 看一眼, 文件里的清单有一份存下的超过 [REFRESH_INTERVAL] (或有一份从没拿到过) 就取; 网络体检时不管多久都取.
@@ -162,7 +162,7 @@ class RepoHostedListFile(
      */
     private val client: () -> ScopedHttpClient,
     val scope: CoroutineScope,
-    private val repository: () -> String = { currentAniBuildConfig.projectRepository },
+    private val repository: () -> String = { GitHubFileSources.LISTS_REPOSITORY },
     /** 文件在哪个分支; 别的仓库的放在 main. */
     private val branch: String = GitHubFileSources.LISTS_BRANCH,
 ) {
@@ -231,8 +231,8 @@ class RepoHostedListFile(
         /** 本项目各份清单合在一起的那份文件, 在清单分支 [GitHubFileSources.LISTS_BRANCH] 的根目录. */
         const val ENDPOINTS_FILE_NAME = "endpoints.json"
 
-        /** 本项目的清单文件 (清单分支的 [ENDPOINTS_FILE_NAME]). 应用里只建一份. */
-        fun endpoints(client: () -> ScopedHttpClient, scope: CoroutineScope, repository: () -> String = { currentAniBuildConfig.projectRepository }) =
+        /** 上游维护的清单文件 (清单分支的 [ENDPOINTS_FILE_NAME]). 应用里只建一份. */
+        fun endpoints(client: () -> ScopedHttpClient, scope: CoroutineScope, repository: () -> String = { GitHubFileSources.LISTS_REPOSITORY }) =
             RepoHostedListFile(ENDPOINTS_FILE_NAME, sectioned = true, client = client, scope = scope, repository = repository)
 
         /** 多久取一次. 这些地址死得快, 但也没必要每次启动都取. */
@@ -254,7 +254,10 @@ class RepoHostedListFile(
 object GitHubFileSources {
     val JSDELIVR_HOSTS = listOf("testingcf.jsdelivr.net", "gcore.jsdelivr.net", "cdn.jsdelivr.net")
 
-    /** 本项目仓库里放清单类文件的分支 (只有清单、加密配置这些, 与代码的 main 分开: 改清单只推它). */
+    /** 放公共地址清单与规则的仓库: 直接用上游 `GrahamZen/izuko-tv` 的清单分支 (上游定时巡检维护). */
+    const val LISTS_REPOSITORY = "GrahamZen/izuko-tv"
+
+    /** 公共地址清单与规则所在的分支 (只有清单、加密配置这些, 与代码的 main 分开). */
     const val LISTS_BRANCH = "lists"
 
     fun urls(repository: String, path: String, branch: String = "main"): List<String> =

@@ -36,7 +36,7 @@ import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 
 /**
- * 内置 Peer 过滤规则: 从本项目仓库的 `peer-filter-rules.json` 拉 (jsDelivr 各节点依次试), 拉不到用本机存的上一份.
+ * 内置 Peer 过滤规则: 从上游仓库 `lists` 分支的 `peer-filter-rules.json` 拉 (jsDelivr 各节点依次试), 拉不到用本机存的上一份.
  */
 class PeerFilterSubscriptionRepositoryTest {
     private val dir: SystemPath = SystemPaths.createTempDirectory("peer-filter-test")
@@ -89,6 +89,31 @@ class PeerFilterSubscriptionRepositoryTest {
         assertEquals(2, repo.builtin().lastLoaded?.ruleStat?.ipRuleCount)
         assertNull(repo.builtin().lastLoaded?.error)
         assertEquals(rules, savedFile.readText())
+    }
+
+    @Test
+    fun `builtin rules default to upstream lists branch`() = runTest {
+        val requested = mutableListOf<String>()
+        val repo = PeerFilterSubscriptionRepository(
+            MemoryDataStore(PeerFilterSubscriptionsSaveData.Default),
+            dir,
+            HttpClient(MockEngine) {
+                engine {
+                    dispatcher = StandardTestDispatcher(testScheduler)
+                    addHandler { request ->
+                        requested += request.url.toString()
+                        respond(rules, HttpStatusCode.OK)
+                    }
+                }
+            }.asScopedHttpClient(),
+            clock = { 1_000L },
+        )
+        repo.updateOrLoadAll()
+        assertEquals(
+            listOf("https://testingcf.jsdelivr.net/gh/GrahamZen/izuko-tv@lists/peer-filter-rules.json"),
+            requested,
+        )
+        assertEquals(2, repo.rulesFlow.first().single().blockedIpPattern.size)
     }
 
     @Test

@@ -6,15 +6,13 @@
 
 | 放在 | 适合 | 生效 |
 |---|---|---|
-| 本项目仓库的清单分支 `lists`（`GitHubFileSources.LISTS_BRANCH`） | 清单类小文件：地址清单（镜像、加密直连地址与 DoH、TMDB 图片入口、GitHub 下载镜像、一起看的代理、工单服务地址、Bangumi 服务状态站，合在 `endpoints.json` 一份里）、BT 屏蔽规则、加密的应用配置 | 推上去后应用下次检查时取到；jsDelivr 的 testingcf 与 gcore 节点有最长 12 小时的边缘缓存（主动刷新只有 cdn 节点认） |
+| 上游仓库 `GrahamZen/izuko-tv` 的清单分支 `lists`（`GitHubFileSources.LISTS_REPOSITORY`、`GitHubFileSources.LISTS_BRANCH`） | 公共清单类小文件：地址清单（镜像、加密直连地址与 DoH、TMDB 图片入口、GitHub 下载镜像、一起看的代理、工单服务地址、Bangumi 服务状态站，合在 `endpoints.json` 一份里）、BT 屏蔽规则，以及加密的应用配置 `app-config.txt` | 上游更新后应用下次检查时取到；jsDelivr 的 testingcf 与 gcore 节点有最长 12 小时的边缘缓存（主动刷新只有 cdn 节点认） |
 | 本项目仓库的 release 附件 | 要马上生效的：加密通知（release `notices` 的 `notices.txt`） | 附件没有 jsDelivr 缓存，改了下次取就是新的（上传后 GitHub 的下载地址要几十秒才指向新附件）。取之前先问 GitHub 接口附件换没换（只读信息，不算附件的下载），换了才下；下的时候带 ETag，原地址和下载镜像都转回 GitHub 的 ETag、认 `If-None-Match` |
 | 数据仓库（`bangumi-sequel-seasons`、`bangumi-tmdb-map`）的 main | 工作流每天生成的数据表：系列关系图、推荐目录、TMDB 对应表 | 工作流推上去后下次检查时取到 |
 
-清单分支与代码的 `main` 分开：改清单只推 `lists`，不用连带推 `main` 上还没发布的提交。用 `scripts/lists_branch.py put 文件…` 写进本地分支再 `git push origin lists`（地址清单先 `get endpoints.json` 取出来改，`put` 时校验并按节生成单个文件 `<清单名>.json` 一起提交，给按单个文件读的旧版本与安装助手用，那些文件不单独改）；加密配置用 `scripts/app-config.py`，加密通知用 `scripts/release-notice.py --sealed`（两者的密文格式与钥匙见 `scripts/sealed_text.py`）。仓库根目录 `main` 上的同名清单给读 `main` 的旧版本（1.0.9-alpha04 及以前）与 10-31 发布的那版安装助手（读 `github-download-mirrors.json`）用，改清单时这几份也要跟着改、推 `main`。
+地址清单（`endpoints.json`）与 BT 屏蔽规则（`peer-filter-rules.json`）直接读上游仓库 `GrahamZen/izuko-tv` 的 `lists` 分支，上游的 `check-endpoints` 定时任务负责巡检上游清单；本仓库不放自己的 `lists` 清单副本，也不运行 `check-endpoints` 工作流。
 
-`.github/workflows/check-endpoints.yml` 每 6 小时跑一次 `scripts/check_endpoints.py`，检查 `endpoints.json` 里的 Bangumi 镜像和 GitHub 下载镜像。正在用的镜像（清单第一条）三个子域都跳转到同一个新域名、镜像导航（`bangumi.wiki`）的公开接口也列着它、新域名又都测通时，把新域名放到最前并推 `lists`，旧域名留在后面。其余情况只开 issue（标签「地址巡检」）：接口里出现清单上没有的镜像、正在用的镜像坏了、下载镜像坏了。别人家的镜像不自动加，因为「登录与收藏同步也经过镜像」一个开关管清单里的全部镜像，加进去就会收到用户的登录令牌。候选镜像的 issue 关掉就是不要，不再提；报坏的恢复后自动关。工作流会直接往远端的 `lists` 提交，所以 `lists_branch.py` 与 `app-config.py` 改之前先跟上远端。
-
-安装助手（`app/installer`，不依赖共享模块）自己取两样，入口同上：`lists` 分支的 `github-download-mirrors.json`（`DownloadMirrors`）与加密的应用配置 `app-config.txt`（`AppConfig`，用编进包里的同一把钥匙解开，交流群取它，取不到用编包时那份）。
+加密的应用配置 `app-config.txt` 同样从上游 `lists` 分支取（`RemoteAppConfigRepository`），但只认能用编进包里的 `ani.config.key`（`APP_CONFIG_KEY`）解开的密文；本仓库未配置该钥匙时（`appConfigKey` 为空）运行时不联网取配置，直接用编包时内置的值。加密的应用内通知仍读本仓库 release `notices` 的 `notices.txt`（`scripts/release-notice.py --sealed` 生成）。若日后要给本仓库单独维护 `lists` 分支上的文件，`scripts/lists_branch.py` 可用来提交（单测在 `scripts/test_lists_branch.py`）。
 
 ## 从哪些入口取
 

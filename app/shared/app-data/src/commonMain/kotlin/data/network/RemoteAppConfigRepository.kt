@@ -28,7 +28,7 @@ import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration.Companion.hours
 
 /**
- * 加密的应用配置的最新一份 (交流群、弹弹 play 凭据、TMDB token, 见 [RemoteAppConfig]): 本仓库清单分支上的 `app-config.txt`
+ * 加密的应用配置的最新一份 (交流群、弹弹 play 凭据、TMDB token, 见 [RemoteAppConfig]): 上游清单分支上的 `app-config.txt`
  * (密文, 格式见 [SealedText]), 用编进包里的钥匙 ([appConfigKey][me.him188.ani.app.platform.AniBuildConfig.appConfigKey]) 解开后
  * 交给 [RemoteAppConfig.remote]. 要换哪一项只改那份密文, 不用发版.
  *
@@ -44,7 +44,7 @@ class RemoteAppConfigRepository(
     private val client: () -> ScopedHttpClient,
     scope: CoroutineScope,
     private val key: String = currentAniBuildConfig.appConfigKey,
-    private val repository: String = currentAniBuildConfig.projectRepository,
+    private val repository: String = GitHubFileSources.LISTS_REPOSITORY,
 ) {
     private val logger = logger<RemoteAppConfigRepository>()
     private val cache = JsonFileCache(file, SavedAppConfig.serializer())
