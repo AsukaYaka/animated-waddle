@@ -18,7 +18,6 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.toFile
@@ -40,8 +39,9 @@ actual fun <T> KSerializer<T>.asDataStoreSerializer(
 
         override suspend fun readFrom(input: InputStream): T {
             try {
-                return format.decodeFromStream(serializer, input)
-            } catch (e: Exception) {
+                return format.decodeDataStoreValue(serializer, input)
+            } catch (e: IllegalArgumentException) {
+                // 仅解码或字段校验失败说明存档有问题。I/O 异常交给 DataStore，避免覆盖有效数据。
                 throw CorruptionException("Failed to decode data", e)
             }
         }
