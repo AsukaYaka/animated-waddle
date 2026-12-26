@@ -12,7 +12,7 @@
 
 地址清单（`endpoints.json`）与 BT 屏蔽规则（`peer-filter-rules.json`）直接读上游仓库 `GrahamZen/izuko-tv` 的 `lists` 分支，上游的 `check-endpoints` 定时任务负责巡检上游清单；本仓库不放自己的 `lists` 清单副本，也不运行 `check-endpoints` 工作流。
 
-加密的应用配置 `app-config.txt` 同样从上游 `lists` 分支取（`RemoteAppConfigRepository`），但只认能用编进包里的 `ani.config.key`（`APP_CONFIG_KEY`）解开的密文；本仓库未配置该钥匙时（`appConfigKey` 为空）运行时不联网取配置，直接用编包时内置的值。加密的应用内通知仍读本仓库 release `notices` 的 `notices.txt`（`scripts/release-notice.py --sealed` 生成）。若日后要给本仓库单独维护 `lists` 分支上的文件，`scripts/lists_branch.py` 可用来提交（单测在 `scripts/test_lists_branch.py`）。
+加密的应用配置 `app-config.txt` 同样从上游 `lists` 分支取（`RemoteAppConfigRepository`），但只认能用编进包里的 `ani.config.key`（`APP_CONFIG_KEY`）解开的密文；本仓库未配置该钥匙时（`appConfigKey` 为空）运行时不联网取配置，直接用编包时内置的值。弹弹play 的应用凭据只取自[构建配置](../building.md#弹弹play)，运行时的远程配置无法提供或覆盖这两项。加密的应用内通知仍读本仓库 release `notices` 的 `notices.txt`（`scripts/release-notice.py --sealed` 生成）。若日后要给本仓库单独维护 `lists` 分支上的文件，`scripts/lists_branch.py` 可用来提交（单测在 `scripts/test_lists_branch.py`）。
 
 ## 从哪些入口取
 

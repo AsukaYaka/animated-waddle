@@ -3,7 +3,7 @@
 明文不进仓库, 也不进 CI:
 - 配置以密文放在本仓库 `lists` 分支的 app-config.txt; 应用每天去取, 用包里的钥匙解开, 某一项有就用它、没有用包里的 (换掉不用发版);
 - 钥匙: 本机 local.properties 的 `ani.config.key`, CI 的 secret `APP_CONFIG_KEY`; 编包时解开密文作为包里内置的那份 (build-logic/appConfig.kt).
-- 名字是 local.properties 属性去掉 `ani.` 前缀: `dandanplay.app.id` ↔ `ani.dandanplay.app.id`; 应用里经 RemoteAppConfig 读.
+- 名字是 local.properties 属性去掉 `ani.` 前缀: `dandanplay.app.id` ↔ `ani.dandanplay.app.id`; 弹弹play 凭据只在构建时读取，其他项可经 RemoteAppConfig 更新.
 
 用法 (仓库根目录, 前缀 `uv run --no-project --with cryptography python scripts/app-config.py`):
     keygen                         # 新钥匙写进 local.properties (已有就不动: 换钥匙会让已装的应用解不开新配置)

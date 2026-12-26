@@ -10,17 +10,15 @@
 package me.him188.ani.app.domain.danmaku
 
 import me.him188.ani.app.data.network.SealedAppConfig
-import me.him188.ani.app.platform.RemoteAppConfig
 import me.him188.ani.app.platform.currentAniBuildConfig
 
 /** 同一份配置里的应用 ID 和密钥。凭据仅用于弹弹play官方接口。 */
 internal class DandanplayCredentials private constructor(val appId: String, val appSecret: String) {
     companion object {
         fun current(): DandanplayCredentials? {
-            val remote = RemoteAppConfig.remote.value
+            // 公共清单由上游维护，应用身份只取自本项目的构建配置。
             val builtIn = currentAniBuildConfig
-            return from(remote["dandanplay.app.id"], remote["dandanplay.app.secret"])
-                ?: fromBundle(builtIn.dandanplayBundle)
+            return fromBundle(builtIn.dandanplayBundle)
                 ?: from(builtIn.dandanplayAppId, builtIn.dandanplayAppSecret)
         }
 

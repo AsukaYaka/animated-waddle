@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.danmaku
 
+import me.him188.ani.app.platform.RemoteAppConfig
 import me.him188.ani.app.platform.currentAniBuildConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,11 +37,28 @@ class DandanplayCredentialsTest {
     }
 
     @Test
-    fun packagedCredentialsAreSelectedWhenConfigured() {
-        val embedded = currentAniBuildConfig.dandanplayBundle
-        if (embedded.isEmpty()) return
-        val credentials = assertNotNull(DandanplayCredentials.fromBundle(embedded))
-        val active = assertNotNull(DandanplayCredentials.current())
-        assertTrue(active.appId == credentials.appId && active.appSecret == credentials.appSecret)
+    fun remoteConfigCannotSupplyOrOverrideApplicationCredentials() {
+        val initial = DandanplayCredentials.current()
+        val previous = RemoteAppConfig.remote.value
+        try {
+            RemoteAppConfig.remote.value = mapOf(
+                "dandanplay.app.id" to "remote-id",
+                "dandanplay.app.secret" to "remote-secret",
+            )
+            val active = DandanplayCredentials.current()
+            assertTrue(active?.appId == initial?.appId && active?.appSecret == initial?.appSecret)
+        } finally {
+            RemoteAppConfig.remote.value = previous
+        }
+    }
+
+    @Test
+    fun unconfiguredBuildDisablesOfficialProvider() {
+        val config = currentAniBuildConfig
+        if (config.dandanplayBundle.isEmpty() &&
+            (config.dandanplayAppId.isBlank() || config.dandanplayAppSecret.isBlank())
+        ) {
+            assertNull(DandanplayCredentials.current())
+        }
     }
 }

@@ -4,15 +4,15 @@
 
 ## 弹弹play
 
-Animated 通过[开放弹幕网络](https://doc.dandanplay.com/open/)的请求签名访问搜索、匹配、读取和应用弹幕发送接口。应用弹幕使用 `POST /api/v2/comment/{episodeId}/app`，额度由平台分配。这些调用不使用弹弹play 用户 OAuth，开发者中心可保留默认回调地址。Bangumi 登录单独配置。
+Android TV 的 CI 包和正式包默认关闭[弹弹play 开放弹幕网络](https://doc.dandanplay.com/open/)。本地导入和自选弹幕服务器可独立使用。应用凭据按项目签发，Fork 需要确认自己获得了服务方授权。不要使用上游的凭据或将真实凭据写进源码、日志和截图。
 
-自行打包时，请使用在[开发者中心](https://dev.dandanplay.com/)注册并获准用于自己项目的凭据。源码构建可省略这两项，仍可使用本地弹幕和自选服务器。
+1. 在[开发者中心](https://dev.dandanplay.com/)为自己的项目提交申请，确认已获准使用相关接口。
+2. 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中，将同一应用的 `DANDANPLAY_APP_ID` 和 `DANDANPLAY_APP_SECRET` 保存为 Secrets，再将仓库变量 `DANDANPLAY_ENABLED` 设为 `true`。开启后，凭据缺失会使构建失败。关闭时，工作流不向构建脚本传递这两项凭据。
+3. 运行 Android TV CI。在播放器里选择「弹幕 → 手动匹配」，搜索作品并选择一集，查看弹幕条数。
 
-- Android TV 测试包与正式包使用仓库 **Settings → Secrets and variables → Actions → Secrets** 中的 `DANDANPLAY_APP_ID` 和 `DANDANPLAY_APP_SECRET`。应用密钥 1 或密钥 2 任选有效的一把。缺少任何一项时，工作流会在打包前报错。
-- `scripts/dandanplay-ci.py` 用系统 Python 3 和 `cryptography` 生成本次构建的加密配置，并验证每个 APK 的 DEX 含有对应配置且没有明文应用密钥。应用在设备上签名，因此解密材料也随包分发，无法保证密钥不会被提取。不要把真实凭据写进源码、日志、Issue 或截图。
-- 自行构建时可在被 Git 忽略的 `local.properties` 设置 `ani.dandanplay.app.id` 和 `ani.dandanplay.app.secret`，也可使用 `scripts/app-config.py` 管理的加密应用配置。CI 使用独立的内置配置，不依赖远程清单分支。
+`scripts/dandanplay-ci.py` 使用系统 Python 3 和 `cryptography` 打包配置，检查每个 APK 的 DEX 是否包含对应配置和明文密钥。客户端在设备上签名，解密材料也随包分发，密钥仍可能被提取。自行构建可在被 Git 忽略的 `local.properties` 设置 `ani.dandanplay.app.id` 和 `ani.dandanplay.app.secret`。运行时的远程清单无法提供或覆盖弹弹play 凭据。
 
-验证时，在播放器里选择「弹幕 → 手动匹配」，搜索作品并选择一集，查看弹幕条数。遇到 HTTP 403 和 `Invalid AppId` 时，先确认开发者中心的审核及启用状态，再核对 AppId 与密钥是否属于同一应用。遇到 `Invalid AppId` 时，客户端会暂停五分钟，避免各个匹配接口重复请求。凭据保持不变时，平台开通权限后可等五分钟再试，或重启应用。轮换凭据后需重新打包。
+遇到 HTTP 403 和 `Invalid AppId` 时，先确认审核和启用状态，再核对 AppId 与密钥。客户端会暂停五分钟，避免多个匹配请求重复失败。轮换凭据后需重新打包。
 
 ## 打包 Android APP
 

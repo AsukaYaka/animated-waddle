@@ -24,4 +24,4 @@
 
 ## 弹幕从哪里来？
 
-可以导入本地弹幕文件，或使用自己添加的兼容服务器。[弹弹play](https://www.dandanplay.com/) 官方源需要 Animated 的应用授权，目前尚未获批。登录 Bangumi 不能开通这项权限。详见[数据源和弹幕](../../README.md#数据源和弹幕)。
+可以导入本地弹幕文件，或使用自己添加的兼容服务器。[弹弹play](https://www.dandanplay.com/) 官方源需要 Animated 的应用授权，默认关闭。登录 Bangumi 不能开通这项权限。详见[数据源和弹幕](../../README.md#数据源和弹幕)。

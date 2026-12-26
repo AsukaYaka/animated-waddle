@@ -32,7 +32,7 @@
 
 Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支持 API 23，针对老系统修复了繁简转换导致的选源卡住、BT 原生库加载失败和播放器有声无画面等问题。具体改动见 [1.0.3 更新记录](docs/releases/v1.0.3.md)。
 
-应用使用独立包名 `io.github.asukayaka.animated.tv`，更新来自本仓库。默认使用正式版。想测试最新修复，可以在「设置 → 软件更新」切换构建通道，或登录 GitHub 下载 [Actions 测试包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)。测试包与正式版共用应用数据，安装前请核对版本和架构。
+应用使用独立包名 `io.github.asukayaka.animated.tv`，更新来自本仓库。默认使用正式版。想测试最新修复，可以在「设置 → 软件更新」切换构建通道，或登录 GitHub 下载 [Actions 测试包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)。从 Actions 下载时，打开成功的运行记录，在 **Artifacts** 里选对应架构，解压 ZIP 后安装 APK。主分支自动构建的测试包与正式版共用应用数据。
 
 ## 安装
 
@@ -57,17 +57,19 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 
 ### 为什么只有几个 CSS 源？
 
-新安装默认使用 BT 订阅和[混合订阅](https://github.com/weixianweide/sources)，其中只有部分条目使用 CSS 选择器。订阅卡片统计整份文件里的条目，包括网盘、规则、RSS 等类型。要看实际保存的源，请打开 Web 控制台的「数据源 → 列表」。播放器只列出当前剧集搜到的候选。
+**应用没有把 CSS 源限制在 6 个。** 新安装默认启用 BT 订阅和[混合订阅](https://github.com/weixianweide/sources)。以 2026 年 12 月 26 日的混合订阅为例，18 项里有 5 个 CSS 网页抓取源，其余是网盘、规则、JSON 接口和 RSS。订阅会更新，实际数量也会变。
 
-- **想添加更多 CSS 源**　到「数据源 → 订阅」粘贴自己信任的订阅地址，点「添加」。可参考 [ani-subs](https://github.com/creamycake-anime/ani-subs) 提供的 [CSS 订阅](https://sub.creamycake.org/v1/css1.json)。已添加的订阅在升级时会保留。
-- **Android 6 上订阅更新成功，列表却缺项**　旧版读取较大的订阅存档时可能丢失条目。安装包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的版本后，在「数据源 → 订阅」点「立即更新」，等更新结束再查列表。无需卸载应用或清空数据。
+在 Web 控制台里，「数据源 → 订阅」显示订阅文件里的条目总数，「数据源 → 列表」显示电视保存的源。播放器只显示当前剧集搜到的候选。
+
+- **想添加更多 CSS 源**　在「数据源 → 订阅」粘贴你信任的订阅地址，点「添加」。例如 [ani-subs](https://github.com/creamycake-anime/ani-subs) 的 `https://sub.creamycake.org/v1/css1.json`。这份订阅需要手动添加，升级会保留已有订阅。
+- **Android 6 上更新成功，列表却缺项**　1.0.3 读取较大的订阅存档时可能误判文件损坏并重置列表。安装包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的 [CI 包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)后，在「数据源 → 订阅」点「立即更新」，等更新结束再查列表。无需卸载或清空数据。
 - **播放中刚更新过订阅**　在 Web 控制台的播放器里点「重新搜索（含新数据源）」，或退出播放页重新进入。
 
 ### 怎么看弹幕？
 
-可在 Web 控制台的「播放器 → 弹幕」导入本地 XML 或 JSON 文件，也可以在「设置 → 播放与弹幕」添加可信的兼容服务器。请注意，向第三方服务器匹配弹幕会发送番名和集数。
+在 Web 控制台的「播放器 → 弹幕」导入本地 XML 或 JSON 文件，或在「设置 → 播放与弹幕」添加可信的兼容服务器。匹配弹幕时，服务器会收到番名和集数。
 
-[弹弹play 开放弹幕网络](https://doc.dandanplay.com/open/) 提供官方弹幕匹配、读取和应用弹幕发送接口。**Animated 的应用接入尚未获批，官方弹幕暂不可用。** 本地导入和自选弹幕服务器可独立使用。
+**本仓库的构建默认关闭[弹弹play 官方接口](https://doc.dandanplay.com/open/)。** 接入需要弹弹play 对 Animated 的应用授权。项目的开源许可证不包含上游应用的 API 凭据使用权。登录 Bangumi 不影响这项权限。
 
 ## 界面预览
 

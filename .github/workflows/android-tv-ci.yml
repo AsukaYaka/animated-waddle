@@ -74,8 +74,9 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
-          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
-          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
+          DANDANPLAY_ENABLED: ${{ vars.DANDANPLAY_ENABLED == 'true' }}
+          DANDANPLAY_APP_ID: ${{ vars.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ vars.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_SECRET || '' }}
           ANDROID6_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID6_TEST_KEYSTORE_BASE64 }}
           ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID6_TEST_KEYSTORE_PASSWORD }}
           ANDROID6_TEST_KEY_ALIAS: ${{ secrets.ANDROID6_TEST_KEY_ALIAS }}
@@ -85,23 +86,16 @@ jobs:
           BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
           BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
         run: bash scripts/android-tv-ci.sh
-      - name: Verify dandanplay configuration and APK signatures
+      - name: Verify dandanplay configuration
+        if: vars.DANDANPLAY_ENABLED == 'true'
+        run: /usr/bin/python3 scripts/dandanplay-ci.py verify "app/android/build/outputs/apk/defaultTv/$ANDROID_TV_BUILD_VARIANT"
+      - name: Verify APK signatures
         run: |
           set -euo pipefail
           out="app/android/build/outputs/apk/defaultTv/$ANDROID_TV_BUILD_VARIANT"
-          /usr/bin/python3 scripts/dandanplay-ci.py verify "$out"
           for apk in "$out"/*.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 23 "$apk"
           done
-      - name: Test Android 6 storage and dandanplay integration
-        run: |
-          bash scripts/gradle-lock.sh \
-            :app:shared:app-data:testAndroidHostTest \
-              --tests '*DataStoreJsonReaderTest' --tests '*DandanplayCredentialsTest' \
-              --tests '*DanmakuExtraSourcesTest' --tests '*MediaSourceSubscriptionUpdaterTest' --tests '*BundledSubscriptionsTest' \
-            :danmaku:dandanplay:testAndroidHostTest --tests '*Dandanplay*Test' \
-            -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process \
-            -Dorg.gradle.jvmargs=-Xmx5g --console=plain
       - name: Prepare per-ABI artifact folders
         run: |
           set -euo pipefail
@@ -144,3 +138,63 @@ jobs:
           path: build/android-tv-artifacts/universal/*.apk
           if-no-files-found: error
           retention-days: 30
+
+  test:
+    name: Android host regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: 'true'
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Prepare Android host tests
+        run: |
+          cat > local.properties <<EOF
+          sdk.dir=$ANDROID_HOME
+          ani.android.abis=all
+          ani.enable.firebase=false
+          kotlin.native.ignoreDisabledTargets=true
+          jvm.toolchain.version=21
+          jvm.toolchain.vendor=Eclipse Adoptium
+          EOF
+      - name: Test Android 6 storage and dandanplay integration
+        run: |
+          bash scripts/gradle-lock.sh \
+            :app:shared:app-data:testAndroidHostTest \
+              --tests '*DataStoreJsonReaderTest' --tests '*DandanplayCredentialsTest' --tests '*SealedAppConfigTest' \
+              --tests '*DanmakuExtraSourcesTest' --tests '*MediaSourceSubscriptionUpdaterTest' --tests '*BundledSubscriptionsTest' \
+            :danmaku:dandanplay:testAndroidHostTest --tests '*Dandanplay*Test' \
+            -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process \
+            -Dorg.gradle.jvmargs=-Xmx5g --console=plain
+      - name: Summarize regression tests
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+          suites = {}
+          for module in ('app/shared/app-data', 'danmaku/dandanplay'):
+              for report in Path(module, 'build/test-results').rglob('TEST-*.xml'):
+                  root = ElementTree.parse(report).getroot()
+                  name = root.get('name').split('.')[-1]
+                  suites[name] = int(root.get('tests')) - int(root.get('skipped', '0'))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              for name, count in sorted(suites.items()):
+                  print(f'{name}  {count} passed')
+                  print(f'- {name}  {count} passed', file=summary)
+          for name in ('DataStoreJsonReaderTest', 'BundledSubscriptionsTest', 'MediaSourceSubscriptionUpdaterTest',
+                       'DandanplayCredentialsTest', 'DandanplaySigningClockTest', 'DanmakuExtraSourcesTest'):
+              if not suites.get(name):
+                  raise SystemExit(f'Missing test results for {name}')
+          PY

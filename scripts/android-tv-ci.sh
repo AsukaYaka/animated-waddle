@@ -56,10 +56,10 @@ if [[ -n "${BANGUMI_OAUTH_RELAY_CLIENT_ID:-}" ]]; then
 fi
 
 # Only the config step needs the original credentials. Neither is passed to Gradle.
-if [[ "${GITHUB_ACTIONS:-}" == true || -n "${DANDANPLAY_APP_ID:-}${DANDANPLAY_APP_SECRET:-}" ]]; then
+if [[ "${DANDANPLAY_ENABLED:-}" == true ]]; then
   /usr/bin/python3 scripts/dandanplay-ci.py prepare
-  unset DANDANPLAY_APP_ID DANDANPLAY_APP_SECRET
 fi
+unset DANDANPLAY_APP_ID DANDANPLAY_APP_SECRET
 
 version_args=()
 if [[ -n "${ANDROID_TV_VERSION_NAME:-}" ]]; then
