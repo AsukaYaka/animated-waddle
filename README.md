@@ -16,11 +16,12 @@
 [![最新版本](https://img.shields.io/github/v/release/AsukaYaka/animated-waddle?display_name=tag&style=flat-square&color=7c3aed)](https://github.com/AsukaYaka/animated-waddle/releases/latest)
 [![Android TV 6.0+](https://img.shields.io/badge/Android_TV-6.0%2B-3ddc84?logo=android&logoColor=white&style=flat-square)](docs/guide/install.md)
 [![AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue?style=flat-square)](LICENSE.txt)
+[![MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red?style=flat-square)](LICENSE)
 
 </div>
 
 > [!NOTE]
-> Animated 是 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 的第三方修改版，项目源自 [Animeko](https://github.com/open-ani/animeko)，按 [AGPL-3.0](LICENSE.txt) 发布。项目独立维护，与 GrahamZen、OpenAni 均无隶属关系，也未获其背书。使用中遇到问题，请在[本仓库反馈](https://github.com/AsukaYaka/animated-waddle/issues)。
+> Animated 是 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 的第三方修改版，项目源自 [Animeko](https://github.com/open-ani/animeko)。上游代码及衍生部分按 [AGPL-3.0](LICENSE.txt) 发布；本仓库维护者新增的原创修改与内容采用 [MITNC-1.1](LICENSE)（[MIT + No Capture](https://github.com/the-shop/mitnc)）许可证。项目独立维护，与 GrahamZen、OpenAni 均无隶属关系，也未获其背书。使用中遇到问题，请在[本仓库反馈](https://github.com/AsukaYaka/animated-waddle/issues)。
 >
 > 海报与条目信息来自 [Bangumi](https://bgm.tv/)。视频由你选择或配置的数据源提供，Animated 不托管或分发视频资源。
 
@@ -131,4 +132,4 @@ APK 输出到 `app/android/build/outputs/apk/defaultTv/debug/`。常规包去掉
 
 如发现许可证或权利归属问题，请在本仓库附上对应文件和来源，维护者会核实并处理。
 
-[开源许可证](LICENSE.txt) · [Issue 提交说明](docs/issue-plan.md) · [开发文档](docs/contributing/README.md)
+[上游许可证 (AGPL-3.0)](LICENSE.txt) · [MITNC-1.1 许可证](LICENSE) · [Issue 提交说明](docs/issue-plan.md) · [开发文档](docs/contributing/README.md)
