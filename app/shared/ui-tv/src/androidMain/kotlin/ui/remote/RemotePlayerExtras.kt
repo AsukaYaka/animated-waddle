@@ -352,14 +352,15 @@ internal object RemotePlayerExtras {
         putJsonObject("danmaku") {
             put("enabled", page.danmakuEnabled)
             put("loading", stats.danmakuLoadingState is DanmakuLoadingState.Loading)
-            put("canMatch", danmakuRepository.getInteractiveDanmakuFetcherOrNull(DanmakuProviderId.Dandanplay) != null)
+            val official = danmakuRepository.getInteractiveDanmakuFetcherOrNull(DanmakuProviderId.Dandanplay) != null
+            val servers = danmakuServers.cachedProviders.filter { it.supportsAutoMatch }
+            put("canMatch", official || servers.isNotEmpty())
             putJsonArray("matchers") {
-                addJsonObject {
+                if (official) addJsonObject {
                     put("id", DanmakuProviderId.Dandanplay.id)
                     put("name", tr("弹弹play"))
                 }
-                for (server in danmakuServers.cachedProviders) {
-                    if (!server.supportsAutoMatch) continue
+                for (server in servers) {
                     addJsonObject {
                         put("id", server.providerId.id)
                         put("name", server.endpoint.name)

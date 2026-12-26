@@ -37,6 +37,7 @@ import kotlin.math.absoluteValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
@@ -46,6 +47,36 @@ class DandanplaySigningClockTest {
     private var localMillis = serverMillis + 30.minutes.inWholeMilliseconds
     private val timestamps = mutableListOf<Long>()
     private val lock = Mutex()
+
+    @Test
+    fun `search signs only the path and does not send the secret`() = runTest {
+        localMillis = serverMillis
+        val client = createClient { request ->
+            assertEquals("app-id", request.headers["X-AppId"])
+            assertNull(request.headers["X-AppSecret"])
+            assertEquals(serverSeconds, request.timestamp())
+            assertEquals("szyXeWHjwnGt2nzVO9TKCdnmMgEAFgk/MwJ8Ihp8CD4=", request.headers["X-Signature"])
+            assertEquals("冰菓", request.url.parameters["keyword"])
+            respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        }
+
+        client.searchSubject("冰菓")
+    }
+
+    @Test
+    fun `invalid app id pauses fallback requests and allows later recovery`() = runTest {
+        localMillis = serverMillis
+        val client = createClient {
+            if (timestamps.size == 1) reject("Invalid AppId") else acceptServerTime(it)
+        }
+        assertFailsWith<ClientRequestException> { client.getSeasonAnimeList(2024, 4) }
+        assertFailsWith<IllegalStateException> { client.searchSubject("冰菓") }
+        assertEquals(1, timestamps.size)
+
+        localMillis += 5.minutes.inWholeMilliseconds
+        client.getSeasonAnimeList(2024, 4)
+        assertEquals(2, timestamps.size)
+    }
 
     @Test
     fun `rejected timestamp is resent with server time`() = runTest {

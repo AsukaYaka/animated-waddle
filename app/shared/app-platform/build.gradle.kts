@@ -188,6 +188,7 @@ buildConfig {
         expressionField("isDebug", "me.him188.ani.buildconfig.AndroidBuildConfig.DEBUG")
         stringField("dandanplayAppId", dandanplayAppId)
         stringField("dandanplayAppSecret", dandanplayAppSecret)
+        stringField("dandanplayBundle", getPropertyOrNull("ani.dandanplay.bundle").orEmpty())
         stringField("tmdbApiToken", tmdbApiToken)
         stringField("bangumiOauthClientId", bangumiOauthClientId)
         stringField("bangumiOauthClientSecret", bangumiOauthClientSecret)

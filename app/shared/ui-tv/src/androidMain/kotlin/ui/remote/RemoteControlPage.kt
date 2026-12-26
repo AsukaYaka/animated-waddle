@@ -6870,7 +6870,7 @@ private val DANMAKU_SCRIPT = """
           (x.shift ? shiftBtn(x.service, 'reset', T('归零')) : '') + '</div></div>';
       });
       h += '<p class="hint">' + T('偏移为正数时弹幕晚出现。点数字可以直接输入，按住数字左右拖动能微调（0.1 秒一档）。各源开关与偏移只对这次播放有效。') + '</p>';
-      if (d.canMatch) h += '<button type="button" class="ghost wide" data-dm="match">' + (matchers.length > 1 ? T('弹幕对不上？手动匹配') : T('弹幕对不上？手动匹配（弹弹play）')) + '</button>';
+      if (d.canMatch) h += '<button type="button" class="ghost wide" data-dm="match">' + (matchers.length === 1 && matchers[0].id === 'dandanplay' ? T('弹幕对不上？手动匹配（弹弹play）') : T('弹幕对不上？手动匹配')) + '</button>';
       // 正在就地输入 / 正拖着时不重画: 会把输入框连同光标、或拖动中的那个数字一起换掉
       if (h !== lastDm && !shiftEditing && dragSv == null) {
         dmBody.innerHTML = h;
@@ -6911,7 +6911,7 @@ private val DANMAKU_SCRIPT = """
     }
   });
   function results() { return document.getElementById('dm-results'); }
-  function matcherId() { var el = document.getElementById('dm-matcher'); return el ? el.value : ''; }
+  function matcherId() { var el = document.getElementById('dm-matcher'); return el ? el.value : (matchers[0] ? matchers[0].id : ''); }
   function hint(text) { results().innerHTML = '<p class="hint">' + text + '</p>'; }
   dmMatch.addEventListener('submit', function (e) {
     e.preventDefault();

@@ -90,6 +90,10 @@ internal fun fetchAllConcurrently(
     fetchers: List<DanmakuFetcher>,
     request: DanmakuFetchRequest,
 ): Flow<List<DanmakuFetchResult>> = channelFlow {
+    if (fetchers.isEmpty()) {
+        send(emptyList())
+        return@channelFlow
+    }
     val results = arrayOfNulls<List<DanmakuFetchResult>>(fetchers.size)
     val lock = Mutex()
     var finished = 0

@@ -4,6 +4,7 @@ set -euo pipefail
 # Animated Android TV test build (supports Android 6.0/API 23 and newer), used by .github/workflows/android-tv-ci.yml.
 # 单独放成脚本以便 workflow 保持短小, 并在同一个 job 内重试瞬态的仓库请求失败.
 
+umask 077
 cat > local.properties <<'LOCALPROPS'
 sdk.dir=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 ani.android.abis=all
@@ -52,6 +53,12 @@ if [[ -n "${BANGUMI_OAUTH_RELAY_CLIENT_ID:-}" ]]; then
     echo "ani.bangumi.oauth.relay.client.id=$BANGUMI_OAUTH_RELAY_CLIENT_ID"
     echo "ani.bangumi.oauth.relay.client.secret=${BANGUMI_OAUTH_RELAY_CLIENT_SECRET:-}"
   } >> local.properties
+fi
+
+# Only the config step needs the original credentials. Neither is passed to Gradle.
+if [[ "${GITHUB_ACTIONS:-}" == true || -n "${DANDANPLAY_APP_ID:-}${DANDANPLAY_APP_SECRET:-}" ]]; then
+  /usr/bin/python3 scripts/dandanplay-ci.py prepare
+  unset DANDANPLAY_APP_ID DANDANPLAY_APP_SECRET
 fi
 
 version_args=()

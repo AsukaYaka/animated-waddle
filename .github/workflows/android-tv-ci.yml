@@ -74,6 +74,8 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
+          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
+          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
           ANDROID6_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID6_TEST_KEYSTORE_BASE64 }}
           ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID6_TEST_KEYSTORE_PASSWORD }}
           ANDROID6_TEST_KEY_ALIAS: ${{ secrets.ANDROID6_TEST_KEY_ALIAS }}
@@ -83,6 +85,23 @@ jobs:
           BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
           BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
         run: bash scripts/android-tv-ci.sh
+      - name: Verify dandanplay configuration and APK signatures
+        run: |
+          set -euo pipefail
+          out="app/android/build/outputs/apk/defaultTv/$ANDROID_TV_BUILD_VARIANT"
+          /usr/bin/python3 scripts/dandanplay-ci.py verify "$out"
+          for apk in "$out"/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 23 "$apk"
+          done
+      - name: Test Android 6 storage and dandanplay integration
+        run: |
+          bash scripts/gradle-lock.sh \
+            :app:shared:app-data:testAndroidHostTest \
+              --tests '*DataStoreJsonReaderTest' --tests '*DandanplayCredentialsTest' \
+              --tests '*DanmakuExtraSourcesTest' --tests '*MediaSourceSubscriptionUpdaterTest' --tests '*BundledSubscriptionsTest' \
+            :danmaku:dandanplay:testAndroidHostTest --tests '*Dandanplay*Test' \
+            -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process \
+            -Dorg.gradle.jvmargs=-Xmx5g --console=plain
       - name: Prepare per-ABI artifact folders
         run: |
           set -euo pipefail
@@ -105,19 +124,23 @@ jobs:
         with:
           name: animated-release-${{ steps.version.outputs.version }}-legacy-arm64-v8a
           path: build/android-tv-artifacts/arm64-v8a/*.apk
+          if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: animated-release-${{ steps.version.outputs.version }}-legacy-armeabi-v7a
           path: build/android-tv-artifacts/armeabi-v7a/*.apk
+          if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: animated-release-${{ steps.version.outputs.version }}-legacy-x86_64
           path: build/android-tv-artifacts/x86_64/*.apk
+          if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: animated-release-${{ steps.version.outputs.version }}-legacy-universal
           path: build/android-tv-artifacts/universal/*.apk
+          if-no-files-found: error
           retention-days: 30

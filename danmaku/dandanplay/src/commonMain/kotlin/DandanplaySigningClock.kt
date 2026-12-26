@@ -38,6 +38,10 @@ internal class DandanplaySigningClock(
     @Volatile
     private var offsetMillis = 0L
 
+    // 同一应用的所有匹配接口都用这一份凭据。AppId 被拒时，避免一次匹配的多个回退请求重复触发 403。
+    @Volatile
+    private var invalidAppIdAt: Long? = null
+
     /** 签名用的 Unix 秒. */
     fun nowSeconds(): Long = (localMillis() + offsetMillis) / 1000
 
@@ -46,6 +50,11 @@ internal class DandanplaySigningClock(
      */
     suspend fun <R> signed(context: CoroutineContext, block: suspend CoroutineScope.() -> R): R {
         // 同时发出的几个请求会一起被拒, 先回来的那个已经把偏差换掉了: 后到的按自己签名时用的偏差判断要不要重发
+        invalidAppIdAt?.let { rejectedAt ->
+            if (localMillis() - rejectedAt in 0L until APP_ID_BACKOFF_MILLIS) {
+                throw IllegalStateException("Dandanplay: Invalid AppId")
+            }
+        }
         val signedWith = offsetMillis
         try {
             return withContext(context, block)
@@ -82,6 +91,9 @@ internal class DandanplaySigningClock(
 
     private fun ClientRequestException.withRejectReason(): ClientRequestException {
         val reason = response.headers[ERROR_MESSAGE_HEADER] ?: return this
+        if (response.status == HttpStatusCode.Forbidden && reason == "Invalid AppId") {
+            invalidAppIdAt = localMillis()
+        }
         return ClientRequestException(response, "$ERROR_MESSAGE_HEADER: $reason")
     }
 
@@ -93,5 +105,6 @@ internal class DandanplaySigningClock(
 
         /** 弹弹 play 放行的偏差在十分钟上下, 比这小得多的差别不是被拒的原因. */
         const val MIN_CORRECTION_MILLIS = 60_000L
+        const val APP_ID_BACKOFF_MILLIS = 5 * 60_000L
     }
 }

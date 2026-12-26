@@ -59,6 +59,8 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Prepare build config
         env:
+          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
+          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
           SIGNING_RELEASE_STOREFILE: ${{ secrets.SIGNING_RELEASE_STOREFILE }}
           SIGNING_RELEASE_STOREPASSWORD: ${{ secrets.SIGNING_RELEASE_STOREPASSWORD }}
           SIGNING_RELEASE_KEYALIAS: ${{ secrets.SIGNING_RELEASE_KEYALIAS }}
@@ -73,6 +75,7 @@ jobs:
           BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
         run: |
           set -euo pipefail
+          umask 077
           cat > local.properties <<EOF
           sdk.dir=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
           ani.android.abis=all
@@ -101,12 +104,15 @@ jobs:
             echo "ani.bangumi.oauth.relay.client.id=${BANGUMI_OAUTH_RELAY_CLIENT_ID:-}"
             echo "ani.bangumi.oauth.relay.client.secret=${BANGUMI_OAUTH_RELAY_CLIENT_SECRET:-}"
           } >> local.properties
+          /usr/bin/python3 scripts/dandanplay-ci.py prepare
           cat > app/android/google-services.json <<'JSON'
           {"project_info":{"project_number":"0","project_id":"mock-project","storage_bucket":"mock-bucket"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000000","android_client_info":{"package_name":"io.github.asukayaka.animated"}},"api_key":[{"current_key":"mock_key"}]},{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0000000000000001","android_client_info":{"package_name":"io.github.asukayaka.animated.tv"}},"api_key":[{"current_key":"mock_key"}]}]}
           JSON
       - name: Build release APKs
         run: |
           bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease ${{ matrix.legacy_flag }} -Pversion.name=${{ steps.version.outputs.version }} -Pandroid.version.code=${{ steps.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
+      - name: Verify dandanplay configuration
+        run: /usr/bin/python3 scripts/dandanplay-ci.py verify app/android/build/outputs/apk/defaultTv/release
       - name: Prepare release assets
         run: |
           set -euo pipefail

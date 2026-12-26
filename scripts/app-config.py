@@ -25,7 +25,7 @@ from lists_branch import commit_files, git
 from sealed_text import PURPOSE_APP_CONFIG, ROOT, b64e, open_token as open_sealed, read_props, seal as seal_text, write_prop
 
 FILE = "app-config.txt"
-REPO = "GrahamZen/izuko-tv"
+REPO = "AsukaYaka/animated-waddle"
 SECRET = "APP_CONFIG_KEY"
 # 应用会读的项 (RemoteAppConfig); 缺了的在 show / 改完时提醒
 KNOWN = ["chat.qq.id", "chat.qq.link", "chat.telegram.link", "dandanplay.app.id", "dandanplay.app.secret", "tmdb.api.token"]

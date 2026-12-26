@@ -32,7 +32,6 @@ import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.media.cache.GetMediaCacheUseCase
 import me.him188.ani.app.domain.media.cache.MediaCache
-import me.him188.ani.app.platform.RemoteAppConfig
 import me.him188.ani.app.ui.foundation.BackgroundScope
 import me.him188.ani.app.ui.foundation.HasBackgroundScope
 import me.him188.ani.danmaku.api.DanmakuContent
@@ -97,16 +96,12 @@ class DanmakuRepository(
      */
     private val manualEpisodeIds = mutableMapOf<Int, Long>()
 
-    /**
-     * 远程弹幕源. Ani 自己的弹幕池 (以及往里发弹幕) 随 Ani 服务器一起没了, 现在只剩 dandanplay.
-     */
-    private val remoteProviders by lazy {
-        listOf(
-            DandanplayDanmakuProvider(
-                dandanplayAppId = RemoteAppConfig.dandanplayAppId,
-                dandanplayAppSecret = RemoteAppConfig.dandanplayAppSecret,
-                httpClientProvider.get(),
-            ),
+    /** 内置弹幕源。缺少应用凭据时仍可使用导入的弹幕与用户配置的服务器。 */
+    private val remoteProviders: List<DanmakuProvider> by lazy {
+        listOfNotNull(
+            DandanplayCredentials.current()?.let {
+                DandanplayDanmakuProvider(it.appId, it.appSecret, httpClientProvider.get())
+            },
         )
     }
 

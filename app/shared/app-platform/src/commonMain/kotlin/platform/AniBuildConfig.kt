@@ -27,6 +27,10 @@ interface AniBuildConfig {
     val dandanplayAppId: String
     val dandanplayAppSecret: String
 
+    /** Android CI 内置的弹弹play配置（每次构建生成的钥匙和密文），与远程清单独立。 */
+    val dandanplayBundle: String
+        get() = ""
+
     /** TMDB API Read Access Token (v4 Bearer), 用于获取横版背景图/剧集缩略图. 未配置时为空串. */
     val tmdbApiToken: String
         get() = ""

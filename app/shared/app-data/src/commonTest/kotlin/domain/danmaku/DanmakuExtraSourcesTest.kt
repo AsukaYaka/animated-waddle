@@ -139,6 +139,14 @@ class DanmakuExtraSourcesTest {
     }
 
     @Test
+    fun `no configured providers emits an empty result`() = runTest {
+        fetchAllConcurrently(emptyList(), request).test {
+            assertEquals(emptyList(), awaitItem())
+            awaitComplete()
+        }
+    }
+
+    @Test
     fun `all sources empty still emits once when finished`() = runTest {
         val fetchers = listOf(
             DanmakuFetcher(FakeProvider("a") { emptyList() }),
