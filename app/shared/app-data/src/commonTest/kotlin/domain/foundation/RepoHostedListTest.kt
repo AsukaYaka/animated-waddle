@@ -130,6 +130,32 @@ class RepoHostedListTest {
     }
 
     @Test
+    fun `default endpoints file comes from upstream lists branch`() = runTest {
+        val requested = mutableListOf<String>()
+        val client = HttpClient(MockEngine) {
+            engine {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    requested += request.url.toString()
+                    respond("""{"tmdb-image-hosts": {"hosts": ["img.example.com"]}}""", HttpStatusCode.OK)
+                }
+            }
+        }.asScopedHttpClient()
+        val file = RepoHostedListFile.endpoints(client = { client }, scope = backgroundScope)
+        val list = RepoHostedList(
+            RepoHostedList.Spec("tmdb-image-hosts", "hosts", hostsBundled, EndpointUrls::normalizeBaseUrl),
+            MemorySettings(RepoHostedListCache()),
+            file,
+        )
+        list.refreshIfStale()
+        assertEquals(
+            "https://testingcf.jsdelivr.net/gh/${GitHubFileSources.LISTS_REPOSITORY}@lists/endpoints.json",
+            requested.first(),
+        )
+        assertEquals(listOf("https://img.example.com"), list.entries.first())
+    }
+
+    @Test
     fun `skips a source whose content holds none of the lists`() = runTest {
         val harness = Harness(testScheduler)
         val list = harness.hosts()

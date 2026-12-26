@@ -319,7 +319,7 @@ class NetworkDiagnosis(
     private fun serviceTargets(): List<ServiceTarget> = buildList {
         ticketEndpoints.firstOrNull()?.let { add(ServiceTarget("tickets", "$it/", onCloudflare = true)) }
         add(ServiceTarget("relay", "https://${hostOf(BangumiOAuthRelay.CALLBACK_URL)}/", onCloudflare = true))
-        GitHubFileSources.urls(currentAniBuildConfig.projectRepository, RepoHostedListFile.ENDPOINTS_FILE_NAME, GitHubFileSources.LISTS_BRANCH).forEach { url ->
+        GitHubFileSources.urls(GitHubFileSources.LISTS_REPOSITORY, RepoHostedListFile.ENDPOINTS_FILE_NAME, GitHubFileSources.LISTS_BRANCH).forEach { url ->
             add(ServiceTarget("list:" + hostOf(url), url, onCloudflare = false))
         }
         add(ServiceTarget("github", "https://api.github.com/repos/${currentAniBuildConfig.updateRepository}/releases?per_page=1", onCloudflare = false))

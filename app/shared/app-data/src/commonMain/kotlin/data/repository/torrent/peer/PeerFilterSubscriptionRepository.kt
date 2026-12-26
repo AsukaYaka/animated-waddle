@@ -31,7 +31,6 @@ import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteFetch
 import me.him188.ani.app.domain.torrent.peer.PeerFilterRule
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSubscription
-import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.coroutines.update
 import me.him188.ani.utils.io.SystemPath
@@ -57,7 +56,7 @@ class PeerFilterSubscriptionRepository(
     private val ruleSaveDir: SystemPath,
     private val httpClient: ScopedHttpClient,
     /** 放内置规则的 GitHub 仓库, 见 [fetchBuiltinRules]. */
-    private val repository: () -> String = { currentAniBuildConfig.projectRepository },
+    private val repository: () -> String = { GitHubFileSources.LISTS_REPOSITORY },
     private val clock: () -> Long = { currentTimeMillis() },
 ) {
     private val logger = logger<PeerFilterSubscriptionRepository>()
@@ -157,7 +156,7 @@ class PeerFilterSubscriptionRepository(
     }
 
     /**
-     * 内置规则: 本项目仓库清单分支的 [BUILTIN_RULES_FILE] (反吸血: 迅雷等只下载不上传的客户端与离线下载服务器),
+     * 内置规则: 上游仓库清单分支 ([GitHubFileSources.LISTS_REPOSITORY]) 的 [BUILTIN_RULES_FILE] (反吸血: 迅雷等只下载不上传的客户端与离线下载服务器),
      * 按 [GitHubFileSources] 的顺序试 ([RemoteFetch], jsDelivr 在前, 中国大陆连得上). 改规则只改那个文件, 不用发版.
      * 某个入口拿到的不是规则 (错误页之类) 就试下一个; 都不行就抛, 由调用方退回本地存的上一份.
      */
