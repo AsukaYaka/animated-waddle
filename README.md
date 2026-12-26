@@ -2,118 +2,131 @@
 
 # 🍿 Animated
 
-### 把番剧海报墙搬上电视，拿起遥控器就能逛、就能看。
+### 在 Android 6.0 及以上的电视和盒子上追番
 
-**适配Android 6.0 及以上的Izuko TV 动漫客户端** · Animated
+用遥控器逛海报墙，在手机上管理订阅。手机和平板也可以直接播放。
 
-[立即下载](https://github.com/AsukaYaka/animated-waddle/releases/latest) ·
-[界面预览](docs/guide/screenshots.md) ·
+[**下载 APK**](https://github.com/AsukaYaka/animated-waddle/releases/latest) ·
+[怎么选安装包](#安装) ·
+[数据源和弹幕](#数据源和弹幕) ·
+[界面预览](#界面预览) ·
 [使用指南](docs/guide/usage.md) ·
 [常见问题](docs/guide/faq.md)
 
-[![Latest Release](https://img.shields.io/github/v/release/AsukaYaka/animated-waddle?display_name=tag&style=flat-square&color=7c3aed)](https://github.com/AsukaYaka/animated-waddle/releases/latest)
-[![Android](https://img.shields.io/badge/Android_TV-6.0%2B-3ddc84?logo=android&logoColor=white&style=flat-square)](docs/guide/install.md)
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue?style=flat-square)](LICENSE.txt)
+[![最新版本](https://img.shields.io/github/v/release/AsukaYaka/animated-waddle?display_name=tag&style=flat-square&color=7c3aed)](https://github.com/AsukaYaka/animated-waddle/releases/latest)
+[![Android TV 6.0+](https://img.shields.io/badge/Android_TV-6.0%2B-3ddc84?logo=android&logoColor=white&style=flat-square)](docs/guide/install.md)
+[![AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue?style=flat-square)](LICENSE.txt)
 
 </div>
 
-## 认识 Animated
+> [!NOTE]
+> Animated 是 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 的第三方修改版，项目源自 [Animeko](https://github.com/open-ani/animeko)，按 [AGPL-3.0](LICENSE.txt) 发布。项目独立维护，与 GrahamZen、OpenAni 均无隶属关系，也未获其背书。使用中遇到问题，请在[本仓库反馈](https://github.com/AsukaYaka/animated-waddle/issues)。
+>
+> 海报与条目信息来自 [Bangumi](https://bgm.tv/)。视频由你选择或配置的数据源提供，Animated 不托管或分发视频资源。
 
-Animated 是基于 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 构建的动漫播放客户端，面向 **Android 6.0（API 23）及以上设备**。它把搜索、收藏、播放和日常管理都围绕电视与遥控器设计；手机还能扫码打开 Web 控制台，打字、登录和管理数据源更轻松。
-
-海报与条目信息来自 [Bangumi](https://bgm.tv/)，视频则由你配置或选择的数据源提供。Animated **不存储、不提供视频资源**。
-
-<div align="center">
-
-| 🧭 逛番与发现 | 🎞️ 播放与弹幕 | 📱 手机小帮手 |
+| 🧭 发现与追番 | 🎞️ 选源与播放 | 📱 手机遥控 |
 |:---:|:---:|:---:|
-| 搜索、分类、看新番时间表，发现下一部想看的作品 | 聚合在线源、网盘、WebDAV 与本地媒体；弹幕一起热闹 | 扫码打开 Web 控制台，搜索、控制播放、管理设置 |
+| 逛海报墙、查新番时间表，登录 Bangumi 同步收藏和看过的集数 | 切换在线源、网盘、WebDAV 或本地媒体，播放时可导入弹幕 | 扫码打开 Web 控制台，用手机打字搜索、控制播放、管理订阅和缓存 |
 
-</div>
+## 这个版本维护了什么
 
-## 看看长什么样
+Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支持 API 23，针对老系统修复了繁简转换导致的选源卡住、BT 原生库加载失败和播放器有声无画面等问题。具体改动见 [1.0.3 更新记录](docs/releases/v1.0.3.md)。
 
-| 海报墙：按遥控器方向键自在浏览 | 播放器：常用操作都在手边 |
-|:---:|:---:|
-| <img src=".readme/images/features/tv-explore-hero.png" alt="Animated 电视端的探索页与海报墙" width="440" /> | <img src="docs/guide/images/remote-player.svg" alt="Animated 播放器的遥控器操作说明" width="440" /> |
-
-更多探索、追番、搜索、详情页和 Web 控制台画面见[完整界面预览](docs/guide/screenshots.md)。
-
-## 好用的小地方
-
-- **遥控器优先**：从海报墙到播放器，方向键、确认键和返回键串起常用操作；海报可以先看简介，也能设置为直接播放或打开详情。
-- **追番跟着 Bangumi 走**：浏览条目、管理收藏、同步观看进度；电视登录不方便时，拿手机扫二维码。
-- **播放来源自己选**：可用在线数据源、网盘、WebDAV、本地文件夹，以及 Jellyfin / Emby 媒体库。BT / 磁力播放取决于设备与系统版本。
-- **弹幕不冷场**：播放时匹配弹幕，也可以发送弹幕；来源是[弹弹play](https://www.dandanplay.com/)。
-- **电视之外也能帮忙**：扫码打开手机 Web 控制台，方便输入文字、控制播放、管理缓存、登录和配置数据源。
-- **坐下来就接着看**：支持离线缓存、继续观看、应用内更新，以及主屏幕频道和屏保。
+应用使用独立包名 `io.github.asukayaka.animated.tv`，更新来自本仓库。默认使用正式版。想测试最新修复，可以在「设置 → 软件更新」切换构建通道，或登录 GitHub 下载 [Actions 测试包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)。测试包与正式版共用应用数据，安装前请核对版本和架构。
 
 ## 安装
 
-到 [最新 Release](https://github.com/AsukaYaka/animated-waddle/releases/latest) 下载 APK，用电视文件管理器打开安装。挑包时记住这几件事：
+在[最新版本的 Assets](https://github.com/AsukaYaka/animated-waddle/releases/latest) 中，先按 Android 版本选一行，再按**系统架构**选一列。下表列出 APK 文件名的末尾部分。
 
-| 电视系统 | 安装包建议 |
-|:---|:---|
-| Android 6.0–8.0 | 下载文件名带 `legacy` 的兼容 APK；架构不确定时选择 `legacy-universal` |
-| Android 8.1 及以上 | 下载常规 APK；架构不确定时选择 `universal` |
+| Android 版本 | 32 位 ARM（ARMv7） | 64 位 ARM（ARMv8） | 不确定架构 |
+|:---|:---|:---|:---|
+| 6.0–8.0 | `legacy-armeabi-v7a.apk` | `legacy-arm64-v8a.apk` | `legacy-universal.apk` |
+| 8.1 及以上 | `armeabi-v7a.apk` | `arm64-v8a.apk` | `universal.apk` |
 
-更新时可以在应用的「设置 → 软件更新」里检查，也可以从 Releases 下载新版覆盖安装。分架构 APK 体积更小；电视系统是 32 位时，即使硬件是 64 位，也要选择兼容的包。 
+**例如，Android 6.0 的 32 位电视选 `legacy-armeabi-v7a.apk`。** 有些电视用的是 64 位芯片，运行的却是 32 位系统。Android 8.1 及以上选文件名中不带 `legacy` 的包。x86_64 设备也按相同规则选择对应版本。
 
-## 开始使用
+把 APK 传到电视，用文件管理器打开安装。以后可在「设置 → 软件更新」检查更新。遇到解析失败、找不到 APK 等问题，请看[安装指南与品牌排障](docs/guide/install.md)。
 
-👉 **第一次安装？** [完整安装指南与品牌排障](docs/guide/install.md)
+## 第一次使用
 
-1. 打开应用，用遥控器在探索、搜索和新番时间表里挑选作品。
-2. 登录 Bangumi，同步收藏和观看进度；或者先逛逛再登录。
-3. 在播放器里选可用来源。想添加数据源、输入文字或管理缓存时，长按返回键打开动作面板，再扫二维码进入手机 Web 控制台。
+1. **挑一部番。** 用方向键选中海报，按一次确定看简介，再按一次进入详情页。登录 Bangumi 后可以同步收藏和观看进度，也可以先用本地用户浏览。
+2. **选一集播放。** 在播放器里按 ↑ 打开选源，按确定键暂停或继续。需要切换来源时，再按 ↑ 即可。
+3. **用手机管理电视。** 手机和电视连到同一局域网，在播放器以外长按返回键或播放键，扫快捷操作面板右上角的二维码。手机用浏览器就能打开 Web 控制台，无需另装应用。
 
-按键操作可以在[使用说明](docs/guide/usage.md)查看，常见连接和播放问题见[FAQ](docs/guide/faq.md)。
+## 数据源和弹幕
+
+### 为什么只有几个 CSS 源？
+
+新安装默认使用 BT 订阅和[混合订阅](https://github.com/weixianweide/sources)，其中只有部分条目使用 CSS 选择器。订阅卡片统计整份文件里的条目，包括网盘、规则、RSS 等类型。要看实际保存的源，请打开 Web 控制台的「数据源 → 列表」。播放器只列出当前剧集搜到的候选。
+
+- **想添加更多 CSS 源**　到「数据源 → 订阅」粘贴自己信任的订阅地址，点「添加」。可参考 [ani-subs](https://github.com/creamycake-anime/ani-subs) 提供的 [CSS 订阅](https://sub.creamycake.org/v1/css1.json)。已添加的订阅在升级时会保留。
+- **Android 6 上订阅更新成功，列表却缺项**　旧版读取较大的订阅存档时可能丢失条目。安装包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的版本后，在「数据源 → 订阅」点「立即更新」，等更新结束再查列表。无需卸载应用或清空数据。
+- **播放中刚更新过订阅**　在 Web 控制台的播放器里点「重新搜索（含新数据源）」，或退出播放页重新进入。
+
+### 怎么看弹幕？
+
+可在 Web 控制台的「播放器 → 弹幕」导入本地 XML 或 JSON 文件，也可以在「设置 → 播放与弹幕」添加可信的兼容服务器。请注意，向第三方服务器匹配弹幕会发送番名和集数。
+
+[弹弹play 开放弹幕网络](https://doc.dandanplay.com/open/) 提供官方弹幕匹配、读取和应用弹幕发送接口。**Animated 的应用接入尚未获批，官方弹幕暂不可用。** 本地导入和自选弹幕服务器可独立使用。
+
+## 界面预览
+
+| <img src=".readme/images/features/tv-explore-hero.png" alt="电视探索页的热门动画轮播与推荐" width="380"/> | <img src=".readme/images/features/tv-explore-more.png" alt="电视探索页的相似作品推荐" width="380"/> |
+|:---:|:---:|
+| 探索页展示热门动画和推荐 | 在「因为你喜欢」一行末尾按确定，查看更多相似作品 |
+| <img src=".readme/images/features/tv-details.png" alt="作品详情页的评分、标签和收藏人数" width="380"/> | <img src=".readme/images/features/tv-details-episodes.png" alt="剧集列表与单集简介" width="380"/> |
+| 查看评分、标签和收藏人数 | 长按分集剧照，阅读完整的单集简介 |
+| <img src=".readme/images/features/tv-poster-wall.png" alt="电视海报墙" width="380"/> | <img src=".readme/images/features/tv-web-console.png" alt="电视上显示的 Web 控制台扫码入口" width="380"/> |
+| 按观看距离调整海报大小 | 手机扫码打开 Web 控制台 |
+| <img src=".readme/images/features/tablet-explore.png" alt="平板触屏探索页" width="380"/> | <img src=".readme/images/features/tablet-player-comments.png" alt="平板分栏播放和评论" width="380"/> |
+| 平板上滑动浏览推荐 | 左边看视频，右边看单集评论 |
+
+[更多界面预览](docs/guide/screenshots.md) · [播放器演示视频](https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec)
+
+## 遥控器操作
+
+播放时按 ↓ 显示进度条，按 ← / → 快退或快进，长按确定键临时倍速播放，松开恢复。
+
+<img src="docs/guide/images/remote-player.svg" alt="播放器按键图解。上键打开选源，下键显示控制栏，确定键暂停或继续，长按默认 2.5 倍速。左右键每次跳转 5 秒，长按预览后按确定跳转或按返回取消。" width="780"/>
+
+查看[快捷操作面板](docs/guide/usage.md#快捷操作面板)、[平板手势](docs/guide/usage.md#平板)和[手机投屏](docs/guide/usage.md#手机)。
 
 ## 兼容性说明
 
-- 支持 Android 6.0（API 23）及以上 Android TV。Android 6.0–8.0 使用 `legacy` 兼容 APK。
-- Android 6 上 BT / 磁力已通过补系统符号兼容层（`getifaddrs` / `freeifaddrs` / `__pwrite_chk`）适配；若个别设备原生库仍无法加载，会自动跳过 BT 源而不影响在线源、网盘等其他功能。
-- Android 6 / 7 设备上的 BT 引擎在应用退到后台后更容易被系统回收。
-- 本项目是电视端客户端。与 Animeko 服务端绑定的弹幕池、一起看和跨设备播放进度同步等功能不提供；详见[与 Animeko 的区别](docs/guide/faq.md)。
+- Android 6.0（API 23）支持 BT / 磁力播放。个别设备无法加载 BT 原生库时，应用会跳过 BT 源，仍可使用在线源和网盘。Android 6 / 7 上，系统可能在应用退到后台后停止 BT 下载。
+- 手机和平板可通过局域网与电视同步播放记录和订阅。依赖 Animeko 服务端的弹幕池及跨设备进度同步等功能不在本项目内，详见[与 Animeko 的区别](docs/guide/faq.md#和-animeko-有什么区别)。
 
 ## 从源码构建
 
-需要 **JDK 21** 和 Android SDK（`compileSdk 37`、`build-tools 36.0.0`）。项目使用 Gradle Wrapper，首次构建需要访问 Maven、Google 与 JetBrains 仓库。
+准备 JDK 21、Android SDK Platform 37（`platforms;android-37.0`）和 Build Tools 36.0.0。首次构建需要联网下载 Gradle 和依赖。
 
 ```bash
 git clone https://github.com/AsukaYaka/animated-waddle.git
 cd animated-waddle
 ```
 
-在 `local.properties` 中设置 Android SDK 路径及应用内更新仓库：
+在仓库根目录的 `local.properties` 中设置 SDK 路径。更新仓库与文件名前缀已在 [gradle.properties](gradle.properties) 中配置。需要弹弹play 功能时，按[构建文档](docs/contributing/building.md#弹弹play)配置自己的应用凭据。
 
 ```properties
 sdk.dir=/path/to/android-sdk
-ani.repository=AsukaYaka/animated-waddle
-ani.update.repository=AsukaYaka/animated-waddle
-ani.update.asset.prefix=animated
 ```
 
-构建 Android TV debug 包：
+以 Android 6.0 的 32 位 ARM 电视为例，构建兼容版 Debug APK。
 
 ```bash
-./scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug \
+bash scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug \
   -Pani.android.legacy=true \
-  -Dorg.gradle.jvmargs=-Xmx8g
+  -Pani.android.abis=armeabi-v7a
 ```
 
-APK 位于 `app/android/build/outputs/apk/defaultTv/debug/`。本地 CI 脚本为 `bash scripts/android-tv-ci.sh`；GitHub Actions 测试构建会上传按 ABI 分开的 artifact（每个 artifact 内含一个 APK），正式 Release 由 `v主版本.次版本.修订号` 标签触发，Release 更新日志由 `scripts/generate-release-notes.py` 自动生成（可在 `docs/releases/<tag>.md` 放精修说明）。
+APK 输出到 `app/android/build/outputs/apk/defaultTv/debug/`。常规包去掉 `-Pani.android.legacy=true`。不指定架构时默认构建 `arm64-v8a`，要包含全部支持的架构请用 `-Pani.android.abis=all`。
 
-## 问题反馈
+[测试构建](.github/workflows/android-tv-ci.yml)按架构上传 APK。[正式发布流程](.github/workflows/release.yml)由版本标签触发，发布说明可以在 [docs/releases](docs/releases) 中维护。
 
-在本仓库 [Issues](https://github.com/AsukaYaka/animated-waddle/issues) 提交问题或建议，请勿提交到上游 Animeko。完整提交流程、模板选择与首批建议清单见[《Issue 提交方案》](docs/issue-plan.md)。
+## 反馈与参与
 
-## 关于这个仓库
+如果 Animated 让你在电视上追番更方便，欢迎点亮 ⭐，也欢迎[提交 Issue](https://github.com/AsukaYaka/animated-waddle/issues/new/choose)。反馈故障时请附设备型号、Android 版本、APK 文件名和复现步骤。请遮住账号、令牌和 Web 控制台二维码。
 
-本仓库由 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv) 延续而来，最终上游是 [open-ani/animeko](https://github.com/open-ani/animeko)。Animated 与 OpenAni、GrahamZen 均无隶属关系；项目问题请在本仓库反馈。
+如发现许可证或权利归属问题，请在本仓库附上对应文件和来源，维护者会核实并处理。
 
-我会尽力避免违反开源许可证或侵犯他人权利。如果发现本项目存在此类问题，请立即在本仓库提交 Issue。我们会尽快改正，并严厉批评我们的 AI 系统。
-
-项目按 [GNU Affero General Public License v3.0](LICENSE.txt) 发布。完整源代码即本仓库，原始版权声明均予保留。
-
-✨ 如果 Animated 让电视上的追番体验更顺手，欢迎点亮 ⭐，也欢迎通过 Issue 分享建议。
+[开源许可证](LICENSE.txt) · [Issue 提交说明](docs/issue-plan.md) · [开发文档](docs/contributing/README.md)

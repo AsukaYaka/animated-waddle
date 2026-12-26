@@ -2,19 +2,17 @@
 
 如果遇到问题，请查看 [常见构建和运行问题](#常见构建和运行问题)。
 
-## 配置秘钥
+## 弹弹play
 
-Ani 依赖一些外部服务，因此你需要有这些服务的秘钥等信息才能正常使用功能。打包之前需要在
-`local.properties`
-中配置这些信息。如果不配置，打包仍然会成功，但运行时无法使用对应功能。
+Animated 通过[开放弹幕网络](https://doc.dandanplay.com/open/)的请求签名访问搜索、匹配、读取和应用弹幕发送接口。应用弹幕使用 `POST /api/v2/comment/{episodeId}/app`，额度由平台分配。这些调用不使用弹弹play 用户 OAuth，开发者中心可保留默认回调地址。Bangumi 登录单独配置。
 
-```properties
-ani.dandanplay.app.id=aaaaaaaaa
-ani.dandanplay.app.secret=aaaaaaaaaaaaaaa
-```
+自行打包时，请使用在[开发者中心](https://dev.dandanplay.com/)注册并获准用于自己项目的凭据。源码构建可省略这两项，仍可使用本地弹幕和自选服务器。
 
-这几项 (连同 `ani.tmdb.api.token`、交流群 `ani.chat.*`) 也可以不写明文: 放进加密的应用配置 (钥匙 `ani.config.key` + 密文 `ani.config.sealed`,
-用 `scripts/app-config.py` 管理, 用法见它开头的说明)。两样都配了时以密文里的为准, 密文里没有的项再看上面的明文属性。
+- Android TV 测试包与正式包使用仓库 **Settings → Secrets and variables → Actions → Secrets** 中的 `DANDANPLAY_APP_ID` 和 `DANDANPLAY_APP_SECRET`。应用密钥 1 或密钥 2 任选有效的一把。缺少任何一项时，工作流会在打包前报错。
+- `scripts/dandanplay-ci.py` 用系统 Python 3 和 `cryptography` 生成本次构建的加密配置，并验证每个 APK 的 DEX 含有对应配置且没有明文应用密钥。应用在设备上签名，因此解密材料也随包分发，无法保证密钥不会被提取。不要把真实凭据写进源码、日志、Issue 或截图。
+- 自行构建时可在被 Git 忽略的 `local.properties` 设置 `ani.dandanplay.app.id` 和 `ani.dandanplay.app.secret`，也可使用 `scripts/app-config.py` 管理的加密应用配置。CI 使用独立的内置配置，不依赖远程清单分支。
+
+验证时，在播放器里选择「弹幕 → 手动匹配」，搜索作品并选择一集，查看弹幕条数。遇到 HTTP 403 和 `Invalid AppId` 时，先确认开发者中心的审核及启用状态，再核对 AppId 与密钥是否属于同一应用。遇到 `Invalid AppId` 时，客户端会暂停五分钟，避免各个匹配接口重复请求。凭据保持不变时，平台开通权限后可等五分钟再试，或重启应用。轮换凭据后需重新打包。
 
 ## 打包 Android APP
 

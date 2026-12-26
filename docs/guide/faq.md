@@ -24,4 +24,4 @@
 
 ## 弹幕从哪里来？
 
-弹幕来自[弹弹play](https://www.dandanplay.com/)，其中包括它从哔哩哔哩港澳台、巴哈姆特等平台获取的弹幕。在 Animated 里发送的弹幕也发到弹弹play。
+可以导入本地弹幕文件，或使用自己添加的兼容服务器。[弹弹play](https://www.dandanplay.com/) 官方源需要 Animated 的应用授权，目前尚未获批。登录 Bangumi 不能开通这项权限。详见[数据源和弹幕](../../README.md#数据源和弹幕)。
