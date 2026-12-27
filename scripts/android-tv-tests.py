@@ -25,6 +25,7 @@ SUITES = {
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
     "app/shared/ui-tv": ["RemoteDeviceMigrationTest", "RemoteSettingsBackupTest"],
+    "app/shared/video-player": ["ThrottledSourceLoadControlTest"],
 }
 
 

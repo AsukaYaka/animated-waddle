@@ -167,7 +167,7 @@ class LibassExoPlayerMediampPlayer private constructor(
                 builder.setDetachSurfaceTimeoutMs(DETACH_SURFACE_TIMEOUT_MILLIS)
                 FfmpegAudioFallback.install(builder, context, audioTimeStretch, passthrough)
                 configurePlayerBuilder?.invoke(builder)
-                // 缓冲策略只能是管线的 ThrottledSourceLoadControl: 限速源、拖动预览要按媒体切换策略. 放在最后, 自定义不能覆盖它
+                // 缓冲策略只能是管线的 ThrottledSourceLoadControl: 在线源的连续卡顿恢复也在这里处理. 放在最后, 自定义不能覆盖它
                 builder.setLoadControl(pipeline.loadControl)
                 builder.setBandwidthMeter(pipeline.bandwidthMeter)
             },
@@ -796,6 +796,8 @@ private class LibassMediaSourcePipeline(
         onNewMedia?.invoke()
         deferredFonts?.cancel()
         deferredFonts = null
+        loadControl.adaptive = data is UriMediaData &&
+            (data.uri.startsWith("http://") || data.uri.startsWith("https://"))
         loadControl.throttled = data is UriMediaData && parallelConnectionsOf(data) != null
         // 在线源开了「边下边播」都存 (按地址), 网盘直链要有内容标识 (见 createLibassMediaSource)
         cacheableWithDiskCacheOff = data is UriMediaData && !diskCacheEnabled() &&

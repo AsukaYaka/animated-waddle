@@ -34,6 +34,7 @@
 Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支持 API 23，针对老系统修复了繁简转换导致的选源卡住、BT 原生库加载失败和播放器有声无画面等问题。具体改动见 [1.0.3 更新记录](docs/releases/v1.0.3.md)。
 
 正式版与预发布版共用包名 `io.github.asukayaka.animated.tv` 和独立正式签名，更新来自本仓库。预发布版用于提前验证修复，版本号形如 `1.0.4-beta.1`；CI 测试包使用独立包名 `io.github.asukayaka.animated.tv.ci`，可与正式版同时安装。CI 在每次推送后自动构建，预发布与正式发布只能在 Actions 里手动触发。从 Actions 下载时，打开成功的运行记录，在 **Artifacts** 里选对应架构，解压 ZIP 后安装 APK。请先阅读[构建、签名与安装迁移说明](docs/contributing/building.md#android-tv-构建与签名)。
+电视播放反复缓冲时，先选择码率较低的资源。播放器会在连续卡顿后逐步多攒一些数据，但网络持续低于视频码率时，增加缓冲只能延后下一次卡顿。
 
 ## 安装
 

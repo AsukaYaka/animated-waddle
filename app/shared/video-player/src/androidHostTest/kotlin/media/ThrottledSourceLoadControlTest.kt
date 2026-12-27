@@ -45,6 +45,7 @@ class ThrottledSourceLoadControlTest {
     )
 
     private fun loadControl(throttled: Boolean) = ThrottledSourceLoadControl().apply {
+        adaptive = throttled
         this.throttled = throttled
         onPrepared(PlayerId.UNSET)
     }
@@ -241,5 +242,23 @@ class ThrottledSourceLoadControlTest {
         assertTrue(control.shouldStartPlayback(parameters(1.5)))
         control.shouldContinueLoading(parameters(5.0))
         assertFalse(control.boosted)
+    }
+
+    @Test
+    fun `ordinary online sources raise the resume threshold after repeated stalls`() {
+        val control = loadControl(throttled = false).apply { adaptive = true }
+        assertTrue(control.shouldStartPlayback(parameters(3.0, rebuffering = true)))
+        assertFalse(control.shouldStartPlayback(parameters(1.0)))
+        assertFalse(control.shouldStartPlayback(parameters(1.0, rebuffering = true)))
+        assertEquals(ThrottledBufferWait(5_000, 2), control.bufferWait.value)
+        assertFalse(control.shouldStartPlayback(parameters(4.9, rebuffering = true)))
+        assertTrue(control.shouldStartPlayback(parameters(5.0, rebuffering = true)))
+        assertNull(control.bufferWait.value)
+    }
+
+    @Test
+    fun `local and torrent inputs keep the default rebuffer threshold`() {
+        val control = loadControl(throttled = false).apply { adaptive = false }
+        assertTrue(control.shouldStartPlayback(parameters(3.0, rebuffering = true)))
     }
 }
