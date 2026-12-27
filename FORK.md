@@ -1,6 +1,6 @@
 # Fork 维护指南 (Android TV)
 
-本仓库 (Animated) 是 [open-ani/animeko](https://github.com/open-ani/animeko) 的 Android TV fork, 依照 AGPL-3.0 发布。
+本仓库 Animated 基于 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，源自 [open-ani/animeko](https://github.com/open-ani/animeko)。应用及上游衍生部分按 AGPL-3.0 发布。独立辅助脚本中的 MITNC-1.1 标识见[许可范围](docs/contributing/license-map.md)。
 本文档记录 fork 与上游的全部差异及其原因,供 rebase 上游时逐条核对。**每次 rebase 或新增改动后请更新本文档。**
 
 ## 一、架构总览
@@ -178,22 +178,22 @@ phone 变体的合并清单里 `LEANBACK_LAUNCHER` / `android:banner` / `AniDrea
 ## 四、构建
 
 ```
-./gradlew :app:android:assembleDefaultTvDebug        # TV 调试包
-./gradlew :app:android:assembleDefaultPhoneDebug     # 手机调试包
-./gradlew :app:android:compileDefaultTvDebugKotlin
-./gradlew :app:android:compileDefaultPhoneDebugKotlin   # 上游合并面, 必须一起编过
+bash scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug        # TV 调试包
+bash scripts/gradle-lock.sh :app:android:assembleDefaultPhoneDebug     # 手机调试包
+bash scripts/gradle-lock.sh :app:android:compileDefaultTvDebugKotlin
+bash scripts/gradle-lock.sh :app:android:compileDefaultPhoneDebugKotlin   # 上游合并面, 必须一起编过
 ```
 
 产物:`app/android/build/outputs/apk/defaultTv/debug/android-default-tv-<abi>-debug.apk`。
 
-包名:正式版与 CI 兼容包的 `applicationId` 为 `io.github.asukayaka.animated.tv`(`applicationId` 为 `io.github.asukayaka.animated` + tv flavor 的 `applicationIdSuffix = ".tv"`),debug 默认后缀 `.debug2`。CI 包与正式版同包名、同签名、`versionCode` 取 UTC 分钟时间戳,可直接互相覆盖安装。
+包名:正式版与 CI 兼容包的 `applicationId` 为 `io.github.asukayaka.animated.tv`(`applicationId` 为 `io.github.asukayaka.animated` + tv flavor 的 `applicationIdSuffix = ".tv"`),debug 默认后缀 `.debug2`。CI 和正式版的 `versionCode` 取 UTC 分钟时间戳。v1.0.3 与历史 CI 同签名，独立正式签名的配置及安装迁移见[打包说明](docs/contributing/building.md)。
 
 **`assembleDefaultDebug` / `compileDefaultDebugKotlin` 这些名字已经不存在**(Gradle 会报
 ambiguous),CI 与文档都必须写全变体名。
 
 ### Android 6 兼容包 (API 23)
 
-正式包 minSdk 27;`./gradlew assembleDefaultTvRelease -Pani.android.legacy=true` 单独构建的
+常规包 minSdk 27。请先按[兼容库文档](torrent/anitorrent/native/android6compat/README.md)生成 API 23 原生库。`bash scripts/gradle-lock.sh assembleDefaultTvRelease -Pani.android.legacy=true` 单独构建的
 兼容包 minSdk 23 (Android 6.0), 不会改变正式包的字节码 (core library desugaring 只在兼容包开启)。
 
 - **TLS 根证书**: Android 7.1.1 起系统信任 ISRG Root X1, Let's Encrypt 站点才能直连; Android 6 的系统
@@ -203,7 +203,7 @@ ambiguous),CI 与文档都必须写全变体名。
   WebView 用系统 WebView 自己的根证书库, 不在覆盖范围内。
 - **ONNX Runtime**: Android 依赖锁在 1.20.0 (1.21 起 AAR minSdk 24), 桌面仍用 1.22.0.
 - **BT**: API 27 以下继续走进程内引擎 (见 `supportsTorrentServiceProcess`), 后台保活较弱。
-- **Android 6 选源与 BT 修复**: `ChineseConverter` 在 API 23 走纯 Kotlin 字表 `ChineseSimplifier`（`android.icu` 仅在 API 24+ 的独立 `IcuTransliteratorProvider` 中引用），避免 `NoClassDefFoundError` 卡死选源；`0.2.0-izuko8-android6` 原生库为 `armeabi-v7a` 补了 `getifaddrs`/`freeifaddrs`/`__pwrite_chk`（`libandroid6compat.so`），让 BT 在 Android 6 正常加载；`ManualBrowseState`/`MediaFetcher`/`SourceSelectionExtension` 对非取消 `Throwable` 做了兜底防止单源异常静默卡死。
+- **Android 6 选源与 BT 修复**: `ChineseConverter` 在 API 23 走纯 Kotlin 字表 `ChineseSimplifier`（`android.icu` 仅在 API 24+ 的独立 `IcuTransliteratorProvider` 中引用），避免 `NoClassDefFoundError` 卡死选源；`0.2.0-izuko8-android6.2` 为四种 ABI 生成兼容库，提供 `getifaddrs`、`freeifaddrs`、`__pwrite_chk`。CI 核验两份 BT 库的动态依赖及最终 APK；`ManualBrowseState`/`MediaFetcher`/`SourceSelectionExtension` 对非取消 `Throwable` 做了兜底防止单源异常静默卡死。
 - **兼容包**: `LEGACY_ANDROID_MIN_SDK` 决定兼容包下限与自动更新选包规则。
 - **API 24/25 调用**: 兼容包 minSdk 降到 23 后, 新增代码要避免直接用 24/25 才有的 API, 或在
   `Build.VERSION.SDK_INT` 判断后再用; lint 的 NewApi 会指出不安全的调用。
@@ -212,7 +212,7 @@ ambiguous),CI 与文档都必须写全变体名。
 
 - 本仓库采用快照导入方式跟踪上游（不把上游全量历史并入本仓库 git 图，避免仓库膨胀数 GB）。仓库根目录的 `.upstream-base` 记录上次同步到的上游提交 SHA：本次为 `42dcddd`（`1.1.0-alpha03`）。
 - 后续再同步上游时：浅拉上游最新提交 `NEW` 后，以 `.upstream-base` 里的 `OLD` 为三方合并基线执行 `git merge-tree --write-tree --merge-base=OLD HEAD NEW`，解冲突后作为普通新提交提交，并把 `.upstream-base` 更新为 `NEW`（无需 force push）。
-- 同步时保留的本 fork 要点：Android 6（API 23）legacy 兼容（`LegacyTrust`、`TorrentCacheMover` 回退、镜像 `agm.lat` 优先、ECH 并发 DoH）、Animated 品牌与图标、`io.github.asukayaka.animated.tv` 包名、`android-tv-ci.yml` 与 `release.yml`（不构建安装助手 `app/installer` 与旧上游工作流）、CI 测试包应用内更新（`CiUpdateChecker` / Token 弹窗 / 手动文件管理器安装入口）、自动选源失败重试（移植在新版 `SourceSelectionExtension` 中）。
+- 同步时保留的本 fork 要点：Android 6（API 23）legacy 兼容（`LegacyTrust`、`TorrentCacheMover` 回退、镜像 `agm.lat` 优先、ECH 并发 DoH）、Animated 品牌与图标、`io.github.asukayaka.animated.tv` 包名、`.github/actions/android6-native`、`android-tv-ci.yml`、`android-tv-tests.yml` 与 `release.yml`（不构建安装助手 `app/installer` 与旧上游工作流）、CI 测试包应用内更新（`CiUpdateChecker` / Token 弹窗 / 手动文件管理器安装入口）、自动选源失败重试（移植在新版 `SourceSelectionExtension` 中）。
 
 ## 五、fork 新增文件 (rebase 零冲突)
 
@@ -297,7 +297,7 @@ ambiguous),CI 与文档都必须写全变体名。
 | `gradle/libs.versions.toml` | `androidx-tvprovider` 等依赖 |
 | `app/android/build.gradle.kts` | `formFactor` flavor 维度 + `tvImplementation`(约 +21 行) |
 | `app/shared/app-platform/build.gradle.kts` | `ani.tmdb.api.token` BuildConfig 字段 |
-| `.github/workflows/build.yml` | fork 上禁掉部分上游 job (`if: false`)、删掉 YAML 一致性检查、编译任务改全变体名 |
+| `.github/workflows/android-tv-tests.yml` | 主分支 CI 与发布共用的 Android 主机回归测试，范围由 `scripts/android-tv-tests.py` 维护 |
 | `ci-helper/build.gradle.kts` / `buildSrc .../ciHelperTasks.kt` | 上传目录改 `defaultTv`; 剥掉文件名里的 `tv-` 段以保持 release 资产名不变 |
 | `ci-helper/release-template.md` / `README.md` | fork 下载链接与 TV 说明 |
 
@@ -400,8 +400,7 @@ ambiguous),CI 与文档都必须写全变体名。
   再按本文档记录的「改动原因」在新架构上重新实现。
 - rebase 后验证: `compileDefaultTvDebugKotlin` **和** `compileDefaultPhoneDebugKotlin` 都要过
   (phone 编不过通常意味着 TV 代码漏进了共享层),再按下节分区在 TV 真机抽测。
-- **绝不提交** `release.keystore`、`*.jks`、录屏 mp4、截图 png。这些已写进 `.git/info/exclude`,
-  但 `git add -A` 前仍应看一眼 `git status`。
+- 签名密钥和密码放在仓库之外。`.gitignore` 包含 `*.keystore`、`*.jks`、`*.p12` 等规则。提交前检查暂存清单，排除录屏、验证截图和敏感文件。
 
 ## 八、TV 真机验证分区 (rebase 后抽测)
 
@@ -428,5 +427,4 @@ ambiguous),CI 与文档都必须写全变体名。
   改动前需要能复现验证码流程。
 - TMDB 背景图依赖 `ani.tmdb.api.token`(local.properties / CI secret),上游若合并需要自备
   token,否则详情页无横版背景与剧集缩略图。
-- `.github/workflows/build.yml` 是上游 `src.main.kts` 生成的,fork 直接改的是生成产物
-  (上游一致性检查 job 已删)。改 CI 时注意两边会漂。
+- Actions 工作流由本 fork 手写。同步后核对 `.github/workflows` 和 `.github/actions` 与同步前的差异，保留本仓库的构建、测试与签名流程。

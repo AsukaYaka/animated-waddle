@@ -21,7 +21,7 @@
 </div>
 
 > [!NOTE]
-> Animated 是 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 的第三方修改版，项目源自 [Animeko](https://github.com/open-ani/animeko)。上游代码及衍生部分按 [AGPL-3.0](LICENSE.txt) 发布；本仓库维护者新增的原创修改与内容采用 [MITNC-1.1](LICENSE)（[MIT + No Capture](https://github.com/the-shop/mitnc)）许可证。项目独立维护，与 GrahamZen、OpenAni 均无隶属关系，也未获其背书。使用中遇到问题，请在[本仓库反馈](https://github.com/AsukaYaka/animated-waddle/issues)。
+> Animated 是 [Izuko TV](https://github.com/GrahamZen/izuko-tv) 的第三方修改版，项目源自 [Animeko](https://github.com/open-ani/animeko)。上游代码及衍生部分按 [AGPL-3.0](LICENSE.txt) 发布；独立辅助脚本中标有 [MITNC-1.1](LICENSE) 的文件按该许可使用，详见[许可范围](docs/contributing/license-map.md)。项目独立维护，与 GrahamZen、OpenAni 均无隶属关系，也未获其背书。使用中遇到问题，请在[本仓库反馈](https://github.com/AsukaYaka/animated-waddle/issues)。
 >
 > 海报与条目信息来自 [Bangumi](https://bgm.tv/)。视频由你选择或配置的数据源提供，Animated 不托管或分发视频资源。
 
@@ -33,7 +33,7 @@
 
 Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支持 API 23，针对老系统修复了繁简转换导致的选源卡住、BT 原生库加载失败和播放器有声无画面等问题。具体改动见 [1.0.3 更新记录](docs/releases/v1.0.3.md)。
 
-应用使用独立包名 `io.github.asukayaka.animated.tv`，更新来自本仓库。默认使用正式版。想测试最新修复，可以在「设置 → 软件更新」切换构建通道，或登录 GitHub 下载 [Actions 测试包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)。从 Actions 下载时，打开成功的运行记录，在 **Artifacts** 里选对应架构，解压 ZIP 后安装 APK。主分支自动构建的测试包与正式版共用应用数据。
+应用使用独立包名 `io.github.asukayaka.animated.tv`，更新来自本仓库。默认使用正式版。想测试最新修复，可以在「设置 → 软件更新」切换构建通道，或登录 GitHub 下载 [Actions 测试包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)。从 Actions 下载时，打开成功的运行记录，在 **Artifacts** 里选对应架构，解压 ZIP 后安装 APK。主分支优化版 CI 沿用 1.0.3 的签名和包名。正式版切换到独立签名后，Android 6 无法跨签名覆盖安装。请先阅读[备份和签名迁移说明](docs/contributing/building.md)。
 
 ## 安装
 
@@ -66,6 +66,8 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 - **Android 6 上更新成功，列表却缺项**　1.0.3 读取较大的订阅存档时可能误判文件损坏并重置列表。安装包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的 [CI 包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)后，在「数据源 → 订阅」点「立即更新」，等更新结束再查列表。无需卸载或清空数据。
 - **播放中刚更新过订阅**　在 Web 控制台的播放器里点「重新搜索（含新数据源）」，或退出播放页重新进入。
 
+关于手机配对和换机，请看[常见问题](docs/guide/faq.md)。
+
 ### 怎么看弹幕？
 
 在 Web 控制台的「播放器 → 弹幕」导入本地 XML 或 JSON 文件，或在「设置 → 播放与弹幕」添加可信的兼容服务器。匹配弹幕时，服务器会收到番名和集数。
@@ -96,7 +98,7 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 
 ## 兼容性说明
 
-- Android 6.0（API 23）支持 BT / 磁力播放。个别设备无法加载 BT 原生库时，应用会跳过 BT 源，仍可使用在线源和网盘。Android 6 / 7 上，系统可能在应用退到后台后停止 BT 下载。
+- 在 Android 6.0（API 23）上，1.0.3 的 BT 兼容层仅覆盖 32 位 ARM。当前 CI 的原生库校验覆盖 32 位 ARM、64 位 ARM 和 x86_64 安装包。个别设备无法加载 BT 原生库时，应用会跳过 BT 源，仍可使用在线源和网盘。Android 6 / 7 上，系统可能在应用退到后台后停止 BT 下载。
 - 手机和平板可通过局域网与电视同步播放记录和订阅。依赖 Animeko 服务端的弹幕池及跨设备进度同步等功能不在本项目内，详见[与 Animeko 的区别](docs/guide/faq.md#和-animeko-有什么区别)。
 
 ## 从源码构建
@@ -114,9 +116,10 @@ cd animated-waddle
 sdk.dir=/path/to/android-sdk
 ```
 
-以 Android 6.0 的 32 位 ARM 电视为例，构建兼容版 Debug APK。
+以 Android 6.0 的 32 位 ARM 电视为例，先在 Linux 上按[原生库说明](torrent/anitorrent/native/android6compat/README.md)准备 NDK、binutils 和 patchelf，再生成兼容库并构建 Debug APK。Actions 会自动执行这些步骤。
 
 ```bash
+python3 torrent/anitorrent/native/android6compat/build.py --ndk "$ANDROID_HOME/ndk/27.2.12479018"
 bash scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug \
   -Pani.android.legacy=true \
   -Pani.android.abis=armeabi-v7a

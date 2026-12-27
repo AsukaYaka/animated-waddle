@@ -29,8 +29,8 @@ Additional requirements:
 
 ## Agent Skills
 
-- **Shared test devices: register on the board before you change code, and check it before you touch a device.** Board:
-  `C:\Users\93125\.claude\projects\d--Documents-GitHub-animeko\memory\test-board.md` (one row per session: goal, device occupied until when,
+- **Shared test devices: register on the board before you change code, and check it before you touch a device.** Use
+  `$ANI_TEST_BOARD` if configured, otherwise `$(git rev-parse --git-common-dir)/test-board.md` (one row per session: goal, device occupied until when,
   package, status; delete your row after you commit). Rules (console first, device choice, one build for many features, when to install,
   installs and AOT on several devices in parallel, memory check before a test):
   `.agents/skills/tv-device-test/SKILL.md`, which also has the device notes, the uhid virtual remote and the measuring helpers.

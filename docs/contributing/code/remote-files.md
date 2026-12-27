@@ -6,20 +6,22 @@
 
 | 放在 | 适合 | 生效 |
 |---|---|---|
-| 上游仓库 `GrahamZen/izuko-tv` 的清单分支 `lists`（`GitHubFileSources.LISTS_REPOSITORY`、`GitHubFileSources.LISTS_BRANCH`） | 公共清单类小文件：地址清单（镜像、加密直连地址与 DoH、TMDB 图片入口、GitHub 下载镜像、一起看的代理、工单服务地址、Bangumi 服务状态站，合在 `endpoints.json` 一份里）、BT 屏蔽规则，以及加密的应用配置 `app-config.txt` | 上游更新后应用下次检查时取到；jsDelivr 的 testingcf 与 gcore 节点有最长 12 小时的边缘缓存（主动刷新只有 cdn 节点认） |
+| 上游仓库 `GrahamZen/izuko-tv` 的清单分支 `lists`（`GitHubFileSources.LISTS_REPOSITORY`、`GitHubFileSources.LISTS_BRANCH`） | 公共清单类小文件：地址清单（镜像、加密直连地址与 DoH、TMDB 图片入口、GitHub 下载镜像、一起看的代理、工单服务地址、Bangumi 服务状态站，合在 `endpoints.json` 一份里）、BT 屏蔽规则 | 上游更新后应用下次检查时取到；jsDelivr 的 testingcf 与 gcore 节点有最长 12 小时的边缘缓存（主动刷新只有 cdn 节点认） |
 | 本项目仓库的 release 附件 | 要马上生效的：加密通知（release `notices` 的 `notices.txt`） | 附件没有 jsDelivr 缓存，改了下次取就是新的（上传后 GitHub 的下载地址要几十秒才指向新附件）。取之前先问 GitHub 接口附件换没换（只读信息，不算附件的下载），换了才下；下的时候带 ETag，原地址和下载镜像都转回 GitHub 的 ETag、认 `If-None-Match` |
 | 数据仓库（`bangumi-sequel-seasons`、`bangumi-tmdb-map`）的 main | 工作流每天生成的数据表：系列关系图、推荐目录、TMDB 对应表 | 工作流推上去后下次检查时取到 |
 
 地址清单（`endpoints.json`）与 BT 屏蔽规则（`peer-filter-rules.json`）直接读上游仓库 `GrahamZen/izuko-tv` 的 `lists` 分支，上游的 `check-endpoints` 定时任务负责巡检上游清单；本仓库不放自己的 `lists` 清单副本，也不运行 `check-endpoints` 工作流。
 
-加密的应用配置 `app-config.txt` 同样从上游 `lists` 分支取（`RemoteAppConfigRepository`），但只认能用编进包里的 `ani.config.key`（`APP_CONFIG_KEY`）解开的密文；本仓库未配置该钥匙时（`appConfigKey` 为空）运行时不联网取配置，直接用编包时内置的值。弹弹play 的应用凭据只取自[构建配置](../building.md#弹弹play)，运行时的远程配置无法提供或覆盖这两项。加密的应用内通知仍读本仓库 release `notices` 的 `notices.txt`（`scripts/release-notice.py --sealed` 生成）。若日后要给本仓库单独维护 `lists` 分支上的文件，`scripts/lists_branch.py` 可用来提交（单测在 `scripts/test_lists_branch.py`）。
+本仓库根目录的镜像 JSON 是参考快照。GitHub 下载镜像来自上游 `endpoints.json` 的 `github-download-mirrors` 节，应用对远端清单和已缓存条目都检查 HTTPS 域名白名单。更新器的版本和 SHA-256 只从 GitHub API 获取。
+
+可选的加密配置 `app-config.txt` 属于应用自己的仓库（`currentAniBuildConfig.projectRepository`）的 `lists` 分支。仅带 `ani.config.key` 的构建会获取它。TV 工作流默认不注入该钥匙，应用使用编包时的值，加密通知也默认关闭。弹弹play 的应用凭据只取自[构建配置](../building.md#弹弹play)，运行时的远程配置无法提供或覆盖这两项。加密的应用内通知仍读本仓库 release `notices` 的 `notices.txt`（`scripts/release-notice.py --sealed` 生成）。若日后要给本仓库单独维护 `lists` 分支上的文件，`scripts/lists_branch.py` 可用来提交（单测在 `scripts/test_lists_branch.py`）。
 
 ## 从哪些入口取
 
 只有一份入口表：`GitHubFileSources`（app-data `domain/foundation/RepoHostedList.kt`）。
 
 - 仓库文件：`GitHubFileSources.urls(仓库, 路径, 分支)` = jsDelivr 三个节点（testingcf、gcore、cdn，顺序的理由在 `JSDELIVR_HOSTS` 的注释里）再加 `raw.githubusercontent.com` 兜底。检查更新、本版说明、放送时刻（bangumi-data）也用这份节点表。
-- release 附件：`GitHubFileSources.releaseAsset` 拼出原地址，再由 `GitHubDownloadMirrors.sourcesOf` 接上下载镜像（镜像清单本身是清单分支上的 `github-download-mirrors.json`）。
+- release 附件：`GitHubFileSources.releaseAsset` 拼出原地址，再由 `GitHubDownloadMirrors.sourcesOf` 接上下载镜像（镜像见上游 `lists/endpoints.json`）。
 
 ## 公共件（app-data `domain/foundation/RemoteFiles.kt`）
 

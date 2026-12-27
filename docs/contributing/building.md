@@ -2,6 +2,27 @@
 
 如果遇到问题，请查看 [常见构建和运行问题](#常见构建和运行问题)。
 
+## Android TV 构建与签名
+
+主分支推送和手动触发使用 [Android TV CI](../../.github/workflows/android-tv-ci.yml)。默认上传四份独立 ZIP，包含 `armeabi-v7a`、`arm64-v8a`、`x86_64` 和 `universal` 兼容包。手动取消 `build_release` 会得到 `animated-debug-*`，默认包名带 `.debug2`，使用运行器的调试签名。应用内 Alpha 通道只选择主分支推送后成功运行的 `animated-release-*`。
+
+| 用途 | Actions 配置 |
+|---|---|
+| 优化版 CI | Secrets 为 `ANDROID6_TEST_KEYSTORE_BASE64`、`ANDROID6_TEST_KEYSTORE_PASSWORD`、`ANDROID6_TEST_KEY_ALIAS`、`ANDROID6_TEST_KEY_PASSWORD`。变量 `ANDROID6_TEST_CERT_SHA256` 默认使用历史测试证书指纹 |
+| 正式发布 | Secrets 为 `SIGNING_RELEASE_STOREFILE`（Base64）、`SIGNING_RELEASE_STOREPASSWORD`、`SIGNING_RELEASE_KEYALIAS`、`SIGNING_RELEASE_KEYPASSWORD`。变量 `SIGNING_RELEASE_CERT_SHA256` 填正式证书 SHA-256 指纹，必须区别于 CI 证书 |
+
+正式版标签为 `v主.次.修订`。发布前先核对签名材料和用户迁移方案。正式版与 CI 都用 UTC 分钟数作为 Android versionCode，同一次正式发布的常规包和兼容包共用一个值。校验通过后一次提交八个 APK，已发布的同名版本不可自动覆盖。请在隔离环境中备份签名文件，密码分开保存。切勿将这些内容写入仓库或日志。
+
+**安装迁移**　v1.0.3 与历史 CI 使用同一张证书。Android 6 不支持用不同签名直接覆盖。切换到独立正式签名时，需先备份设置和个人数据，再卸载旧包、安装新包并重新登录。普通设置备份不含登录凭据、代理、播放记录和下载文件。使用同签名 CI 测试修复时无需卸载。签名差异也会影响新系统，当前发布流程未配置签名轮换链。
+
+**Android 6**　Actions 在 Linux 上使用 NDK r27c 构建 [API 23 兼容库](../../torrent/anitorrent/native/android6compat/README.md)，再用 `-Pani.android.legacy=true` 运行 Gradle。基础 AAR 由 Git 跟踪，兼容 AAR 由脚本生成。常规包最低 API 27，直接使用基础 AAR。
+
+## 客户端凭据与网络
+
+Bangumi 登录使用 `BANGUMI_OAUTH_CLIENT_ID` 和 `BANGUMI_OAUTH_CLIENT_SECRET`，手机授权回跳另有可选的 `BANGUMI_OAUTH_RELAY_CLIENT_ID` 和 `BANGUMI_OAUTH_RELAY_CLIENT_SECRET`。现有回跳服务只转发浏览器授权结果，令牌交换和刷新在客户端完成。随 APK 分发的 OAuth 应用凭据、TMDB 令牌和弹弹play 配置均可被提取，应视为公开。请监控服务用量，遇到滥用时在对应开发者后台撤销并更新构建配置。需要保密的操作应在受控后端完成。
+
+Android 更新只使用 GitHub API 提供的 SHA-256。正式 APK 可通过允许的 HTTPS 镜像下载。Actions 只直连 API 获取元数据和 ZIP 地址，跳转到临时存储时不带令牌。使用短期、单仓库、仅有 Actions 读取权限的 fine-grained token，或在浏览器登录 GitHub 手动下载。设备中保存的令牌位于应用私有数据目录，未使用硬件密钥加密。局域网控制台使用 HTTP，控制台地址和二维码具有操作权限。请仅在可信网络中使用，特别是提交凭据或迁移含登录状态的整机数据时。
+
 ## 弹弹play
 
 Android TV 的 CI 包和正式包默认关闭[弹弹play 开放弹幕网络](https://doc.dandanplay.com/open/)。本地导入和自选弹幕服务器可独立使用。应用凭据按项目签发，Fork 需要确认自己获得了服务方授权。不要使用上游的凭据或将真实凭据写进源码、日志和截图。
@@ -21,10 +42,10 @@ Android TV 的 CI 包和正式包默认关闭[弹弹play 开放弹幕网络](htt
 
 在 IDE 中双击 Ctrl，可用的命令：
 
-- `./gradlew assembleRelease` - 编译发布版
-- `./gradlew assembleDebug` - 编译测试版
-- `./gradlew installRelease` - 构建发布版并安装到模拟器
-- `./gradlew installDebug` - 构建测试版并安装到模拟器
+- `bash scripts/gradle-lock.sh assembleRelease` - 编译发布版
+- `bash scripts/gradle-lock.sh assembleDebug` - 编译测试版
+- `bash scripts/gradle-lock.sh installRelease` - 构建发布版并安装到模拟器
+- `bash scripts/gradle-lock.sh installDebug` - 构建测试版并安装到模拟器
 
 在 IDE 上也可以选择 `Build -> Build Bundle(s) / APK(s) -> Build APK(s)` 来构建 APK。
 
@@ -61,18 +82,18 @@ ani.build.framework=true
 
 然后运行以下命令初始化项目：
 
-1. `./gradlew podInstall`。如果找不到 pod，可以自行 `cd app/ios && pod install`。
-2. `./gradlew patchInfoPlist`
+1. `bash scripts/gradle-lock.sh podInstall`。如果找不到 pod，可以自行 `cd app/ios && pod install`。
+2. `bash scripts/gradle-lock.sh patchInfoPlist`
 
 在 IDE 中双击 Ctrl，可用的命令：
 
-- `./gradlew buildDebugIpa` - 构建测试版（安装需要自签）
-- `./gradlew buildReleaseIpa` - 构建发布版（安装需要自签）
+- `bash scripts/gradle-lock.sh buildDebugIpa` - 构建测试版（安装需要自签）
+- `bash scripts/gradle-lock.sh buildReleaseIpa` - 构建发布版（安装需要自签）
 
 ## 打包桌面应用
 
 要构建桌面应用，请参考 [Compose for Desktop]
-官方文档，或简单执行 `./gradlew createReleaseDistributable`
+官方文档，或简单执行 `bash scripts/gradle-lock.sh createReleaseDistributable`
 ，结果保存在 `app/desktop/build/compose/binaries` 中。
 
 一个操作系统只能构建对应的桌面应用，例如 Windows 只能构建 Windows 应用，而不能构建 macOS 应用。
@@ -83,17 +104,16 @@ ani.build.framework=true
 
 ## 运行测试
 
-在 IDE 中双击 Ctrl，执行 `./gradlew check` 可以运行所有测试，包括单元测试和 UI 测试。
+在 IDE 中双击 Ctrl，执行 `bash scripts/gradle-lock.sh check` 可以运行所有测试，包括单元测试和 UI 测试。
 
-默认配置下，macOS 上不会包含 iOS 测试；如果启用了 iOS 目标，测试总数会到 11,000+。Windows 上只能运行安卓和
-JVM 平台测试，无法运行 iOS 测试。
+iOS 目标默认关闭，仅 macOS 支持。Actions 的测试范围见[测试说明](testing.md)。
 
 > [!TIP]
 > **重复运行测试**
 >
 > 由于启用了 Gradle build cache，如果代码没有修改，test 就不会执行。
 >
-> 可使用 `./gradlew clean check` 清空缓存并重新运行所有测试。
+> 可使用 `bash scripts/gradle-lock.sh clean check` 清空缓存并重新运行所有测试。
 
 ## 常见构建和运行问题
 
@@ -101,7 +121,7 @@ JVM 平台测试，无法运行 iOS 测试。
 
 这是 Compose 的 bug，请生成 Compose Multiplatform 资源：
 
-执行 `./gradlew generateComposeResClass` 即可生成一个 `Res` 类，用于在 `:app:shared` 访问资源文件。
+执行 `bash scripts/gradle-lock.sh generateComposeResClass` 即可生成一个 `Res` 类，用于在 `:app:shared` 访问资源文件。
 
 ### Android 触发断点恢复运行后，APP 无响应
 

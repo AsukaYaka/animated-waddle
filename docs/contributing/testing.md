@@ -4,7 +4,11 @@
 
 ## 单元测试
 
-项目拥有多平台测试。启用 iOS 目标后，在 macOS 上会运行 11,000+ 测试。其他平台上会略少一些。
+测试数量取决于平台、启用的目标和任务过滤条件。
+
+主分支 CI 和正式发布共用 [Android TV 回归测试](../../.github/workflows/android-tv-tests.yml)。它在 Linux 上运行 Android 主机测试，选中的模块和测试类见 [android-tv-tests.py](../../scripts/android-tv-tests.py)。脚本核对 JUnit XML，指定的每个测试类至少要有一项通过，任务本身也必须成功。构建任务另行核对 APK 数量、包名、签名证书、最低 SDK 和兼容包的原生库依赖。
+
+CI 覆盖更新选包与校验、配对与备份、换机限制、简繁转换、订阅和弹幕等。它没有启动模拟器或真机。BT 动态加载、局域网遥控、焦点和覆盖安装还需要设备验证。
 我们建议你为所有新功能编写测试，不仅是为了验证功能的正确性，也是为了防止未来出现回溯问题。
 
 ### 测试源集结构
@@ -20,7 +24,7 @@
             - `iosTest`
                 - `iosSimulatorArm64Test`
     - `skikoTest` (由 `desktopTest` 和 `iosTest` 共享)
-- `androidHostTest` (独立于其他所有测试)
+- `androidHostTest`（KMP 库的主机测试也会编入共享的 `commonTest` 和 `jvmTest`）
 
 提示：
 
@@ -58,22 +62,22 @@
    > 因为 SDK 30 才支持函数名写空格 (我们已经有一万个 case 了，没办法回头改每个 case 的名字了)。
    > 反引号测试名只能使用英文字母、数字、空格、`-` 和 `_` (dex 类名不允许其他字符，D8 会直接拒绝)。
 2. ADB 连接手机或者启动模拟器
-3. `./gradlew connectedCheck`
+3. `bash scripts/gradle-lock.sh connectedCheck`
 
 说明：
 
-- `./gradlew check` 不会执行 `androidDeviceTest` (但会执行 `androidHostTest` 和其他)。需要使用
-  `./gradlew connectedCheck` 才能执行 instrumented test。默认会连接到 ADB 连接的一个设备，
+- `bash scripts/gradle-lock.sh check` 不会执行 `androidDeviceTest` (但会执行 `androidHostTest` 和其他)。需要使用
+  `bash scripts/gradle-lock.sh connectedCheck` 才能执行 instrumented test。默认会连接到 ADB 连接的一个设备，
   也就是需要提前插上手机或启动模拟器；
-- IDE 内不支持从一个函数运行，只能用 `./gradlew connectedCheck` 运行全部；
+- IDE 内不支持从一个函数运行，只能用 `bash scripts/gradle-lock.sh connectedCheck` 运行全部；
 - 这可能需要 5-10 分钟。
 
 #### 我需要在日常提交代码前运行 instrumented test 吗？
 
 不需要。绝大部分情况下不会有代码通过了 `commonTest` (即所有平台的 unit 测试)，但不能在安卓真机上运行。
-PR 的 CI 总是会运行 instrumented test，如果 CI 报错才需要本地运行 debug。
+本仓库的 Actions 只运行选定的主机测试。修改平台 API、设备交互或原生库加载时，应在相应 Android 版本上复核。
 
-简单来说，日常仍然只需要测试 `./gradlew check` 通过后，即可 push commit 和提交 PR。
+简单来说，日常仍然只需要测试 `bash scripts/gradle-lock.sh check` 通过后，即可 push commit 和提交 PR。
 
 ## UI 单元测试
 
