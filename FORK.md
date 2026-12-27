@@ -3,6 +3,10 @@
 本仓库 Animated 基于 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，源自 [open-ani/animeko](https://github.com/open-ani/animeko)。应用及上游衍生部分按 AGPL-3.0 发布。独立辅助脚本中的 MITNC-1.1 标识见[许可范围](docs/contributing/license-map.md)。
 本文档记录 fork 与上游的全部差异及其原因,供 rebase 上游时逐条核对。**每次 rebase 或新增改动后请更新本文档。**
 
+### Animated 1.0.4
+
+- 首页保留项目介绍、预览与文档导航。使用方法与常见问题归入 `docs/guide/`，构建步骤归入 `docs/contributing/building.md`，版本改动和升级提示见 [1.0.4 发布说明](docs/releases/v1.0.4.md)。
+
 ### Animated 1.0.4-beta.3
 
 - 次元城独立订阅的规则源使用 `CycaniLogin`。在电视端的「数据源管理」打开固定的 HTTPS 官网，勾选「保持登录」。`AndroidCycaniLogin` 使用与播放相同的 WebView 存储，另开窗口检查受保护的个人主页和标题。官网路由或标题变化时需复核 `classify`。

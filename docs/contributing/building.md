@@ -19,6 +19,34 @@
 
 **Android 6**　Actions 在 Linux 上使用 NDK r27c 构建 [API 23 兼容库](../../torrent/anitorrent/native/android6compat/README.md)，再用 `-Pani.android.legacy=true` 运行 Gradle。基础 AAR 由 Git 跟踪，兼容 AAR 由脚本生成。常规包最低 API 27，直接使用基础 AAR。
 
+发布说明和标签由[发布工作流](../releases/README.md)在测试和打包成功后生成。
+
+## 从源码构建 Android TV 应用
+
+准备 JDK 21、Android SDK Platform 37（`platforms;android-37.0`）和 Build Tools 36.0.0。首次构建需要联网下载 Gradle 和依赖。
+
+```bash
+git clone https://github.com/AsukaYaka/animated-waddle.git
+cd animated-waddle
+```
+
+在仓库根目录的 `local.properties` 中设置 SDK 路径。更新仓库与文件名前缀已在 [gradle.properties](../../gradle.properties) 中配置。使用弹弹play 功能时，按[构建文档](#弹弹play)配置自己的应用凭据。
+
+```properties
+sdk.dir=/path/to/android-sdk
+```
+
+以 Android 6.0 的 32 位 ARM 电视为例，先在 Linux 上按[原生库说明](../../torrent/anitorrent/native/android6compat/README.md)准备 NDK、binutils 和 patchelf，再生成兼容库并构建 Debug APK。Actions 会自动执行这些步骤。
+
+```bash
+python3 torrent/anitorrent/native/android6compat/build.py --ndk "$ANDROID_HOME/ndk/27.2.12479018"
+bash scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug \
+  -Pani.android.legacy=true \
+  -Pani.android.abis=armeabi-v7a
+```
+
+APK 输出到 `app/android/build/outputs/apk/defaultTv/debug/`。常规包去掉 `-Pani.android.legacy=true`。不指定架构时默认构建 `arm64-v8a`，要包含全部支持的架构请用 `-Pani.android.abis=all`。
+
 ## 客户端凭据与网络
 
 Bangumi 登录使用 `BANGUMI_OAUTH_CLIENT_ID` 和 `BANGUMI_OAUTH_CLIENT_SECRET`，手机授权回跳另有可选的 `BANGUMI_OAUTH_RELAY_CLIENT_ID` 和 `BANGUMI_OAUTH_RELAY_CLIENT_SECRET`。现有回跳服务只转发浏览器授权结果，令牌交换和刷新在客户端完成。随 APK 分发的 OAuth 应用凭据、TMDB 令牌和弹弹play 配置均可被提取，应视为公开。请监控服务用量，遇到滥用时在对应开发者后台撤销并更新构建配置。需要保密的操作应在受控后端完成。

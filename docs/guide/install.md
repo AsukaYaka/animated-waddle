@@ -1,10 +1,20 @@
 # 安装
 
-[← 返回首页](../../README.md)
+[← 返回首页](../../README.md) · [下载正式版](https://github.com/AsukaYaka/animated-waddle/releases/latest) · [安装排障](#装不上怎么办)
+
+## 选择更新通道
+
+| 通道 | 安装与更新 |
+|---|---|
+| [正式版](https://github.com/AsukaYaka/animated-waddle/releases/latest) | 日常使用。在「设置 → 软件更新」检查更新。 |
+| [预发布版](https://github.com/AsukaYaka/animated-waddle/releases) | 在带 Pre-release 标记的版本中试用新功能。 |
+| [Animated CI](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml) | 用于测试，和正式版或预发布版可以并存。打开成功的主分支构建，在 Artifacts 下载对应架构的 ZIP，解压后安装 APK。 |
+
+从 1.0.4-beta.1 起，正式版和预发布版共用包名 `io.github.asukayaka.animated.tv` 和签名，可以覆盖升级并保留应用数据。目标包的版本码需要更高。例如从 1.0.4-beta.3 可直接升级到 1.0.4。正式版也可直接升级至下一版本的预发布包。切回正式版时，请等版本码更高的正式版。CI 包名以 `.ci` 结尾，数据独立。
 
 ## 从旧签名迁移
 
-1.0.3 与使用旧签名的同包名测试版无法直接覆盖安装 1.0.4 Beta。卸载会清除应用数据。
+1.0.3 与使用旧签名的同包名测试版无法直接覆盖安装 1.0.4 或之后的版本。卸载会清除应用数据。
 
 1. 在旧版导出设置，另存需要保留的个人数据和下载文件。普通设置备份不含登录凭据、代理、播放记录或下载文件。将备份保存在应用目录外。
 2. 确认备份可用、重要数据已保存，再卸载旧版。如果还需要旧版数据，可以先保留旧版，安装独立包名的 Animated CI 试用。两者数据各自独立。
@@ -12,11 +22,16 @@
 
 ## 下载哪个包
 
-- **第一次装**：在 [Releases](https://github.com/AsukaYaka/animated-waddle/releases/latest) 下载 Android TV APK，按电视的 Android 版本和系统架构选择安装包，再用电视的文件管理器打开 APK 安装。Android 6.0–8.0 使用文件名带 `legacy` 的兼容包，Android 8.1 及以上使用常规包；架构不确定时选择对应的 `universal`。也可以把 APK 下载到手机，再通过 USB 或电视厂商的投送工具传到电视。
-- **更新**：同包名、同签名且版本码符合要求时可覆盖安装。有新版本时首页会提示，在「设置 → 软件更新」里可以直接更新；也可以在 [Releases](https://github.com/AsukaYaka/animated-waddle/releases/latest) 下载新版覆盖安装。
-- **自己选安装包**：在 [Releases](https://github.com/AsukaYaka/animated-waddle/releases/latest) 下载 APK（手机、平板也能装）。默认下 `universal`（包含全部架构）；确切知道设备系统架构的，可以直接下对应的分架构包，体积更小。
-- **装不上**：个别盒子会拒装 `universal`（如腾讯极光盒子 7S），这时改下 `armeabi-v7a`，还不行再试 `arm64-v8a`。设备信息里显示 64 位，不代表能装 64 位的包：不少电视和盒子的系统是 32 位的，装 `arm64-v8a` 会失败。
-- **系统要求**：支持 Android 6.0（API 23）及以上的 Android TV。Android 6.0–8.0 使用 `legacy` 兼容包。Android 6、7 上应用退到后台后 BT 下载可能被系统停掉。
+在发布页的 Assets 中按 Android 版本和系统架构选择 APK。下表列出文件名的后半部分。
+
+| Android 版本 | 32 位 ARM（ARMv7） | 64 位 ARM（ARMv8） | 不确定架构 |
+|:---|:---|:---|:---|
+| 6.0–8.0 | `legacy-armeabi-v7a.apk` | `legacy-arm64-v8a.apk` | `legacy-universal.apk` |
+| 8.1 及以上 | `armeabi-v7a.apk` | `arm64-v8a.apk` | `universal.apk` |
+
+**例如，Android 6.0 的 32 位电视选 `legacy-armeabi-v7a.apk`。** 有些电视用的是 64 位芯片，运行的却是 32 位系统。Android 8.1 及以上选文件名中不带 `legacy` 的包。x86_64 设备也按相同规则选择对应版本。
+
+将 APK 通过 USB 或电视厂商的投送工具传到电视，再用文件管理器打开安装。手机和平板也可安装。个别盒子（如腾讯极光盒子 7S）拒装通用包时，选择与系统架构匹配的分包。首次打开可参考[使用指南](usage.md)。
 
 Windows、macOS、Linux 和 iOS 请使用[上游 Animeko](https://github.com/open-ani/animeko)。
 
