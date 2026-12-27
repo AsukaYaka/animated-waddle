@@ -14,6 +14,7 @@ SUITES = {
         "RepoHostedListTest", "MediaFetcherTest", "PlaybackFailureRecoveryTest", "JsonUserDataFileTest",
         "UpdateChannelsTest", "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",
         "DanmakuExtraSourcesTest", "MediaSourceSubscriptionUpdaterTest", "BundledSubscriptionsTest",
+        "RuleEngineTest", "AniBakaRuleImporterTest", "AniBakaSubscriptionTest", "JsonApiMediaSourceEngineTest",
         "ChineseSimplifierTest", "GitHubDownloadMirrorsTest", "TvPairingBookTest",
         "TvRemoteNearbyTest", "TvRemoteConsoleTest", "SettingsBackupFromDeviceTest",
     ],

@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.videoplayer.media
 
+import androidx.media3.common.C
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -27,8 +28,7 @@ import me.him188.ani.utils.logging.logger
 import androidx.annotation.OptIn as AndroidxOptIn
 
 /**
- * 正在播被限速的网盘直链时 ([throttled], 解析器给了并发提示, 见 `PlaybackRequestHints.PARALLEL_RANGE_HEADER`) 换一套缓冲策略.
- * 普通在线地址在连续卡顿时也会逐步提高恢复门槛, 避免电视在同一段弱网中反复停下.
+ * 正在播被限速的网盘直链时 ([throttled], 解析器给了并发提示, 见 `PlaybackRequestHints.PARALLEL_RANGE_HEADER`) 换一套缓冲策略, 其余源照 ExoPlayer 默认.
  *
  * 这种源的下载速度常常跟不上局部码率 (片头这类画面复杂的段落码率是平均的好几倍), 4K 片子的平均码率也常常只比下载速度低一点.
  * 默认攒一两秒就播, 播几秒又卡, 看起来就是一直在缓冲; 这里:
@@ -82,7 +82,7 @@ internal class ThrottledSourceLoadControl(
 
     private val _bufferWait = MutableStateFlow<ThrottledBufferWait?>(null)
 
-    /** 限速源正在按加长的门槛攒缓冲时要攒到多少, 不在等时为 null. 播放线程写. */
+    /** 当前源正在按加长的门槛攒缓冲时要攒到多少, 不在等时为 null. 播放线程写. */
     val bufferWait: StateFlow<ThrottledBufferWait?> = _bufferWait.asStateFlow()
 
     /** 限速源此刻要不要多开连接; 播放线程写, 加载线程读. */
@@ -122,42 +122,37 @@ internal class ThrottledSourceLoadControl(
         return withinByteLimit || parameters.bufferedDurationUs < MIN_FORWARD_BUFFER_US
     }
 
-    /** 当前媒体是否是在线地址. 本地文件和 BT 输入保持 Media3 的默认恢复速度. */
+    /** 普通 HTTP 点播才启用，网盘限速源单独处理。 */
     @Volatile
     var adaptive = false
-        set(value) {
-            field = value
-            mediaChanged = true
-            _bufferWait.value = null
-        }
+    private val onlineRecovery = OnlineRebufferPolicy()
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
         updateBoost(parameters)
         if (previewing) return true // 预览时播放器停着, 这里只决定画面出来后算不算就绪
-        if (!adaptive) return delegate.shouldStartPlayback(parameters)
         if (mediaChanged) {
             mediaChanged = false
             resetStalls()
+        }
+        if (!throttled) {
+            val ready = delegate.shouldStartPlayback(parameters)
+            val stamp = parameters.lastRebufferRealtimeMs.takeIf {
+                adaptive && parameters.rebuffering && parameters.targetLiveOffsetUs == C.TIME_UNSET && it != C.TIME_UNSET
+            }
+            val target = onlineRecovery.target(stamp)
+            // 达到轨道字节上限时加载器停读，不能再等时间门槛。
+            val wait = target != null && parameters.bufferedDurationUs < target.targetMillis * 1000 &&
+                    (parameters.bufferedDurationUs < MIN_FORWARD_BUFFER_US || delegate.shouldContinueLoading(parameters))
+            _bufferWait.value = if (wait) target else null
+            return ready && !wait
         }
         if (parameters.rebuffering && !waitingAfterStall) {
             waitingAfterStall = true
             stalls++
         } else if (!parameters.rebuffering) {
             waitingAfterStall = false // 卡住时拖走了: 这次卡住就此结束
-            if (!throttled && stalls >= ADAPTIVE_STALL_START && parameters.bufferedDurationUs >= ADAPTIVE_RESET_BUFFER_US) {
-                // 连续一段时间有余量后, 后来的孤立卡顿重新按第一次处理.
-                stalls = 0
-                _bufferWait.value = null
-            }
         }
-        if (!throttled && stalls < ADAPTIVE_STALL_START) {
-            _bufferWait.value = null
-            return delegate.shouldStartPlayback(parameters)
-        }
-        val needed = (
-            if (throttled) requiredBufferUs(if (parameters.rebuffering) stalls else 0)
-            else adaptiveRequiredBufferUs(stalls)
-        ).let { (it / parameters.playbackSpeed.coerceAtLeast(0.1f)).toLong() }
+        val needed = (requiredBufferUs(if (parameters.rebuffering) stalls else 0) / parameters.playbackSpeed.coerceAtLeast(0.1f)).toLong()
         // 字节先到了上限 (码率极高) 就攒不到那么多秒, 这时照样开播, 免得一直卡着
         val start = parameters.bufferedDurationUs >= needed || isBufferFull(parameters.playerId)
         if (start) waitingAfterStall = false
@@ -166,6 +161,7 @@ internal class ThrottledSourceLoadControl(
     }
 
     private fun resetStalls() {
+        onlineRecovery.reset()
         stalls = 0
         waitingAfterStall = false
         _bufferWait.value = null
@@ -249,18 +245,6 @@ internal class ThrottledSourceLoadControl(
         /** 限速源卡住之后最多攒这么多才接着播. */
         const val MAX_REBUFFER_RESUME_US = 60_000_000L
 
-        /** 普通在线源从第二次连续卡顿起提高恢复门槛, 第一次仍用 Media3 默认值. */
-        const val ADAPTIVE_STALL_START = 2
-        const val ADAPTIVE_REBUFFER_RESUME_US = 5_000_000L
-        const val ADAPTIVE_MAX_REBUFFER_RESUME_US = 30_000_000L
-        const val ADAPTIVE_RESET_BUFFER_US = 15_000_000L
-
-        fun adaptiveRequiredBufferUs(stall: Int): Long = when {
-            stall < ADAPTIVE_STALL_START -> 0L
-            else -> (ADAPTIVE_REBUFFER_RESUME_US shl (stall - ADAPTIVE_STALL_START).coerceAtMost(2))
-                .coerceAtMost(ADAPTIVE_MAX_REBUFFER_RESUME_US)
-        }
-
         /**
          * 限速源要攒够多少 (微秒) 才播, 不算播放速度. [stall]: 这是这个媒体第几次播放中卡住, 0 = 开播 / 跳转后.
          */
@@ -295,7 +279,7 @@ internal class ThrottledSourceLoadControl(
 }
 
 /**
- * 限速源正在攒缓冲, 要攒到 [targetMillis] 才播 (见 [ThrottledSourceLoadControl]).
+ * 当前源正在攒缓冲, 要攒到 [targetMillis] 才播 (见 [ThrottledSourceLoadControl]).
  * [stall]: 这是这个媒体第几次播放中卡住; 0 = 开播或跳转之后, 还没卡过.
  */
 data class ThrottledBufferWait(val targetMillis: Long, val stall: Int)

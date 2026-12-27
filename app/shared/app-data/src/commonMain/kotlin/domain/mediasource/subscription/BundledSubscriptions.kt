@@ -28,7 +28,9 @@ import me.him188.ani.utils.platform.Uuid
 object BundledSubscriptions {
     private const val SOURCES_URL = "https://raw.githubusercontent.com/weixianweide/sources/main/subscription.json"
 
-    val urls: List<String> = listOf(SOURCES_URL)
+    private const val ANIMATED_URL = "https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/animated.json"
+
+    val urls: List<String> = listOf(SOURCES_URL, ANIMATED_URL)
 
     /** 上游默认带、这里不再默认给的订阅: Animeko 的在线源订阅 (要的话用户自己加). 挑过的几个已放进 [SOURCES_URL]. */
     val retiredUrls: List<String> = listOf("https://sub.creamycake.org/v1/css1.json")
@@ -39,7 +41,8 @@ object BundledSubscriptions {
 
     /** 新装时的默认订阅: 上游的默认订阅 [upstream] 去掉 [retiredUrls], 加上自带的. */
     fun withDefaults(upstream: List<MediaSourceSubscription>): List<MediaSourceSubscription> =
-        upstream.filterNot { it.url in retiredUrls } + defaults()
+        upstream.filterNot { it.url in retiredUrls } +
+                defaults().filterNot { item -> upstream.any { it.url == item.url } }
 
     suspend fun reconcile(
         repository: MediaSourceSubscriptionRepository,

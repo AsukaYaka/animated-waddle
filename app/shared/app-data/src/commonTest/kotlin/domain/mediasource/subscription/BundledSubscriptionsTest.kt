@@ -20,7 +20,8 @@ import kotlin.test.assertEquals
 class BundledSubscriptionsTest {
     private val bt = "https://sub.creamycake.org/v1/bt1.json"
     private val retired = BundledSubscriptions.retiredUrls.single()
-    private val bundled = BundledSubscriptions.urls.single()
+    private val bundled = "https://raw.githubusercontent.com/weixianweide/sources/main/subscription.json"
+    private val animated = "https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/animated.json"
 
     private val marks = mutableSetOf<String>()
 
@@ -36,10 +37,10 @@ class BundledSubscriptionsTest {
     private suspend fun MediaSourceSubscriptionRepository.urls() = flow.first().map { it.url }
 
     @Test
-    fun `new installs get upstream defaults without the retired subscription - plus the bundled one`() {
+    fun `new installs get upstream defaults without the retired subscription - plus both bundled feeds`() {
         val upstream = listOf(MediaSourceSubscription("a", bt), MediaSourceSubscription("b", retired))
-        assertEquals(listOf(bt, bundled), BundledSubscriptions.withDefaults(upstream).map { it.url })
-        assertEquals(listOf(bt, bundled), MediaSourceSubscriptionsSaveData.Default.list.map { it.url })
+        assertEquals(listOf(bt, bundled, animated), BundledSubscriptions.withDefaults(upstream).map { it.url })
+        assertEquals(listOf(bt, bundled, animated), MediaSourceSubscriptionsSaveData.Default.list.map { it.url })
     }
 
     /**
@@ -47,10 +48,10 @@ class BundledSubscriptionsTest {
      * 删掉它等于把用户正用着的几十个数据源一起删了.
      */
     @Test
-    fun `existing users keep the retired subscription and get the bundled one`() = runTest {
+    fun `existing users keep the retired subscription and get both bundled feeds`() = runTest {
         val repository = repository(bt, retired)
         reconcile(repository)
-        assertEquals(listOf(bt, retired, bundled), repository.urls())
+        assertEquals(listOf(bt, retired, bundled, animated), repository.urls())
     }
 
     @Test
@@ -59,6 +60,27 @@ class BundledSubscriptionsTest {
         reconcile(repository)
         repository.remove(repository.flow.first().single { it.url == bundled })
         reconcile(repository)
+        assertEquals(listOf(bt, animated), repository.urls())
+    }
+
+    @Test
+    fun `upgrade adds only the new subscription once and respects later removal`() = runTest {
+        marks += "bundledSubscription:$bundled"
+        val repository = repository(bt)
+        reconcile(repository)
+        assertEquals(listOf(bt, animated), repository.urls())
+        repository.remove(repository.flow.first().single { it.url == animated })
+        reconcile(repository)
         assertEquals(listOf(bt), repository.urls())
+    }
+
+    @Test
+    fun `existing Animated entries are preserved without duplicates`() = runTest {
+        val repository = repository(animated)
+        val original = repository.flow.first().single()
+        assertEquals(listOf(animated, bundled), BundledSubscriptions.withDefaults(listOf(original)).map { it.url })
+        reconcile(repository)
+        assertEquals(listOf(animated, bundled), repository.urls())
+        assertEquals(original, repository.flow.first().first())
     }
 }

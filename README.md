@@ -64,6 +64,8 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 
 在 Web 控制台里，「数据源 → 订阅」显示订阅文件里的条目总数，「数据源 → 列表」显示电视保存的源。播放器只显示当前剧集搜到的候选。
 
+- **默认补充源**　新装或升级会添加 [Animated-subs](https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/animated.json)。已有订阅保持原样，手动删除后不会反复添加。已订阅完整 ani-subs 时，两份列表可能重叠。
+- **次元城动画**　在「数据源 → 订阅」单独添加 `https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/cycani.json`。支持搜索和第一条线路的前 100 集。播放页需要站点登录，电视 WebView 未登录或不兼容时可能无法播放。
 - **想添加更多 CSS 源**　在「数据源 → 订阅」粘贴你信任的订阅地址，点「添加」。例如 [ani-subs](https://github.com/creamycake-anime/ani-subs) 的 `https://sub.creamycake.org/v1/css1.json`。这份订阅需要手动添加，升级会保留已有订阅。
 - **Android 6 上更新成功，列表却缺项**　1.0.3 读取较大的订阅存档时可能误判文件损坏并重置列表。使用包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的新版，恢复或添加订阅后点「立即更新」。独立的 Animated CI 无法读取 1.0.3 的数据。
 - **播放中刚更新过订阅**　在 Web 控制台的播放器里点「重新搜索（含新数据源）」，或退出播放页重新进入。

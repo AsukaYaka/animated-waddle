@@ -802,13 +802,14 @@ class RuleEngine(
             }
         }
         val channels = groups.map { (name, items) ->
-            val episodes = items.mapNotNull { item ->
+            val episodes = items.mapIndexedNotNull { index, item ->
                 val url = if (step.idTemplate.isNotBlank()) {
                     val id = RuleText.substitute(step.idTemplate, itemVariables(item, state, step.idPath)).takeIf { it.isNotBlank() }
-                        ?: return@mapNotNull null
+                        ?: return@mapIndexedNotNull null
                     episodeIdUrl(subjectUrl, id)
                 } else {
-                    jsonItemUrl(item, state, step.idPath, step.urlPath, step.urlTemplate, base) ?: return@mapNotNull null
+                    val template = step.urlTemplate.replace("{episodeIndex}", (index + 1).toString())
+                    jsonItemUrl(item, state, step.idPath, step.urlPath, template, base) ?: return@mapIndexedNotNull null
                 }
                 item to RuleEpisode(item.stringByPath(step.namePath)?.trim().orEmpty(), url)
             }

@@ -86,7 +86,7 @@
     <string name="player_video_enhancement_unavailable">Video enhancement isn’t available for this video</string>
     <string name="player_buffer_wait_start">Buffering %1$d s of this cloud drive video before playing, so it does not stall right after starting</string>
     <string name="player_buffer_wait_stall">The download is slower than this video’s bitrate, buffering %1$d s before resuming</string>
-    <string name="player_buffer_wait_stall_again">The download keeps falling behind this video’s bitrate (stalled %2$d times), buffering %1$d s before resuming</string>
+    <string name="player_buffer_wait_stall_again">Stalled %2$d times. Buffering %1$d s before resuming. Try another source or a lower resolution.</string>
     <string name="settings_player_start_playback_speed">Playback speed</string>
     <string name="settings_player_start_playback_speed_description">The speed when you enter the player. The leftmost step, “Remember last”, keeps the speed you set in the player across episodes and restarts</string>
     <string name="settings_player_start_playback_speed_remember">Remember last</string>

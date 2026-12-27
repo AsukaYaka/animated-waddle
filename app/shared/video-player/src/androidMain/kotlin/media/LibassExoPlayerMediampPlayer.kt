@@ -797,7 +797,7 @@ private class LibassMediaSourcePipeline(
         deferredFonts?.cancel()
         deferredFonts = null
         loadControl.adaptive = data is UriMediaData &&
-            (data.uri.startsWith("http://") || data.uri.startsWith("https://"))
+                (data.uri.startsWith("http://", ignoreCase = true) || data.uri.startsWith("https://", ignoreCase = true))
         loadControl.throttled = data is UriMediaData && parallelConnectionsOf(data) != null
         // 在线源开了「边下边播」都存 (按地址), 网盘直链要有内容标识 (见 createLibassMediaSource)
         cacheableWithDiskCacheOff = data is UriMediaData && !diskCacheEnabled() &&

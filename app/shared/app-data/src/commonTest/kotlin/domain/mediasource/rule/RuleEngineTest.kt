@@ -41,6 +41,74 @@ class RuleEngineTest {
     private fun engine(config: RuleConfig, site: FakeSite) = RuleEngine(config, site)
 
     @Test
+    fun `Cycani public catalog opens the website by line and ordinal instead of internal ID`() = runTest {
+        val base = "https://www.cycani.org"
+        val site = FakeSite(
+            mapOf(
+                "$base/api/videos/search?q=test&page=1&page_size=20" to
+                        """{"data":{"list":[{"video_id":3714,"title":"test"}]}}""",
+                "$base/api/videos/3714" to
+                        """{"data":{"play_from":[{"code":"main"},{"code":"second"}]}}""",
+                "$base/api/videos/3714/sections?player_code=main&page=1&page_size=100" to
+                        """{"data":{"list":[{"id":50004,"title":"第01集"},{"id":50005,"title":"第02集"}]}}""",
+            ),
+        )
+        val config = Json.decodeFromString(
+            RuleConfig.serializer(),
+            """
+            {
+              "baseUrl": "https://www.cycani.org",
+              "maxSubjects": 3,
+              "search": [
+                {
+                  "op": "fetch",
+                  "url": "/api/videos/search?q={keyword}&page=1&page_size=20",
+                  "headers": {"X-App-Name": "cyc_web", "X-App-Version": "cycweb", "X-Time-Zone": "Asia/Shanghai"}
+                },
+                {
+                  "op": "jsonSubjects",
+                  "listPath": "data.list",
+                  "idPath": "video_id",
+                  "namePath": "title",
+                  "aliasPath": "english_title",
+                  "urlTemplate": "/anime/{id}"
+                }
+              ],
+              "detail": [
+                {"op": "regex", "pattern": "/anime/([0-9]+)"},
+                {"op": "set", "name": "videoId"},
+                {
+                  "op": "fetch",
+                  "url": "/api/videos/{videoId}",
+                  "headers": {"X-App-Name": "cyc_web", "X-App-Version": "cycweb", "X-Time-Zone": "Asia/Shanghai"}
+                },
+                {"op": "json", "path": "data.play_from[0].code"},
+                {"op": "set", "name": "line"},
+                {
+                  "op": "fetch",
+                  "url": "/api/videos/{videoId}/sections?player_code={line:url}&page=1&page_size=100",
+                  "headers": {"X-App-Name": "cyc_web", "X-App-Version": "cycweb", "X-Time-Zone": "Asia/Shanghai"}
+                },
+                {
+                  "op": "jsonEpisodes",
+                  "listPath": "data.list",
+                  "namePath": "title",
+                  "urlTemplate": "{subjectUrl}/play/{episodeIndex}?from={line:url}"
+                }
+              ],
+              "play": [{"op": "sniff"}]
+            }
+            """.trimIndent(),
+        )
+        val engine = engine(config, site)
+        val subject = engine.search("test").single()
+        assertEquals("$base/anime/3714", subject.url)
+        val episodes = engine.detail(subject.url).single().episodes
+        assertEquals(listOf("$base/anime/3714/play/1?from=main", "$base/anime/3714/play/2?from=main"), episodes.map { it.url })
+        assertEquals(RulePlayResult.Sniff, engine.play(episodes.last().url))
+    }
+
+    @Test
     fun `search lists cards and drops duplicate links`() = runTest {
         val site = FakeSite(
             mapOf(

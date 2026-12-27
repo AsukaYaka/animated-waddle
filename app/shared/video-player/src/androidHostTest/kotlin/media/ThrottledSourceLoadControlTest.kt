@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.videoplayer.media
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.LoadControl
@@ -24,14 +25,20 @@ import androidx.annotation.OptIn as AndroidxOptIn
 
 /**
  * 被限速的网盘直链: 缓冲上限放宽, 开播前与卡住后多攒一些再播 (同一个媒体越卡攒得越多), 播放跟不上时多开连接;
- * 其余源同 ExoPlayer 默认 (上限 50 秒, 卡住后 2 秒就播).
+ * 普通在线源连续卡顿时提高恢复门槛，其余源沿用 ExoPlayer 默认值。
  */
 @AndroidxOptIn(UnstableApi::class)
 class ThrottledSourceLoadControlTest {
     // DefaultLoadControl 会到时间线里查这个媒体 (看是不是本地播放), 要一个真的时间线
     private val timeline = SinglePeriodTimeline(1_000_000_000L, true, false, false, null, MediaItem.EMPTY)
 
-    private fun parameters(bufferedSeconds: Double, rebuffering: Boolean = false, playWhenReady: Boolean = true) = LoadControl.Parameters(
+    private fun parameters(
+        bufferedSeconds: Double,
+        rebuffering: Boolean = false,
+        playWhenReady: Boolean = true,
+        stamp: Long = C.TIME_UNSET,
+        liveOffset: Long = C.TIME_UNSET,
+    ) = LoadControl.Parameters(
         PlayerId.UNSET,
         timeline,
         MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0)),
@@ -40,12 +47,11 @@ class ThrottledSourceLoadControlTest {
         1f,
         playWhenReady,
         rebuffering,
-        0,
-        0,
+        liveOffset,
+        stamp,
     )
 
     private fun loadControl(throttled: Boolean) = ThrottledSourceLoadControl().apply {
-        adaptive = throttled
         this.throttled = throttled
         onPrepared(PlayerId.UNSET)
     }
@@ -84,6 +90,13 @@ class ThrottledSourceLoadControlTest {
         assertTrue(control.shouldContinueLoading(parameters(0.7)))
         assertTrue(control.shouldContinueLoading(parameters(4.9, rebuffering = true)))
         assertFalse(control.shouldContinueLoading(parameters(5.0)))
+
+        // 已达字节上限时，普通在线源不能等一个无法达到的 10 秒门槛。
+        control.adaptive = true
+        for (stamp in 1L..3L) {
+            assertTrue(control.shouldStartPlayback(parameters(5.0, true, stamp = stamp)))
+        }
+        assertNull(control.bufferWait.value)
     }
 
     @Test
@@ -245,20 +258,27 @@ class ThrottledSourceLoadControlTest {
     }
 
     @Test
-    fun `ordinary online sources raise the resume threshold after repeated stalls`() {
-        val control = loadControl(throttled = false).apply { adaptive = true }
-        assertTrue(control.shouldStartPlayback(parameters(3.0, rebuffering = true)))
-        assertFalse(control.shouldStartPlayback(parameters(1.0)))
-        assertFalse(control.shouldStartPlayback(parameters(1.0, rebuffering = true)))
-        assertEquals(ThrottledBufferWait(5_000, 2), control.bufferWait.value)
-        assertFalse(control.shouldStartPlayback(parameters(4.9, rebuffering = true)))
-        assertTrue(control.shouldStartPlayback(parameters(5.0, rebuffering = true)))
+    fun `ordinary online playback increases recovery only for distinct repeated stalls`() {
+        val control = loadControl(false).apply { adaptive = true }
+        fun ready(seconds: Double, stamp: Long) = control.shouldStartPlayback(parameters(seconds, true, stamp = stamp))
+        assertTrue(control.shouldStartPlayback(parameters(1.0)))
+        assertFalse(ready(1.0, 100))
+        assertTrue(ready(2.0, 100))
+        for ((i, seconds) in listOf(5, 10, 20, 30, 30).withIndex()) {
+            val stamp = 1000L * (i + 1)
+            repeat(3) { assertFalse(ready(seconds - 0.1, stamp)) }
+            assertEquals(ThrottledBufferWait(seconds * 1000L, i + 2), control.bufferWait.value)
+            assertTrue(ready(seconds.toDouble(), stamp))
+            assertNull(control.bufferWait.value)
+        }
+        assertTrue(ready(2.0, 100_000))
+        assertFalse(ready(2.0, 110_000))
+        assertTrue(control.shouldStartPlayback(parameters(1.0)))
         assertNull(control.bufferWait.value)
-    }
-
-    @Test
-    fun `local and torrent inputs keep the default rebuffer threshold`() {
-        val control = loadControl(throttled = false).apply { adaptive = false }
-        assertTrue(control.shouldStartPlayback(parameters(3.0, rebuffering = true)))
+        assertTrue(ready(2.0, 120_000))
+        control.throttled = false
+        assertTrue(ready(2.0, 130_000))
+        assertTrue(control.shouldStartPlayback(parameters(2.0, true, stamp = 140_000, liveOffset = 5_000_000)))
+        assertFalse(control.boosted)
     }
 }

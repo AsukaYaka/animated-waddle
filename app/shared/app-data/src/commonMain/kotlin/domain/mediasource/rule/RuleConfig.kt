@@ -353,6 +353,7 @@ sealed interface RuleStep {
      * 剧集列表, 来自 JSON. [listPath] 是剧集列表的路径; 每一项按 [namePath] 取名字,
      * 地址按 [urlPath] 取或用 [urlTemplate] 拼 (同 [JsonSubjects]). 每一项本身是字符串或数字时, `{id}` 就是它.
      *
+     * [urlTemplate] 中的 `{episodeIndex}` 是该集在本线路原始数组中的序号，从 1 起，倒序展示不改变地址。
      * 站点只给剧集 id、播放时拿 id 去请求接口时写 [idTemplate] (模板同 [urlTemplate]): 剧集记作条目页地址加 `#` 与 id,
      * 播放段从这个 id 开始 (`{episodeId}`, 见 [RuleConfig]).
      *

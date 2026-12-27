@@ -3,6 +3,12 @@
 本仓库 Animated 基于 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，源自 [open-ani/animeko](https://github.com/open-ani/animeko)。应用及上游衍生部分按 AGPL-3.0 发布。独立辅助脚本中的 MITNC-1.1 标识见[许可范围](docs/contributing/license-map.md)。
 本文档记录 fork 与上游的全部差异及其原因,供 rebase 上游时逐条核对。**每次 rebase 或新增改动后请更新本文档。**
 
+### Animated 1.0.4-beta.2
+
+- `BundledSubscriptions` 增加 Animated-subs 的 `dist/v1/animated.json`，沿用逐地址的一次性升级标记。独立的次元城订阅使用与 AniBaka 导入相同的 RuleEngine，`JsonEpisodes.urlTemplate` 新增 `{episodeIndex}` 表示原始线路内从 1 开始的序号，保留官网登录流程。
+- `ThrottledSourceLoadControl` 调用 `OnlineRebufferPolicy`。普通 HTTP 点播在相邻卡顿间隔不超过 90 秒时从第二次起等待 5、10、20、30 秒的媒体数据，保留加载字节上限。TV 缓冲提示建议换源。网盘限速策略保持独立。
+- Android TV Actions 增加播放器、规则源、AniBaka 导入与订阅、JSON API 引擎回归测试。
+
 ## 一、架构总览
 
 TV 适配已经做成**独立于其他平台的构建目标**,三层隔离:
