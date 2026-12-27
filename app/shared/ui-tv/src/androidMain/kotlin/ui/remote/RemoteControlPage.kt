@@ -5546,7 +5546,7 @@ private val SOURCES_SCRIPT = """
       '<label class="src-sw"><input type="checkbox" data-act="enable"' + (s.enabled ? ' checked' : '') + (s.loginRequired ? ' disabled' : '') + '></label>' +
       window.srcIcon(s.id, s.name) +
       '<div class="src-name"><span class="t">' + esc(s.name) + '</span><small>' + tier + tags + '</small></div>' + ord + '</div>' +
-      (s.loginRequired ? '<div class="src-desc">' + T('请在电视的「设置 → 数据源管理」登录次元城') + '</div>' : '') +
+      (s.loginRequired ? '<div class="src-desc">' + esc(T('请在电视的「设置 → 数据源管理」登录 {0}', s.loginHost)) + '</div>' : '') +
       (s.description ? '<div class="src-desc">' + esc(s.description) + '</div>' : '') +
       channelTiersHtml(s) +
       (window.srcProfileHtml ? window.srcProfileHtml(s) : '') +
@@ -5612,7 +5612,7 @@ private val SOURCES_SCRIPT = """
       // (逐个发的话每改一个, 电视上所有数据源实例都要重建一遍)
       var on = action === 'enable';
       xs = xs.filter(function (x) { return !x.loginRequired; });
-      if (!xs.length) { toast(T('请在电视的「设置 → 数据源管理」登录次元城')); return; }
+      if (!xs.length) { toast(T('请先在电视的「设置 → 数据源管理」登录对应网站')); return; }
       var todo = xs.filter(function (x) { return !!x.enabled !== on; });
       var already = xs.length - todo.length;
       if (!todo.length) { toast(on ? T('选中的都已经启用了') : T('选中的都已经停用了')); return; }

@@ -217,8 +217,8 @@ class RuleMediaSource(
         ?: RuleMediaSourceArguments.Default
     private val rule = arguments.rule
 
-    private suspend fun available(): Boolean =
-        !CycaniLogin.required(this) || CycaniLogin.verify() == SiteLoginState.Ready
+    internal val siteLogin = SiteLogins.forBaseUrl(rule.baseUrl)
+    private suspend fun available(): Boolean = siteLogin == null || siteLogin.verify() == SiteLoginState.Ready
 
     override val kind: MediaSourceKind get() = MediaSourceKind.WEB
     override val location: MediaSourceLocation get() = MediaSourceLocation.Online
@@ -665,7 +665,7 @@ class RuleMediaSource(
 
     override val supportsBrowsing: Boolean
         get() = rule.search.isNotEmpty() &&
-                (!CycaniLogin.required(this) || CycaniLogin.state.value != SiteLoginState.SignedOut)
+                siteLogin?.state?.value != SiteLoginState.SignedOut
 
     override suspend fun searchSubjects(keyword: String): List<BrowseSubject> {
         if (!available()) return emptyList()

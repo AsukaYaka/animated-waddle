@@ -7,9 +7,9 @@
 
 - 首页保留项目介绍、预览与文档导航。使用方法与常见问题归入 `docs/guide/`，构建步骤归入 `docs/contributing/building.md`，版本改动和升级提示见 [1.0.4 发布说明](docs/releases/v1.0.4.md)。
 
-### Animated 1.0.4-beta.3
+### 规则源网站登录
 
-- 次元城独立订阅的规则源使用 `CycaniLogin`。在电视端的「数据源管理」打开固定的 HTTPS 官网，勾选「保持登录」。`AndroidCycaniLogin` 使用与播放相同的 WebView 存储，另开窗口检查受保护的个人主页和标题。官网路由或标题变化时需复核 `classify`。
+- `SiteLogins` 集中登记网站，`AndroidSiteLogins` 使用与播放相同的 WebView 存储，另开窗口确认受保护的页面和标题。次元城沿用 `cycani` 的验证记录。接入同类网站见[规则源网站登录](docs/contributing/code/media/site-login.md)。
 - 登录状态与手动开关分开。仅保存曾通过验证的布尔值，冷启动后需要重新验证。登录失效会停止搜索、浏览和播放解析，网络失败时下次使用再试。电视 WebView 的网站会话由同一应用内的各个用户共享，手机控制台只显示状态。
 - Android TV Actions 覆盖登录判断、登录过期、网络错误、取消、未登录时拦截搜索和已保存的剧集，以及原有的播放登录错误处理。
 

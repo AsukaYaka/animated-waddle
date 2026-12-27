@@ -39,7 +39,7 @@ import me.him188.ani.app.domain.mediasource.codec.MediaSourceImportResult
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceImporter
 import me.him188.ani.app.domain.mediasource.directapi.DirectApiMediaSource
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
-import me.him188.ani.app.domain.mediasource.rule.CycaniLogin
+import me.him188.ani.app.domain.mediasource.rule.SiteLogins
 import me.him188.ani.app.domain.mediasource.rule.RuleMediaSource
 import me.him188.ani.app.domain.mediasource.rule.SiteLoginState
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
@@ -188,7 +188,9 @@ internal object RemoteSources {
                     put("name", instance.source.info.displayName)
                     put("description", instance.source.info.description)
                     put("kind", kindLabel(instance.source.kind))
-                    val paused = CycaniLogin.required(instance.source) && CycaniLogin.state.value != SiteLoginState.Ready
+                    val login = SiteLogins.forSource(instance.source)
+                    val paused = login != null && login.state.value != SiteLoginState.Ready
+                    if (paused) put("loginHost", login?.host)
                     put("loginRequired", paused)
                     put("enabled", instance.isEnabled && !paused)
                     // 来自订阅: 值是订阅地址 (找不到订阅记录时为空串); 不是订阅来的为 null

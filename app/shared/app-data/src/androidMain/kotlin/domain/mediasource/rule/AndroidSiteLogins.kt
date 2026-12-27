@@ -21,47 +21,56 @@ import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.domain.media.resolver.WebViewProxy
 import me.him188.ani.app.domain.settings.ProxyProvider
 import me.him188.ani.app.domain.usecase.GlobalKoin
 
-object AndroidCycaniLogin {
+object AndroidSiteLogins {
+    // Low-memory TVs should only create one background WebView at a time, even across sites.
+    private val probes = Mutex()
+
     fun install(context: Context) {
         val app = context.applicationContext
-        val prefs = app.getSharedPreferences("cycani", Context.MODE_PRIVATE)
-        CycaniLogin.install(prefs.getBoolean("verified", false)) {
-            val result = withContext(Dispatchers.Main) {
-                withTimeoutOrNull(15_000L) {
-                    val browser = open(app)
-                    try {
-                        browser.awaitResult()
-                    } finally {
-                        browser.close()
-                    }
-                } ?: SiteLoginState.Unavailable
+        for (site in SiteLogins.all) {
+            val prefs = app.getSharedPreferences(site.id, Context.MODE_PRIVATE)
+            site.install(prefs.getBoolean("verified", false)) {
+                val result = probes.withLock { probe(app, site) }
+                if (result == SiteLoginState.SignedOut || result == SiteLoginState.Ready) {
+                    prefs.edit().putBoolean("verified", result == SiteLoginState.Ready).apply()
+                }
+                result
             }
-            if (result == SiteLoginState.SignedOut || result == SiteLoginState.Ready) {
-                prefs.edit().putBoolean("verified", result == SiteLoginState.Ready).apply()
-            }
-            result
         }
     }
 
-    suspend fun signedOut(context: Context) {
-        CycaniLogin.signedOut()
-        context.getSharedPreferences("cycani", Context.MODE_PRIVATE).edit().remove("verified").apply()
+    private suspend fun probe(context: Context, site: SiteLogin): SiteLoginState = withContext(Dispatchers.Main) {
+        withTimeoutOrNull(15_000L) {
+            val browser = open(context, site)
+            try {
+                browser.awaitResult()
+            } finally {
+                browser.close()
+            }
+        } ?: SiteLoginState.Unavailable
+    }
+
+    suspend fun signedOut(context: Context, site: SiteLogin) {
+        site.signedOut()
+        context.getSharedPreferences(site.id, Context.MODE_PRIVATE).edit().remove("verified").apply()
     }
 
     /** Called on Main. Use the same WebView storage and proxy as playback. */
-    suspend fun open(context: Context): CycaniBrowser {
+    suspend fun open(context: Context, site: SiteLogin): SiteLoginBrowser {
         WebViewProxy.apply(GlobalKoin.get<ProxyProvider>().proxy.first())
-        return CycaniBrowser(context)
+        return SiteLoginBrowser(context, site)
     }
 }
 
-class CycaniBrowser internal constructor(context: Context) {
+class SiteLoginBrowser internal constructor(context: Context, private val site: SiteLogin) {
     val view = WebView(context)
     private var failed = false
 
@@ -75,11 +84,11 @@ class CycaniBrowser internal constructor(context: Context) {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
         view.webViewClient = if (Build.VERSION.SDK_INT >= 26) {
-            ModernLoginClient { failed = true }
+            ModernLoginClient(site) { failed = true }
         } else {
-            LoginClient { failed = true }
+            LoginClient(site) { failed = true }
         }
-        view.loadUrl(CycaniLogin.PROFILE)
+        view.loadUrl(site.profileUrl)
     }
 
     init {
@@ -95,7 +104,7 @@ class CycaniBrowser internal constructor(context: Context) {
     suspend fun awaitResult(waitForLogin: Boolean = false): SiteLoginState {
         while (!failed) {
             delay(350)
-            when (val result = CycaniLogin.classify(view.url, view.title)) {
+            when (val result = site.classify(view.url, view.title)) {
                 SiteLoginState.Unchecked -> continue
                 SiteLoginState.SignedOut -> if (!waitForLogin) return result
                 else -> return result
@@ -110,9 +119,9 @@ class CycaniBrowser internal constructor(context: Context) {
     }
 }
 
-private open class LoginClient(protected val fail: () -> Unit) : WebViewClient() {
+private open class LoginClient(private val site: SiteLogin, protected val fail: () -> Unit) : WebViewClient() {
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = !CycaniLogin.trusted(url)
+    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = !site.trusted(url)
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onReceivedError(view: WebView, errorCode: Int, description: String?, failingUrl: String?) {
@@ -120,7 +129,7 @@ private open class LoginClient(protected val fail: () -> Unit) : WebViewClient()
     }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-        if (!CycaniLogin.trusted(url)) {
+        if (!site.trusted(url)) {
             view.stopLoading()
             fail()
         }
@@ -128,7 +137,7 @@ private open class LoginClient(protected val fail: () -> Unit) : WebViewClient()
 }
 
 @RequiresApi(26)
-private class ModernLoginClient(fail: () -> Unit) : LoginClient(fail) {
+private class ModernLoginClient(site: SiteLogin, fail: () -> Unit) : LoginClient(site, fail) {
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
         fail()
         return true

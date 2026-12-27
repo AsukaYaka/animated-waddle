@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import me.him188.ani.app.domain.mediasource.rule.SiteLogin
 import me.him188.ani.app.ui.diagnostics.TvPerfDiagnostics
 import me.him188.ani.app.ui.downloads.TvSubscribeImportFromSettings
 import me.him188.ani.app.ui.downloads.TvSubscribePrefsFromSettings
@@ -33,8 +34,8 @@ import me.him188.ani.app.ui.whatsnew.TvWhatsNewSettingsPage
 
 /** 电视版给设置清单的东西 (见 [TvSettingsPlatform]). */
 internal object TvSettingsTvPlatform : TvSettingsPlatform {
-    override val cycaniLogin: @Composable (dismiss: () -> Unit) -> Unit
-        get() = { dismiss -> CycaniLoginDialog(dismiss) }
+    override val siteLogin: @Composable (site: SiteLogin, dismiss: () -> Unit) -> Unit
+        get() = { site, dismiss -> SiteLoginDialog(site, dismiss) }
 
     override val consoleUrl: Flow<String?> get() = TvRemoteControl.url
 

@@ -62,7 +62,7 @@ import me.him188.ani.app.domain.media.query.SiteBudget
 import me.him188.ani.app.domain.media.selector.MediaSelectorSourceTiers
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveAuthException
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
-import me.him188.ani.app.domain.mediasource.rule.CycaniLogin
+import me.him188.ani.app.domain.mediasource.rule.SiteLogins
 import me.him188.ani.app.domain.mediasource.rule.SiteLoginState
 import me.him188.ani.app.domain.mediasource.search.AnimeNames
 import me.him188.ani.app.domain.mediasource.web.BlockReason
@@ -572,7 +572,7 @@ class MediaSourceMediaFetcher(
                     location = instance.source.location,
                     config = config,
                     disabled = !instance.isEnabled ||
-                            (CycaniLogin.required(instance.source) && CycaniLogin.state.value == SiteLoginState.SignedOut),
+                            SiteLogins.forSource(instance.source)?.state?.value == SiteLoginState.SignedOut,
                     pagedSources = CoolingFetch(siteCooling, instance, siteBudget).let { cooling ->
                         this.request.map { cooling.fetch(it) { r -> instance.source.fetchWithSeriesName(r) } }
                     },

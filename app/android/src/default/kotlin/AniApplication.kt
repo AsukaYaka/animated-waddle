@@ -41,7 +41,7 @@ import me.him188.ani.app.domain.foundation.follow
 import me.him188.ani.app.domain.media.cache.location.MediaCacheLocations
 import me.him188.ani.app.domain.media.fetch.AndroidSearchConcurrency
 import me.him188.ani.app.domain.media.fetch.AndroidSearchDispatcher
-import me.him188.ani.app.domain.mediasource.rule.AndroidCycaniLogin
+import me.him188.ani.app.domain.mediasource.rule.AndroidSiteLogins
 import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
 import me.him188.ani.app.domain.torrent.service.AniTorrentService
 import me.him188.ani.app.domain.torrent.service.PikPakCacheServiceController
@@ -151,7 +151,7 @@ class AniApplication : Application() {
         }
         AndroidSearchDispatcher.install()
         AndroidSearchConcurrency.install(this)
-        AndroidCycaniLogin.install(this)
+        AndroidSiteLogins.install(this)
         // 开播诊断 (调试开关): 共用客户端的请求各段耗时、主线程卡顿时的栈
         HttpPhaseLog.enabled = { DevSwitches.playDiagnostics.value }
         if (DevSwitches.playDiagnostics.value) MainThreadStallWatch.install()

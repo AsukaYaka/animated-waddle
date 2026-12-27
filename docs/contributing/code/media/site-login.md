@@ -1,0 +1,28 @@
+# 规则源网站登录
+
+电视端支持在同一 HTTPS 网站完成登录的规则源。登录后，网站应允许新的 WebView 访问受保护的个人页。电视的多个用户共享网站会话。同站订阅共用一个入口，开关仍按数据源保存。
+
+## 接入网站
+
+在 [SiteLogin.kt](../../../../app/shared/app-data/src/commonMain/kotlin/domain/mediasource/rule/SiteLogin.kt) 的 `SiteLogins.all` 中增加一项。以下示例域名仅用于说明配置格式。
+
+```kotlin
+SiteLogin(
+    id = "example",
+    host = "video.example",
+    loginPath = "/signin",
+    profilePath = "/account",
+    profileTitle = "My account",
+),
+```
+
+- `id` 是本机验证记录的键，须唯一且稳定。次元城使用 `cycani`，保留已有设备的验证记录。
+- `host` 填小写域名。规则源的 `baseUrl` 填 `https://video.example`，允许末尾斜杠。登录地址由应用内的注册表决定。
+- `profilePath` 填登录后可访问的页面路径，`profileTitle` 填该页的准确标题。未登录时，网站应跳转到 `loginPath`。判断路径时忽略查询参数、片段和末尾斜杠。跨域认证或登录后没有固定标题的网站需要单独适配。
+- 默认用域名显示登录入口。需要专用标题和提示时，在四套 `strings_izuko.xml` 中增加文案，并填写 `title` 和 `hint` 两个资源参数。
+
+## 状态与验证
+
+`AndroidSiteLogins` 串行创建后台验证窗口。首次登录和重启后都需要用新的 WebView 确认个人页，只有 `Ready` 才能搜索、浏览和解析播放地址。确认退出时只暂停对应网站，网络异常时下次使用可重试。网页控制台显示待登录网站，登录操作在电视上完成。
+
+在 `SiteLoginTest` 中补充站点的 URL 和标题样例。Actions 运行该套件和 `RuleMediaSourceLoginRequiredTest`。真机验收时检查同站多源、跨站状态隔离、重启后重新验证、退出登录以及离线恢复。

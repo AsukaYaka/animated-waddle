@@ -176,6 +176,8 @@ internal val SOURCES_TAB_SCRIPT = """
 
 /** 数据源标签与设置标签搜索框的文案 (译文表见 [REMOTE_I18N_TABLE]). */
 internal fun sourcesTabTexts() = listOf(
+    RemoteText("请在电视的「设置 → 数据源管理」登录 {0}", "Sign in to {0} on the TV under Settings → Media sources", "請在電視的「設定 → 資料來源管理」登入 {0}", "請在電視的「設定 → 資料來源管理」登入 {0}"),
+    RemoteText("请先在电视的「设置 → 数据源管理」登录对应网站", "Sign in to the selected sites on the TV under Settings → Media sources first", "請先在電視的「設定 → 資料來源管理」登入對應網站", "請先在電視的「設定 → 資料來源管理」登入對應網站"),
     RemoteText("列表", "List", "列表", "列表"),
     RemoteText("添加数据源", "Add source", "添加數據源", "新增資料源"),
     RemoteText("添加到本地", "Add to Local", "添加到本地", "新增到本地"),

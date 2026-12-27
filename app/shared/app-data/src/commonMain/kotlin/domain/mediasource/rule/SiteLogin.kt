@@ -14,14 +14,33 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.tv_cycani_hint
+import me.him188.ani.app.ui.lang.tv_cycani_login
 import me.him188.ani.datasources.api.source.MediaSource
+import org.jetbrains.compose.resources.StringResource
 
 enum class SiteLoginState { Unchecked, SignedOut, Ready, Unavailable }
 
-/** Only the official protected page can confirm login. The subscription cannot choose a login URL. */
-object CycaniLogin {
-    private const val ORIGIN = "https://www.cycani.org"
-    internal const val PROFILE = "$ORIGIN/user"
+/** A registered site owns its own state. Subscription data can only select a known site. */
+class SiteLogin internal constructor(
+    val id: String,
+    val host: String,
+    private val loginPath: String,
+    private val profilePath: String,
+    private val profileTitle: String,
+    val title: StringResource? = null,
+    val hint: StringResource? = null,
+) {
+    init {
+        require(id.matches(Regex("[a-z][a-z0-9_-]*")))
+        require(host.matches(Regex("[a-z0-9-]+(?:[.][a-z0-9-]+)+")))
+        require(loginPath.startsWith('/') && profilePath.startsWith('/') && loginPath != profilePath)
+        require(profileTitle.isNotBlank())
+    }
+
+    private val origin = "https://$host"
+    internal val profileUrl = origin + profilePath
     private val gate = SiteLoginGate()
     val state: StateFlow<SiteLoginState> get() = gate.state
 
@@ -29,16 +48,17 @@ object CycaniLogin {
         gate.install(previouslyVerified, check)
     }
 
-    fun required(source: MediaSource): Boolean =
-        source is RuleMediaSource && source.info.websiteUrl?.trimEnd('/').equals(ORIGIN, ignoreCase = true)
+    internal fun matches(baseUrl: String?): Boolean =
+        baseUrl?.trim()?.trimEnd('/').equals(origin, ignoreCase = true)
 
-    internal fun trusted(url: String?): Boolean = url == ORIGIN || url?.startsWith("$ORIGIN/") == true
+    internal fun trusted(url: String?): Boolean = url == origin || url?.startsWith("$origin/") == true
 
     internal fun classify(url: String?, title: String?): SiteLoginState {
+        if (!trusted(url)) return SiteLoginState.Unchecked
         val page = url?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
         return when {
-            page == "$ORIGIN/login" -> SiteLoginState.SignedOut
-            page == PROFILE && title == "个人主页 - 次元城动画" -> SiteLoginState.Ready
+            page == origin + loginPath -> SiteLoginState.SignedOut
+            page == profileUrl && title == profileTitle -> SiteLoginState.Ready
             else -> SiteLoginState.Unchecked
         }
     }
@@ -46,6 +66,29 @@ object CycaniLogin {
     internal suspend fun signedOut() = gate.signedOut()
 
     suspend fun verify(interactive: Boolean = false): SiteLoginState = gate.verify(interactive)
+}
+
+/** Register trusted HTTPS sites here. Stable ids also identify their local verification preferences. */
+object SiteLogins {
+    internal val all = listOf(
+        SiteLogin(
+            id = "cycani",
+            host = "www.cycani.org",
+            loginPath = "/login",
+            profilePath = "/user",
+            profileTitle = "个人主页 - 次元城动画",
+            title = Lang.tv_cycani_login,
+            hint = Lang.tv_cycani_hint,
+        ),
+    ).also { sites ->
+        require(sites.distinctBy { it.id }.size == sites.size)
+        require(sites.distinctBy { it.host }.size == sites.size)
+    }
+
+    fun forSource(source: MediaSource): SiteLogin? =
+        if (source is RuleMediaSource) source.siteLogin else null
+
+    internal fun forBaseUrl(baseUrl: String): SiteLogin? = all.firstOrNull { it.matches(baseUrl) }
 }
 
 /** Serialize probes on low-memory TVs. A previous login only allows a probe, never access by itself. */

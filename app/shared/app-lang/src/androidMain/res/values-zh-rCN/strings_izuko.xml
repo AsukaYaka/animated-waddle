@@ -3218,9 +3218,11 @@
     <string name="ci_token_back_to_qr">返回扫码填写</string>
     <string name="tv_cycani_login">次元城登录</string>
     <string name="tv_cycani_hint">请在 www.cycani.org 勾选「保持登录」。这台电视的各个用户共用网站登录状态。</string>
-    <string name="tv_cycani_paused">暂停，等待登录</string>
-    <string name="tv_cycani_signed_in">已登录</string>
-    <string name="tv_cycani_unavailable">无法确认</string>
-    <string name="tv_cycani_error">无法确认登录状态。请检查网络和系统 WebView 后重试。</string>
-    <string name="tv_cycani_temporary">登录未保留。请重试并勾选「保持登录」，以便播放时使用。</string>
+    <string name="tv_site_login_title">%1$s 登录</string>
+    <string name="tv_site_login_hint">请在 %1$s 登录。这台电视的各个用户共用网站登录状态。</string>
+    <string name="tv_site_login_paused">暂停，等待登录</string>
+    <string name="tv_site_login_signed_in">已登录</string>
+    <string name="tv_site_login_unavailable">无法确认</string>
+    <string name="tv_site_login_error">无法确认登录状态。请检查网络和系统 WebView 后重试。</string>
+    <string name="tv_site_login_temporary">登录未保留。请重试，如果有「保持登录」选项，请勾选。</string>
 </resources>

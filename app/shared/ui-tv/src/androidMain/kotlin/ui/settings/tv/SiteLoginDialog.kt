@@ -36,36 +36,36 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
-import me.him188.ani.app.domain.mediasource.rule.AndroidCycaniLogin
-import me.him188.ani.app.domain.mediasource.rule.CycaniBrowser
-import me.him188.ani.app.domain.mediasource.rule.CycaniLogin
+import me.him188.ani.app.domain.mediasource.rule.AndroidSiteLogins
+import me.him188.ani.app.domain.mediasource.rule.SiteLoginBrowser
+import me.him188.ani.app.domain.mediasource.rule.SiteLogin
 import me.him188.ani.app.domain.mediasource.rule.SiteLoginState
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_mediasource_close
 import me.him188.ani.app.ui.lang.settings_mediasource_retry
 import me.him188.ani.app.ui.lang.settings_update_checking
-import me.him188.ani.app.ui.lang.tv_cycani_error
-import me.him188.ani.app.ui.lang.tv_cycani_hint
-import me.him188.ani.app.ui.lang.tv_cycani_temporary
+import me.him188.ani.app.ui.lang.tv_site_login_error
+import me.him188.ani.app.ui.lang.tv_site_login_hint
+import me.him188.ani.app.ui.lang.tv_site_login_temporary
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun CycaniLoginDialog(dismiss: () -> Unit) {
+internal fun SiteLoginDialog(site: SiteLogin, dismiss: () -> Unit) {
     val context = LocalContext.current
-    var attempt by remember { mutableIntStateOf(0) }
-    var current by remember { mutableStateOf<CycaniBrowser?>(null) }
-    var message by remember { mutableStateOf(Lang.settings_update_checking) }
+    var attempt by remember(site) { mutableIntStateOf(0) }
+    var current by remember(site) { mutableStateOf<SiteLoginBrowser?>(null) }
+    var message by remember(site) { mutableStateOf(Lang.settings_update_checking) }
 
-    LaunchedEffect(attempt) {
+    LaunchedEffect(site, attempt) {
         message = Lang.settings_update_checking
         try {
-            val browser = AndroidCycaniLogin.open(context)
+            val browser = AndroidSiteLogins.open(context, site)
             val result = try {
                 current = browser
                 val first = withTimeoutOrNull(20_000L) { browser.awaitResult() }
                 if (first == SiteLoginState.SignedOut) {
-                    AndroidCycaniLogin.signedOut(context)
-                    message = Lang.tv_cycani_hint
+                    AndroidSiteLogins.signedOut(context, site)
+                    message = site.hint ?: Lang.tv_site_login_hint
                     // A user entering credentials or solving a challenge needs as much time as necessary.
                     browser.awaitResult(waitForLogin = true)
                 } else {
@@ -76,20 +76,20 @@ internal fun CycaniLoginDialog(dismiss: () -> Unit) {
                 browser.close()
             }
             if (result != SiteLoginState.Ready) {
-                message = Lang.tv_cycani_error
+                message = Lang.tv_site_login_error
                 return@LaunchedEffect
             }
             // A tab-local sign-in cannot be reused by the playback WebView.
             message = Lang.settings_update_checking
-            when (CycaniLogin.verify(interactive = true)) {
+            when (site.verify(interactive = true)) {
                 SiteLoginState.Ready -> dismiss()
-                SiteLoginState.SignedOut -> message = Lang.tv_cycani_temporary
-                else -> message = Lang.tv_cycani_error
+                SiteLoginState.SignedOut -> message = Lang.tv_site_login_temporary
+                else -> message = Lang.tv_site_login_error
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            message = Lang.tv_cycani_error
+            message = Lang.tv_site_login_error
         }
     }
 
@@ -100,7 +100,8 @@ internal fun CycaniLoginDialog(dismiss: () -> Unit) {
         Surface(Modifier.fillMaxSize()) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(message), Modifier.weight(1f))
+                    val text = if (message == Lang.tv_site_login_hint) stringResource(message, site.host) else stringResource(message)
+                    Text(text, Modifier.weight(1f))
                     Button(onClick = { attempt++ }) { Text(stringResource(Lang.settings_mediasource_retry)) }
                     Button(onClick = dismiss) { Text(stringResource(Lang.settings_mediasource_close)) }
                 }

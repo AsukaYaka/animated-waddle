@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.settings.tv
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import me.him188.ani.app.domain.mediasource.rule.SiteLogin
 import me.him188.ani.app.platform.Context
 
 /**
@@ -19,7 +20,7 @@ import me.him188.ani.app.platform.Context
  * 电视版 (ui-tv) 全给; 别的端没有的留默认 (null / 空), 用到它的项不显示 (控制台的二维码照样建, 由那一端换成自己的入口, 见 [TvQr.console]).
  */
 interface TvSettingsPlatform {
-    val cycaniLogin: (@Composable (dismiss: () -> Unit) -> Unit)? get() = null
+    val siteLogin: (@Composable (site: SiteLogin, dismiss: () -> Unit) -> Unit)? get() = null
 
     /** Web 控制台的地址; 没有控制台或没连局域网时为 null. */
     val consoleUrl: Flow<String?> get() = flowOf(null)
