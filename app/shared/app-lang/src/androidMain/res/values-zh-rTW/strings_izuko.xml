@@ -1509,8 +1509,8 @@
     <string name="tv_settings_danmaku_cache_none">不快取</string>
     <string name="tv_settings_danmaku_cache_collection">看「在看」的番時</string>
     <string name="tv_settings_danmaku_cache_media">快取影片時</string>
-    <string name="tv_settings_update_type_test">測試版</string>
-    <string name="tv_settings_update_type_test_description">測試版（版本號帶 alpha）與正式版都收，最早用到新功能，偶爾會有問題。</string>
+    <string name="tv_settings_update_type_test">CI 測試版</string>
+    <string name="tv_settings_update_type_test_description">僅接收主分支通過測試的 CI 建置。可與正式版或預發佈版同時安裝。</string>
     <string name="tv_settings_update_type_stable_description">只收正式版。</string>
     <string name="tv_settings_update_downloaded">已下載，按確定安裝</string>
     <string name="tv_settings_update_download_failed">下載失敗，按確定重試</string>
@@ -2986,7 +2986,7 @@
     <string name="tv_settings_ci_token_title">GitHub Token（CI 測試版）</string>
     <string name="tv_settings_ci_token_set">已設定</string>
     <string name="tv_settings_ci_token_not_set">未設定</string>
-    <string name="tv_settings_ci_token_desc_unset">下載 GitHub Actions 的每日建置（CI）安裝套件需要唯讀 Token。用手機掃右側 QR Code 在網頁控制台填寫，或按確定在本機輸入。</string>
+    <string name="tv_settings_ci_token_desc_unset">下載 GitHub Actions 的 CI 測試包需要唯讀 Token。用手機掃右側 QR Code 在網頁控制台填寫，或按確定在本機輸入。</string>
     <string name="tv_settings_ci_token_desc_set">已儲存用於下載 CI 測試版的 GitHub Token。按確定可修改。</string>
     <string name="tv_settings_ci_token_saved_toast">GitHub Token 已儲存</string>
     <string name="ci_token_dialog_title">設定 GitHub Token（下載 CI 測試版）</string>

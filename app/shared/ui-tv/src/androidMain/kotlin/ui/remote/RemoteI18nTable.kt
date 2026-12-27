@@ -1729,22 +1729,23 @@ private fun part17() = listOf(
 
 // CI 应用更新卡片 (Token 与通道)
 private fun ciUpdateTexts() = listOf(
-    RemoteText("每日构建（CI）", "Daily build (CI)", "每日建構（CI）", "每日建置（CI）"),
+    RemoteText("CI 测试版", "CI build", "CI 測試版", "CI 測試版"),
+    RemoteText("预发布", "Pre-release", "預發佈", "預發行"),
     RemoteText("正式版", "Stable", "正式版", "正式版"),
     RemoteText("GitHub Token", "GitHub Token", "GitHub Token", "GitHub Token"),
     RemoteText("已设置（{0}），粘贴新 Token 可覆盖", "Set ({0}) — paste a new token to replace", "已設定（{0}），貼上新 Token 可覆蓋", "已設定（{0}），貼上新 Token 可覆蓋"),
     RemoteText("粘贴 Token（github_pat_… 或 ghp_…）", "Paste token (github_pat_… or ghp_…)", "貼上 Token（github_pat_… 或 ghp_…）", "貼上 Token（github_pat_… 或 ghp_…）"),
     RemoteText("保存 Token", "Save token", "儲存 Token", "儲存 Token"),
     RemoteText("清除 Token", "Clear token", "清除 Token", "清除 Token"),
-    RemoteText("每日构建（CI）包存在 GitHub Actions 里，下载需要只读 Token（只需 Actions 读取或 public_repo 权限）。保存一次即可，之后电视自动更新和本网页通用。", "Daily (CI) builds are hosted on GitHub Actions and need a read-only token (Actions read or public_repo scope) to download. Saved once and shared with TV auto-update and this console.", "每日建構（CI）包存在 GitHub Actions 裡，下載需要唯讀 Token（只需 Actions 讀取或 public_repo 權限）。儲存一次即可，之後電視自動更新和本網頁通用。", "每日建置（CI）套件存放在 GitHub Actions，下載需要唯讀 Token（只需 Actions 讀取或 public_repo 權限）。儲存一次即可，之後電視自動更新和本網頁通用。"),
+    RemoteText("下载 CI 测试包需要 GitHub Token。请仅授予本仓库 Actions 读取权限，并在可信网络中填写。", "CI downloads require a GitHub token. Grant only Actions read access for this repository and use a trusted network.", "下載 CI 測試版需要 GitHub Token。請僅授予本倉庫 Actions 讀取權限，並在可信網絡中填寫。", "下載 CI 測試版需要 GitHub Token。請僅授予此儲存庫 Actions 讀取權限，並在可信任的網路中填寫。"),
     RemoteText("最新 CI 版本：{0}", "Latest CI version: {0}", "最新 CI 版本：{0}", "最新 CI 版本：{0}"),
     RemoteText("请先粘贴 GitHub Token", "Paste your GitHub token first", "請先貼上 GitHub Token", "請先貼上 GitHub Token"),
-    RemoteText("下载每日构建（CI）安装包需要先保存 GitHub Token：请在上方「GitHub Token」框里粘贴并点「保存」。", "Downloading daily (CI) packages requires a GitHub token: paste it in the GitHub Token box above and tap Save.", "下載每日建構（CI）安裝包需要先儲存 GitHub Token：請在上方「GitHub Token」框裡貼上並點「儲存」。", "下載每日建置（CI）安裝套件需要先儲存 GitHub Token：請在上方「GitHub Token」框裡貼上並點「儲存」。"),
+    RemoteText("下载 CI 测试包需要先保存 GitHub Token：请在上方「GitHub Token」框里粘贴并点「保存」。", "Downloading CI builds requires a GitHub token: paste it in the GitHub Token box above and tap Save.", "下載 CI 測試版需要先儲存 GitHub Token：請在上方「GitHub Token」框裡貼上並點「儲存」。", "下載 CI 測試版需要先儲存 GitHub Token：請在上方「GitHub Token」框裡貼上並點「儲存」。"),
     RemoteText("检查失败：{0}", "Check failed: {0}", "檢查失敗：{0}", "檢查失敗：{0}"),
     RemoteText("请先粘贴 GitHub Token，或勾选「清除已保存的 Token」", "Paste a GitHub token first, or choose to clear the saved token", "請先貼上 GitHub Token，或選擇清除已儲存的 Token", "請先貼上 GitHub Token，或選擇清除已儲存的 Token"),
     RemoteText("已清除 GitHub Token", "GitHub token cleared", "已清除 GitHub Token", "已清除 GitHub Token"),
     RemoteText("GitHub Token 已保存。现在可以直接点「检查更新」或「下载并安装」。", "GitHub token saved. You can now tap Check for updates or Download and install.", "GitHub Token 已儲存。現在可以直接點「檢查更新」或「下載並安裝」。", "GitHub Token 已儲存。現在可以直接點「檢查更新」或「下載並安裝」。"),
     RemoteText("未知的更新通道", "Unknown update channel", "未知的更新通道", "未知的更新通道"),
-    RemoteText("已切换到每日构建（CI）通道，点「检查更新」获取最新测试包", "Switched to daily (CI) channel. Tap Check for updates to get the latest test build", "已切換到每日建構（CI）通道，點「檢查更新」獲取最新測試包", "已切換到每日建置（CI）通道，點「檢查更新」取得最新測試版"),
+    RemoteText("已切换到预发布通道", "Switched to the pre-release channel", "已切換到預發佈通道", "已切換到預發行通道"),
     RemoteText("已切换到正式版通道", "Switched to the stable channel", "已切換到正式版通道", "已切換到正式版通道"),
 )

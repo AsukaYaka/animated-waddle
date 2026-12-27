@@ -30,20 +30,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
+import me.him188.ani.app.ui.foundation.okioSystemFileSystem
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.io.DEFAULT_BUFFER_SIZE
 import me.him188.ani.utils.io.SystemPath
+import me.him188.ani.utils.io.absolutePath
 import me.him188.ani.utils.io.bufferedSink
-import me.him188.ani.utils.io.bufferedSource
 import me.him188.ani.utils.io.delete
-import me.him188.ani.utils.io.name
-import me.him188.ani.utils.io.resolveSibling
 import me.him188.ani.utils.ktor.directLinkForLog
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
-import kotlin.concurrent.atomics.AtomicInt
+import okio.FileHandle
+import okio.Path.Companion.toPath
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
@@ -143,7 +144,7 @@ private suspend fun HttpClient.probeDownload(
             status == HttpStatusCode.PartialContent -> {
                 // Content-Range: bytes 0-0/<total>
                 val totalBytes = response.headers[HttpHeaders.ContentRange]
-                    ?.substringAfterLast('/')?.toLongOrNull()?.takeIf { it > 0 }
+                    ?.substringAfter("bytes 0-0/", "")?.toLongOrNull()?.takeIf { it > 0 }
                     ?: throw DownloadHttpException(status, "服务器返回的 Content-Range 没有文件大小")
                 DownloadProbe.RangeSupported(response.request.url.toString(), totalBytes)
             }
@@ -162,9 +163,7 @@ private suspend fun HttpClient.probeDownload(
     }
 }
 
-/**
- * 各块写入 [target] 旁的临时文件, 全部完成后按顺序拼接.
- */
+/** 每个连接只写自己负责的区间。所有分块共享一个文件，慢速存储上省去整包拼接的读写。 */
 @OptIn(ExperimentalAtomicApi::class)
 private suspend fun HttpClient.downloadChunks(
     url: String,
@@ -173,79 +172,81 @@ private suspend fun HttpClient.downloadChunks(
     configureRequest: HttpRequestBuilder.() -> Unit,
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
 ) {
-    val chunkCount = ((totalBytes + DOWNLOAD_CHUNK_BYTES - 1) / DOWNLOAD_CHUNK_BYTES).toInt()
-    val chunkFiles = List(chunkCount) { target.resolveSibling("${target.name}.part$it") }
-    logger.info { "Downloading ${directLinkForLog(url)} in $chunkCount chunks, total=$totalBytes, target=$target" }
-
     val progress = DownloadProgress(totalBytes, onProgress)
-    val nextChunk = AtomicInt(0)
+    val nextOffset = AtomicLong(0)
     try {
-        coroutineScope {
-            repeat(minOf(PARALLEL_DOWNLOAD_CONNECTIONS, chunkCount)) {
-                launch {
-                    while (true) {
-                        val index = nextChunk.fetchAndAdd(1)
-                        if (index >= chunkCount) break
-                        val start = index * DOWNLOAD_CHUNK_BYTES
-                        val range = start..<minOf(start + DOWNLOAD_CHUNK_BYTES, totalBytes)
-                        downloadChunk(url, range, chunkFiles[index], configureRequest, progress)
+        withContext(Dispatchers.IO_) {
+            val file = okioSystemFileSystem.openReadWrite(target.absolutePath.toPath())
+            try {
+                file.resize(0)
+                coroutineScope {
+                    repeat(PARALLEL_DOWNLOAD_CONNECTIONS) {
+                        launch {
+                            while (true) {
+                                val start = nextOffset.fetchAndAdd(DOWNLOAD_CHUNK_BYTES)
+                                if (start >= totalBytes) break
+                                val end = minOf(start + DOWNLOAD_CHUNK_BYTES, totalBytes)
+                                downloadChunk(url, start..<end, totalBytes, file, configureRequest, progress)
+                            }
+                        }
                     }
                 }
+            } finally {
+                file.close()
             }
         }
-        withContext(Dispatchers.IO_) {
-            target.bufferedSink().use { sink ->
-                for (chunk in chunkFiles) {
-                    chunk.bufferedSource().use { it.transferTo(sink) }
-                    // 边拼接边删除, 磁盘峰值占用约为文件大小加一块
-                    chunk.delete()
-                }
-            }
-        }
-    } finally {
-        chunkFiles.forEach { it.delete() }
+    } catch (e: Throwable) {
+        withContext(NonCancellable + Dispatchers.IO_) { target.delete() }
+        throw e
     }
     progress.complete()
 }
 
+/** 连接中断时从成功落盘的下一字节继续。每次响应的区间和总长度都必须与探测结果一致。 */
 private suspend fun HttpClient.downloadChunk(
     url: String,
     range: LongRange,
-    file: SystemPath,
+    totalBytes: Long,
+    file: FileHandle,
     configureRequest: HttpRequestBuilder.() -> Unit,
     progress: DownloadProgress,
 ) {
+    var offset = range.first
     var attempt = 1
-    while (true) {
-        var written = 0L
+    val buffer = ByteArray(64 * 1024)
+    while (offset <= range.last) {
+        val requested = "$offset-${range.last}"
         try {
             prepareGet(url) {
-                header(HttpHeaders.Range, "bytes=${range.first}-${range.last}")
+                header(HttpHeaders.Range, "bytes=$requested")
                 configureDownloadRequest()
                 configureRequest()
             }.execute { response ->
-                when {
-                    response.status == HttpStatusCode.PartialContent -> {}
-                    // 不读响应体: 服务器没按 Range 返回时响应体是整个文件
-                    response.status.isSuccess() -> throw DownloadHttpException(response.status, "服务器没有按 Range 返回分块")
-                    else -> throw response.toDownloadException()
+                if (response.status != HttpStatusCode.PartialContent) {
+                    if (!response.status.isSuccess()) throw response.toDownloadException()
+                    throw DownloadHttpException(response.status, "服务器没有按 Range 返回分块")
                 }
-                writeBody(response, file) { read ->
-                    written += read
+                if (response.headers[HttpHeaders.ContentRange] != "bytes $requested/$totalBytes") {
+                    throw DownloadHttpException(response.status, "下载分块范围不匹配")
+                }
+                val channel = response.bodyAsChannel()
+                while (true) {
+                    val read = channel.readAvailable(buffer)
+                    if (read == -1) break
+                    if (read > range.last - offset + 1) {
+                        throw DownloadHttpException(response.status, "下载分块过长")
+                    }
+                    file.write(offset, buffer, 0, read)
+                    offset += read
                     progress.add(read.toLong())
                 }
             }
-            val expected = range.last - range.first + 1
-            if (written != expected) {
-                throw IOException("分块 $range 应有 $expected 字节, 实际收到 $written 字节")
-            }
-            return
+            if (offset <= range.last) throw IOException("下载分块不完整")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            progress.add(-written)
-            if (attempt >= CHUNK_ATTEMPTS || !e.isRetryable()) throw e
-            logger.info(e) { "Chunk $range of ${directLinkForLog(url)} failed on attempt $attempt, retrying" }
+            if (offset > range.last || attempt >= CHUNK_ATTEMPTS || !e.isRetryable()) throw e
+            logger.info { "Retrying chunk at byte $offset after attempt $attempt" }
             delay(CHUNK_RETRY_DELAY * attempt)
             attempt++
         }
@@ -313,7 +314,7 @@ private class DownloadProgress(
     private val downloaded = AtomicLong(0)
 
     /**
-     * @param bytes 分块重试时为负数, 撤回失败的那次尝试已经计入的字节
+     * @param bytes 本次成功写入的字节数
      */
     fun add(bytes: Long) {
         val after = downloaded.addAndFetch(bytes)

@@ -186,7 +186,7 @@ bash scripts/gradle-lock.sh :app:android:compileDefaultPhoneDebugKotlin   # 上�
 
 产物:`app/android/build/outputs/apk/defaultTv/debug/android-default-tv-<abi>-debug.apk`。
 
-包名:正式版与 CI 兼容包的 `applicationId` 为 `io.github.asukayaka.animated.tv`(`applicationId` 为 `io.github.asukayaka.animated` + tv flavor 的 `applicationIdSuffix = ".tv"`),debug 默认后缀 `.debug2`。CI 和正式版的 `versionCode` 取 UTC 分钟时间戳。v1.0.3 与历史 CI 同签名，独立正式签名的配置及安装迁移见[打包说明](docs/contributing/building.md)。
+包名:正式版与预发布版的 `applicationId` 为 `io.github.asukayaka.animated.tv`(`applicationId` 为 `io.github.asukayaka.animated` + tv flavor 的 `applicationIdSuffix = ".tv"`),优化版 CI 测试包再加 `.ci` 后缀，debug 默认后缀 `.debug2`。CI、预发布和正式版的 `versionCode` 取 UTC 分钟时间戳。v1.0.3 与历史 CI 同签名，独立正式签名的配置及安装迁移见[打包说明](docs/contributing/building.md)。
 
 **`assembleDefaultDebug` / `compileDefaultDebugKotlin` 这些名字已经不存在**(Gradle 会报
 ambiguous),CI 与文档都必须写全变体名。

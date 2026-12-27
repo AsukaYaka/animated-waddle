@@ -4,26 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       build_release:
-        description: 'Build the optimized release variant as an artifact (no Release publishing)'
+        description: 'Build signed CI APKs on main. Other branches produce debug artifacts.'
         required: false
         default: true
         type: boolean
   push:
-    branches:
-      - main
-    paths-ignore:
-      - 'README.md'
-      - 'docs/**'
-      - 'FORK.md'
-      - 'AGENTS*.md'
+    branches: ['**']
 
 permissions:
   contents: read
   actions: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
@@ -31,7 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
-      ANDROID_TV_BUILD_VARIANT: ${{ (github.event_name == 'push' || inputs.build_release) && 'release' || 'debug' }}
+      ANDROID_TV_BUILD_VARIANT: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.build_release) && 'release' || 'debug' }}
+      DANDANPLAY_ENABLED: ${{ github.ref == 'refs/heads/main' && vars.DANDANPLAY_ENABLED != 'false' && (github.repository == 'AsukaYaka/animated-waddle' || vars.DANDANPLAY_ENABLED == 'true') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +39,9 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - uses: ./.github/actions/android6-native
+      - name: Install dandanplay bundle dependency
+        if: env.DANDANPLAY_ENABLED == 'true'
+        run: /usr/bin/python3 -m pip install --quiet --disable-pip-version-check --break-system-packages cryptography
       - name: Compute build version
         id: version
         env:
@@ -56,7 +50,7 @@ jobs:
           set -euo pipefail
           # CI 版本号是「下一个正式版」的预发布: 基础版本取最新 Release 的修订号 +1,
           # 高于当前最新正式版 (如 1.0.2), 低于下一个正式版 (如 1.0.3)。
-          latest_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          latest_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
           latest="${latest_tag#v}"
           if [[ ! "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Cannot determine a stable base version from the latest release"
@@ -76,20 +70,19 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
-          DANDANPLAY_ENABLED: ${{ vars.DANDANPLAY_ENABLED == 'true' }}
-          DANDANPLAY_APP_ID: ${{ vars.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_ID || '' }}
-          DANDANPLAY_APP_SECRET: ${{ vars.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_SECRET || '' }}
+          DANDANPLAY_APP_ID: ${{ env.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ env.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_SECRET || '' }}
           ANDROID6_TEST_KEYSTORE_BASE64: ${{ env.ANDROID_TV_BUILD_VARIANT == 'release' && secrets.ANDROID6_TEST_KEYSTORE_BASE64 || '' }}
           ANDROID6_TEST_KEYSTORE_PASSWORD: ${{ env.ANDROID_TV_BUILD_VARIANT == 'release' && secrets.ANDROID6_TEST_KEYSTORE_PASSWORD || '' }}
           ANDROID6_TEST_KEY_ALIAS: ${{ env.ANDROID_TV_BUILD_VARIANT == 'release' && secrets.ANDROID6_TEST_KEY_ALIAS || '' }}
           ANDROID6_TEST_KEY_PASSWORD: ${{ env.ANDROID_TV_BUILD_VARIANT == 'release' && secrets.ANDROID6_TEST_KEY_PASSWORD || '' }}
-          BANGUMI_OAUTH_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}
-          BANGUMI_OAUTH_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}
-          BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
-          BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
+          BANGUMI_OAUTH_CLIENT_ID: ${{ github.ref == 'refs/heads/main' && secrets.BANGUMI_OAUTH_CLIENT_ID || '' }}
+          BANGUMI_OAUTH_CLIENT_SECRET: ${{ github.ref == 'refs/heads/main' && secrets.BANGUMI_OAUTH_CLIENT_SECRET || '' }}
+          BANGUMI_OAUTH_RELAY_CLIENT_ID: ${{ github.ref == 'refs/heads/main' && secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID || '' }}
+          BANGUMI_OAUTH_RELAY_CLIENT_SECRET: ${{ github.ref == 'refs/heads/main' && secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET || '' }}
         run: bash scripts/android-tv-ci.sh
       - name: Verify dandanplay configuration
-        if: vars.DANDANPLAY_ENABLED == 'true'
+        if: env.DANDANPLAY_ENABLED == 'true'
         run: /usr/bin/python3 scripts/dandanplay-ci.py verify "app/android/build/outputs/apk/defaultTv/$ANDROID_TV_BUILD_VARIANT"
       - name: Verify TV packages and Android 6 native libraries
         env:
@@ -97,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           out="app/android/build/outputs/apk/defaultTv/$ANDROID_TV_BUILD_VARIANT"
-          bash scripts/verify-tv-apks.sh "$out" "$ANDROID_TV_BUILD_VARIANT" 23
+          bash scripts/verify-tv-apks.sh "$out" "$ANDROID_TV_BUILD_VARIANT" 23 ci
           python3 torrent/anitorrent/native/android6compat/build.py --verify-apks "$out"
       - name: Clean up signing configuration
         if: always()

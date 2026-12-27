@@ -8720,18 +8720,22 @@ private val UPDATE_SCRIPT = """
     var tokSet = !!d.ciTokenSet;
     var h = '<div class="card set-card"><div class="set-title">' + T('应用更新') + '</div>' +
       '<p class="upd-line">' + T('当前版本：{0}', esc(d.current)) + '</p>';
-    // 更新通道: 每日构建 (CI) 或 正式版
-    h += '<div class="seg upd-ch-seg" style="margin:10px 0">' +
-      '<button type="button" data-upd-ch="alpha" class="' + (ch === 'alpha' ? 'on' : '') + '">' + T('每日构建（CI）') + '</button>' +
-      '<button type="button" data-upd-ch="stable" class="' + (ch === 'stable' ? 'on' : '') + '">' + T('正式版') + '</button></div>';
-    // GitHub Token (CI 包下载需要): 密码框不回显明文, 只显示是否已设置与末 4 位
-    h += '<div class="upd-token-box"><label class="look-ld"><span>' + T('GitHub Token') + '</span>' +
-      '<input type="password" data-upd-token autocomplete="off" placeholder="' +
-      esc(tokSet ? T('已设置（{0}），粘贴新 Token 可覆盖', d.ciTokenHint || '') : T('粘贴 Token（github_pat_… 或 ghp_…）')) + '"></label>' +
-      '<div class="row" style="margin-top:6px">' +
-      '<button type="button" class="' + (tokSet ? 'ghost' : 'primary') + '" data-upd-tok="save">' + T('保存 Token') + '</button>' +
-      (tokSet ? '<button type="button" class="ghost" data-upd-tok="clear">' + T('清除 Token') + '</button>' : '') +
-      '</div><p class="hint">' + T('每日构建（CI）包存在 GitHub Actions 里，下载需要只读 Token（只需 Actions 读取或 public_repo 权限）。保存一次即可，之后电视自动更新和本网页通用。') + '</p></div>';
+    if (ch === 'alpha') {
+      h += '<p class="hint">' + T('CI 测试版') + '</p>';
+      // GitHub Token (CI 包下载需要): 密码框不回显明文, 只显示是否已设置与末 4 位
+      h += '<div class="upd-token-box"><label class="look-ld"><span>' + T('GitHub Token') + '</span>' +
+        '<input type="password" data-upd-token autocomplete="off" placeholder="' +
+        esc(tokSet ? T('已设置（{0}），粘贴新 Token 可覆盖', d.ciTokenHint || '') : T('粘贴 Token（github_pat_… 或 ghp_…）')) + '"></label>' +
+        '<div class="row" style="margin-top:6px">' +
+        '<button type="button" class="' + (tokSet ? 'ghost' : 'primary') + '" data-upd-tok="save">' + T('保存 Token') + '</button>' +
+        (tokSet ? '<button type="button" class="ghost" data-upd-tok="clear">' + T('清除 Token') + '</button>' : '') +
+        '</div><p class="hint">' + T('下载 CI 测试包需要 GitHub Token。请仅授予本仓库 Actions 读取权限，并在可信网络中填写。') + '</p></div>';
+    } else {
+      var chDisabled = busy || d.checking ? ' disabled' : '';
+      h += '<div class="seg upd-ch-seg" style="margin:10px 0">' +
+        '<button type="button" data-upd-ch="stable" class="' + (ch === 'stable' ? 'on' : '') + '"' + chDisabled + '>' + T('正式版') + '</button>' +
+        '<button type="button" data-upd-ch="beta" class="' + (ch === 'beta' ? 'on' : '') + '"' + chDisabled + '>' + T('预发布') + '</button></div>';
+    }
     // 上次安装的结果: 开始上传新的就不再显示 (服务端在上传收齐、开始安装时才清掉它)
     if (d.last && !up) h += '<p class="upd-line ' + (d.last.ok ? 'upd-ok' : 'upd-bad') + '">' + esc(d.last.text) + '</p>';
     // GitHub 连不上时电视逐个试镜像 (每个最长 20 秒), 服务端给「GitHub 连不上，正在查镜像 2/4」

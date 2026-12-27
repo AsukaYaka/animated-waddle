@@ -55,6 +55,8 @@ import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.data.models.preference.VideoEnhancementDefaultMode
 import me.him188.ani.app.data.models.preference.platformMaxPlaybackSpeed
 import me.him188.ani.app.data.models.preference.withinPlaybackSpeedCap
+import me.him188.ani.app.data.models.preference.UpdateChannels
+import me.him188.ani.app.data.models.preference.effectiveReleaseClass
 import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.getIcon
@@ -554,8 +556,8 @@ fun SettingsScope.SoftwareUpdateGroup(
         )
         HorizontalDividerItem()
         DropdownItem(
-            selected = { updateSettings.releaseClass },
-            values = { ReleaseClass.enabledEntries },
+            selected = { updateSettings.effectiveReleaseClass },
+            values = { UpdateChannels.current.available },
             itemText = {
                 when (it) {
                     ReleaseClass.ALPHA -> Text(stringResource(Lang.settings_update_type_alpha))

@@ -20,7 +20,6 @@ import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -114,21 +113,18 @@ class CiUpdateChecker(
         // A manual debug workflow must not hide the latest successful main build.
         val path = "actions/workflows/$CI_WORKFLOW_FILE_NAME/runs?branch=main&event=push&status=success&per_page=1"
         val run = getJson<CiWorkflowRuns>(path).workflowRuns.firstOrNull() ?: return null
+        // 版本最后一段是 Actions run ID。已安装本次构建时无需查询附件。
+        if (currentVersion.removeSuffix("-tv").matches(CI_VERSION) &&
+            currentVersion.removeSuffix("-tv").substringAfterLast('.').toLongOrNull() == run.id
+        ) return null
         val artifacts = getJson<CiArtifacts>("actions/runs/${run.id}/artifacts?per_page=100")
         val selected = selectCiArtifact(artifacts.artifacts, supportedAbis) ?: return null
         if (!isCiNewer(selected.version, currentVersion)) return null
         val digest = checkNotNull(githubSha256(selected.artifact.digest)) { "GitHub 没有提供可验证的 CI 包 SHA-256" }
         val archiveUrl = Url(selected.artifact.archiveDownloadUrl)
         check(archiveUrl.isCiArchive(repository)) { "Unexpected GitHub artifact URL" }
-        val commit = try {
-            getJson<CiCommit>("commits/${run.headSha}")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
         val runUrl = "https://github.com/$repository/actions/runs/${run.id}"
-        val summary = commit?.commit?.message?.lineSequence()?.firstOrNull().orEmpty().ifBlank { "CI 测试构建" }
+        val summary = run.headCommit?.message?.lineSequence()?.firstOrNull().orEmpty().ifBlank { "CI 测试构建" }
         val body = "## 本次更新\n\n" +
             "- $summary\n" +
             "- 这是 GitHub Actions 测试包，安装前请备份重要数据。\n\n" +
@@ -160,6 +156,7 @@ class CiUpdateChecker(
     }
 
     private companion object {
+        private val CI_VERSION = Regex("""[0-9]+\.[0-9]+\.[0-9]+-alpha[0-9]{8}\.[0-9]+""")
         private val json = Json { ignoreUnknownKeys = true }
     }
 }
@@ -171,6 +168,7 @@ class CiUpdateChecker(
 @Serializable private data class CiWorkflowRun(
     val id: Long,
     @SerialName("head_sha") val headSha: String,
+    @SerialName("head_commit") val headCommit: CiCommitDetail? = null,
     @SerialName("created_at") val createdAt: String? = null,
 )
 
@@ -184,8 +182,7 @@ internal data class GitHubCiArtifact(
     val digest: String? = null,
 )
 
-@Serializable private data class CiCommit(val commit: CiCommitDetail)
-@Serializable private data class CiCommitDetail(val message: String = "")
+@Serializable private data class CiCommitDetail(val message: String? = null)
 
 internal fun ciArtifactUrl(artifact: GitHubCiArtifact, runUrl: String): String = URLBuilder(artifact.archiveDownloadUrl).apply {
     parameters["name"] = artifact.name

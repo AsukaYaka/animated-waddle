@@ -33,7 +33,7 @@
 
 Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支持 API 23，针对老系统修复了繁简转换导致的选源卡住、BT 原生库加载失败和播放器有声无画面等问题。具体改动见 [1.0.3 更新记录](docs/releases/v1.0.3.md)。
 
-应用使用独立包名 `io.github.asukayaka.animated.tv`，更新来自本仓库。默认使用正式版。想测试最新修复，可以在「设置 → 软件更新」切换构建通道，或登录 GitHub 下载 [Actions 测试包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)。从 Actions 下载时，打开成功的运行记录，在 **Artifacts** 里选对应架构，解压 ZIP 后安装 APK。主分支优化版 CI 沿用 1.0.3 的签名和包名。正式版切换到独立签名后，Android 6 无法跨签名覆盖安装。请先阅读[备份和签名迁移说明](docs/contributing/building.md)。
+正式版与预发布版共用包名 `io.github.asukayaka.animated.tv` 和独立正式签名，更新来自本仓库。预发布版用于提前验证修复，版本号形如 `1.0.4-beta.1`；CI 测试包使用独立包名 `io.github.asukayaka.animated.tv.ci`，可与正式版同时安装。CI 在每次推送后自动构建，预发布与正式发布只能在 Actions 里手动触发。从 Actions 下载时，打开成功的运行记录，在 **Artifacts** 里选对应架构，解压 ZIP 后安装 APK。请先阅读[构建、签名与安装迁移说明](docs/contributing/building.md#android-tv-构建与签名)。
 
 ## 安装
 
@@ -56,9 +56,7 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 
 ## 数据源和弹幕
 
-### 为什么只有几个 CSS 源？
-
-**应用没有把 CSS 源限制在 6 个。** 新安装默认启用 BT 订阅和[混合订阅](https://github.com/weixianweide/sources)。以 2026 年 12 月 26 日的混合订阅为例，18 项里有 5 个 CSS 网页抓取源，其余是网盘、规则、JSON 接口和 RSS。订阅会更新，实际数量也会变。
+### 为什么只有几个源？
 
 在 Web 控制台里，「数据源 → 订阅」显示订阅文件里的条目总数，「数据源 → 列表」显示电视保存的源。播放器只显示当前剧集搜到的候选。
 
@@ -72,7 +70,7 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 
 在 Web 控制台的「播放器 → 弹幕」导入本地 XML 或 JSON 文件，或在「设置 → 播放与弹幕」添加可信的兼容服务器。匹配弹幕时，服务器会收到番名和集数。
 
-**本仓库的构建默认关闭[弹弹play 官方接口](https://doc.dandanplay.com/open/)。** 接入需要弹弹play 对 Animated 的应用授权。项目的开源许可证不包含上游应用的 API 凭据使用权。登录 Bangumi 不影响这项权限。
+本仓库的构建默认启用[弹弹play 官方接口](https://doc.dandanplay.com/open/)，使用 Animated 自己的应用凭据。也可以在播放器的弹幕源里关闭它，或改用本地导入与自建兼容服务器。应用凭据随包分发，仅用于按需搜索作品、匹配分集和读取弹幕，不提供 API 转发或镜像。
 
 ## 界面预览
 
@@ -110,7 +108,7 @@ git clone https://github.com/AsukaYaka/animated-waddle.git
 cd animated-waddle
 ```
 
-在仓库根目录的 `local.properties` 中设置 SDK 路径。更新仓库与文件名前缀已在 [gradle.properties](gradle.properties) 中配置。需要弹弹play 功能时，按[构建文档](docs/contributing/building.md#弹弹play)配置自己的应用凭据。
+在仓库根目录的 `local.properties` 中设置 SDK 路径。更新仓库与文件名前缀已在 [gradle.properties](gradle.properties) 中配置。使用弹弹play 功能时，按[构建文档](docs/contributing/building.md#弹弹play)配置自己的应用凭据。
 
 ```properties
 sdk.dir=/path/to/android-sdk

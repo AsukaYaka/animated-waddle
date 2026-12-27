@@ -9,6 +9,7 @@ package me.him188.ani.app.ui.update
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.app.platform.currentAniBuildConfig
@@ -51,6 +53,7 @@ class CiArtifactFileDownloader(
     override val stage: StateFlow<FileDownloadStage?> = _stage.asStateFlow()
 
     override suspend fun download(packages: List<DownloadPackage>, saveDir: SystemPath): SystemPath? {
+        if (!downloadLock.tryLock()) return null
         _state.value = FileDownloaderState.Downloading
         _progress.value = 0f
         try {
@@ -78,6 +81,10 @@ class CiArtifactFileDownloader(
                     downloadToFile(
                         endpoint, archive,
                         configureRequest = {
+                            timeout {
+                                connectTimeoutMillis = 10_000
+                                socketTimeoutMillis = 20_000
+                            }
                             val target = url.build()
                             require(target.protocol == URLProtocol.HTTPS) { "Insecure CI artifact redirect" }
                             if (target.isCiArchive(repository) && target.encodedPath == api.encodedPath) {
@@ -119,6 +126,12 @@ class CiArtifactFileDownloader(
             throw e
         } finally {
             _stage.value = null
+            downloadLock.unlock()
         }
+    }
+
+    private companion object {
+        // 电视和网页控制台分别创建下载器，两者共用同一个更新目录。
+        val downloadLock = Mutex()
     }
 }

@@ -98,9 +98,10 @@ def git_commit_bullets(previous_tag: str | None) -> str:
 def build_download_section(tag: str, repo: str) -> str:
     ver = tag.removeprefix("v")
     base = f"https://github.com/{repo}/releases/download/{tag}/animated-{ver}"
+    channel = "预发布版" if "-beta." in ver else "正式版"
     return f"""## 下载
 
-Android TV 正式版安装包（应用 ID `io.github.asukayaka.animated.tv`，Android 6.0 及以上）：
+Android TV {channel}安装包（应用 ID `io.github.asukayaka.animated.tv`，Android 6.0 及以上）：
 
 | 安装包 | 适用设备 | 下载 |
 | --- | --- | --- |

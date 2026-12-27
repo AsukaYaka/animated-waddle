@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.preference.ProxyConfig
+import me.him188.ani.app.data.models.preference.UpdateChannels
+import me.him188.ani.app.data.models.preference.effectiveReleaseClass
 import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
@@ -103,6 +105,8 @@ import me.him188.ani.app.ui.lang.settings_update_new_version
 import me.him188.ani.app.ui.lang.settings_update_popup_downloading
 import me.him188.ani.app.ui.lang.settings_update_popup_installing
 import me.him188.ani.app.ui.lang.settings_update_type
+import me.him188.ani.app.ui.lang.settings_update_type_beta
+import me.him188.ani.app.ui.lang.settings_update_type_beta_short
 import me.him188.ani.app.ui.lang.settings_update_type_stable_short
 import me.him188.ani.app.ui.lang.settings_update_up_to_date
 import me.him188.ani.app.ui.lang.settings_update_view_changelog
@@ -540,7 +544,7 @@ internal fun TvSettingsItemsBuilder.updateItems() {
         env.show(TvSettingsOverlay.Dialog { dismiss -> page(dismiss) })
     }
     val checked = TvAppSettingKeys.updateChecked
-    fun TvSettingsValues.checked() = this[checked]?.isFor(this[update]?.releaseClass) == true
+    fun TvSettingsValues.checked() = this[checked]?.isFor(this[update]?.effectiveReleaseClass) == true
     action(
         Lang.settings_update_check, keys = listOf(presentation, update, checked),
         value = { v -> v[presentation]?.let { updateStatus(it, v.checked()) } },
@@ -549,7 +553,7 @@ internal fun TvSettingsItemsBuilder.updateItems() {
         val p = v[presentation] ?: return@action emptyList()
         val step = tvUpdateRowStep(p, v.checked())
         if (step == TvUpdateRowStep.None) return@action emptyList()
-        val releaseClass = v[update]?.releaseClass
+        val releaseClass = v[update]?.effectiveReleaseClass
         listOf(TvSettingsEdit.Run { env -> onUpdateRowClicked(env, p, step, releaseClass) })
     }
     toggle(
@@ -562,18 +566,29 @@ internal fun TvSettingsItemsBuilder.updateItems() {
         read = { it.autoDownloadUpdate },
         write = { copy(autoDownloadUpdate = it) },
     )
-    // 本项目只发测试版 (版本号带 alpha, 归为 ALPHA) 与正式版: 两档. 以前选过 BETA / RC 的按正式版显示 (不发 beta, 两者收到的一样)
-    choice(
-        update, Lang.settings_update_type,
-        options = { listOf(ReleaseClass.ALPHA, ReleaseClass.STABLE) },
-        label = { if (it == ReleaseClass.ALPHA) tvText(Lang.tv_settings_update_type_test) else tvText(Lang.settings_update_type_stable_short) },
-        read = { if (it.releaseClass == ReleaseClass.ALPHA) ReleaseClass.ALPHA else ReleaseClass.STABLE },
-        write = { copy(releaseClass = it) },
-        optionDescription = {
-            if (it == ReleaseClass.ALPHA) tvText(Lang.tv_settings_update_type_test_description)
-            else tvText(Lang.tv_settings_update_type_stable_description)
-        },
-    )
+    if (currentAniBuildConfig.isCiBuild) {
+        action(
+            Lang.settings_update_type,
+            value = { tvText(Lang.tv_settings_update_type_test) },
+            details = { tvText(Lang.tv_settings_update_type_test_description) },
+        ) { emptyList() }
+        ciTokenItem()
+    } else {
+        choice(
+            update, Lang.settings_update_type,
+            options = { UpdateChannels.current.available },
+            label = { tvText(if (it == ReleaseClass.BETA) Lang.settings_update_type_beta_short else Lang.settings_update_type_stable_short) },
+            read = { it.effectiveReleaseClass },
+            write = { copy(releaseClass = it) },
+            optionDescription = {
+                tvText(if (it == ReleaseClass.BETA) Lang.settings_update_type_beta else Lang.tv_settings_update_type_stable_description)
+            },
+        )
+        link(Lang.settings_update_view_changelog) { AniHelperDestination.RELEASE_PREFIX + currentAniBuildConfig.versionName }
+    }
+}
+
+private fun TvSettingsItemsBuilder.ciTokenItem() {
     val ciTokenPresent = TvAppSettingKeys.ciTokenPresent
     val consoleUrl = TvSettingKeys.consoleUrl
     action(
@@ -610,7 +625,6 @@ internal fun TvSettingsItemsBuilder.updateItems() {
             },
         )
     }
-    link(Lang.settings_update_view_changelog) { AniHelperDestination.RELEASE_PREFIX + currentAniBuildConfig.versionName }
 }
 
 /** [checked]: 这次进设置后按此刻的更新类型查成过; 没有时不写查到什么 (那是别的时候、也许是另一个更新类型查到的). */

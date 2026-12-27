@@ -11,6 +11,7 @@ package=io.github.asukayaka.animated.tv
 case "$variant" in
   debug) package+=.debug2 ;;
   release)
+    if [[ "${4:-}" == ci ]]; then package+=.ci; fi
     expected=${EXPECTED_CERT_SHA256:?missing expected signer certificate digest}
     expected=${expected//:/}
     [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::Invalid signer certificate fingerprint"; exit 1; }

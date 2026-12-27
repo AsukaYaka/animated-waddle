@@ -12,4 +12,4 @@ package me.him188.ani.app.ui.foundation
 import okio.FileSystem
 
 /** 本机文件系统: okio 只在 JVM 与 native 上有 [FileSystem.SYSTEM], 不在公共 API 里, 经这里拿. */
-internal expect val okioSystemFileSystem: FileSystem
+expect val okioSystemFileSystem: FileSystem

@@ -21,7 +21,7 @@ internal actual suspend fun extractApkFromArtifact(archive: SystemPath, target: 
             val entry = entries.single()
             require(File(entry.name).name == entry.name) { "Unexpected nested APK path" }
             zip.getInputStream(entry).use { input ->
-                target.toFile().outputStream().use { output -> input.copyTo(output) }
+                target.toFile().outputStream().use { output -> input.copyTo(output, 64 * 1024) }
             }
         }
     }

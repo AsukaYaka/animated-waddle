@@ -43,12 +43,11 @@ class CiUpdateCheckerNetworkTest {
                     assertEquals("main", request.url.parameters["branch"])
                     assertEquals("push", request.url.parameters["event"])
                     assertEquals("success", request.url.parameters["status"])
-                    respond("""{"workflow_runs":[{"id":$runId,"head_sha":"$sha","created_at":"2026-12-23T13:30:10Z"}]}""")
+                    respond("""{"workflow_runs":[{"id":$runId,"head_sha":"$sha","head_commit":{"message":"Fix CI"},"created_at":"2026-12-23T13:30:10Z"}]}""")
                 }
                 request.url.encodedPath.endsWith("/artifacts") -> respond(
                     """{"artifacts":[{"name":"$name","archive_download_url":"$source","expired":false,"digest":"$checksum"}]}""",
                 )
-                request.url.encodedPath.endsWith("/commits/$sha") -> respond("""{"commit":{"message":"Fix CI"}}""")
                 else -> respondError(HttpStatusCode.NotFound)
             }
         }
@@ -64,7 +63,8 @@ class CiUpdateCheckerNetworkTest {
         assertEquals(version, result.name)
         assertEquals(digest, result.sha256ByFileName["$name.zip"])
         assertTrue(result.downloadUrlAlternatives.single().startsWith("$archive?"))
-        assertEquals(3, requested.size)
+        assertEquals(2, requested.size)
+        assertTrue(result.changelogs.single().changes.contains("Fix CI"))
         assertTrue(requested.all { it.startsWith("https://api.github.com/repos/$repo/") })
     }
 
@@ -87,7 +87,7 @@ class CiUpdateCheckerNetworkTest {
 
     @Test
     fun `latest CI equal to installed version is not offered`() = runTest {
-        assertNull(checker().checkLatestVersion(version))
-        assertEquals(2, requested.size)
+        assertNull(checker().checkLatestVersion("$version-tv"))
+        assertEquals(1, requested.size)
     }
 }

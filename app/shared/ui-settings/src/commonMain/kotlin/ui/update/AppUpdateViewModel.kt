@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
+import me.him188.ani.app.data.models.preference.effectiveReleaseClass
 import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.data.repository.RepositoryNetworkException
 import me.him188.ani.app.data.repository.user.SettingsRepository
@@ -231,13 +232,13 @@ open class AppUpdateViewModel(
                 }
                 logger.info { "Checking latest version, updateSettings=${updateSettings}" }
 
-                val found = if (updateSettings.releaseClass == ReleaseClass.ALPHA) {
+                val found = if (updateSettings.effectiveReleaseClass == ReleaseClass.ALPHA) {
                     ciUpdateSupport.checker().checkLatestVersion(
                         onProgress = { checkProgressFlow.value = it },
                     )
                 } else {
                     updateChecker.checkLatestVersion(
-                        updateSettings.releaseClass,
+                        updateSettings.effectiveReleaseClass,
                         onProgress = { checkProgressFlow.value = it },
                     )
                 }

@@ -11,4 +11,4 @@ package me.him188.ani.app.ui.foundation
 
 import okio.FileSystem
 
-internal actual val okioSystemFileSystem: FileSystem get() = FileSystem.SYSTEM
+actual val okioSystemFileSystem: FileSystem get() = FileSystem.SYSTEM

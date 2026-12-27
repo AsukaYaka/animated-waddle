@@ -10,14 +10,14 @@ from xml.etree import ElementTree
 SUITES = {
     "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest"],
     "app/shared/app-data": [
-        "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",
+        "UpdateChannelsTest", "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",
         "DanmakuExtraSourcesTest", "MediaSourceSubscriptionUpdaterTest", "BundledSubscriptionsTest",
         "ChineseSimplifierTest", "GitHubDownloadMirrorsTest", "TvPairingBookTest",
         "TvRemoteNearbyTest", "TvRemoteConsoleTest", "SettingsBackupFromDeviceTest",
     ],
     "danmaku/dandanplay": ["DandanplaySigningClockTest"],
     "app/shared/ui-settings": [
-        "CiUpdateCheckerTest", "CiUpdateCheckerNetworkTest", "CiArtifactArchiveTest",
+        "ParallelDownloadTest", "CiUpdateCheckerTest", "CiUpdateCheckerNetworkTest", "CiArtifactArchiveTest",
         "UpdateCheckerLegacyReleaseSelectionTest", "VersionComparisonTest", "UpdateIntegrityTest",
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],

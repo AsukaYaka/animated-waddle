@@ -143,7 +143,7 @@ internal object RemoteDeviceMigration {
         logger.info { "Device migration: exporting the database of user profile $id ($length bytes)" }
         return LanHttpResponse(200, "OK", "application/octet-stream", length) { output ->
             try {
-                file.inputStream().use { it.copyTo(output, BUFFER_SIZE) }
+                file.inputStream().use { it.copyTo(output, 64 * 1024) }
             } finally {
                 file.delete()
             }

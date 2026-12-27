@@ -134,4 +134,30 @@ class UpdateCheckerLegacyReleaseSelectionTest {
         assertNull(asset.copy(digest = "sha256:" + "x".repeat(64)).sha256)
         assertEquals("ab".repeat(32), asset.copy(digest = "sha256:" + "AB".repeat(32)).sha256)
     }
+
+    @Test
+    fun `beta selects the highest preview and then the matching stable release`() {
+        fun published(version: String) = GitHubRelease(
+            tagName = "v$version",
+            prerelease = '-' in version,
+            assets = releaseApkAssets(version),
+        )
+        fun select(releases: List<GitHubRelease>, channel: ReleaseClass, current: String = "1.0.3-tv") =
+            selectUsableRelease(
+                releases, current, channel, "animated", listOf("armeabi-v7a"),
+                legacy = true, isNewer = ::isAppVersionNewer,
+            )?.first?.tagName
+
+        val previews = listOf(
+            published("1.0.4-beta.2"), published("1.0.5-alpha20261224.000000000001"),
+            published("1.0.4-beta.11").copy(draft = true), published("1.0.4-beta.10"),
+        )
+        assertNull(select(previews, ReleaseClass.STABLE))
+        assertEquals("v1.0.4-beta.10", select(previews, ReleaseClass.BETA))
+        val released = previews + published("1.0.4")
+        for (channel in listOf(ReleaseClass.STABLE, ReleaseClass.BETA)) {
+            assertEquals("v1.0.4", select(released, channel, "1.0.4-beta.10-tv"))
+            assertNull(select(released, channel, "1.0.4-tv"))
+        }
+    }
 }

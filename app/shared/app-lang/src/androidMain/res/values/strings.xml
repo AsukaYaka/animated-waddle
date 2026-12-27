@@ -352,11 +352,11 @@
     <string name="settings_update_auto_check">Check for updates automatically</string>
     <string name="settings_update_auto_check_description">Only shows an update icon, no automatic download</string>
     <string name="settings_update_type">Update type</string>
-    <string name="settings_update_type_alpha">Daily builds (earliest access to new features)</string>
-    <string name="settings_update_type_beta">Beta (new features with some stability)</string>
+    <string name="settings_update_type_alpha">CI builds from Actions only</string>
+    <string name="settings_update_type_beta">Pre-release (beta and stable releases)</string>
     <string name="settings_update_type_stable">Stable (most stable)</string>
-    <string name="settings_update_type_alpha_short">Daily build</string>
-    <string name="settings_update_type_beta_short">Beta</string>
+    <string name="settings_update_type_alpha_short">CI build</string>
+    <string name="settings_update_type_beta_short">Pre-release</string>
     <string name="settings_update_type_stable_short">Stable</string>
     <string name="settings_update_in_app_download">In-app download</string>
     <string name="settings_update_in_app_download_enabled">Skip the step of opening a browser</string>

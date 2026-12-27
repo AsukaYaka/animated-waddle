@@ -126,7 +126,7 @@ internal fun isUpdateCandidate(
  * **必须一路往下找, 不能只看最上面那个**: 最新的 release 里未必有能装的包 —— 老设备遇到不出兼容包的
  * 版本, 或者排在最上面的是别的版本线的 release. 只看第一个的话这些情况一律表现为"没有更新".
  *
- * [releases] 按 tag 所指提交的时间倒序 (GitHub API 的默认顺序), 所以第一个满足条件的就是最新的可用版本.
+ * 同一提交可先后发布多个 Beta 与正式版，按版本号倒序选取可安装的最高版本。
  *
  * @param abis 设备的完整 ABI 列表, 见 [pickInstallableApks]; `null` = 非 Android, 不按 ABI 挑
  * @param legacy 低于正式包 minSdk 的设备只能装兼容包, 见 [LEGACY_APK_MARKER]
@@ -147,10 +147,12 @@ internal fun selectUsableRelease(
     .filter { !it.draft }
     .filter { release ->
         when (releaseClass) {
-            ReleaseClass.STABLE -> !release.prerelease
-            else -> true // BETA / ALPHA / RC: include prerelease
+            ReleaseClass.STABLE -> !release.prerelease && '-' !in release.tagName
+            ReleaseClass.BETA -> if (release.prerelease) BETA_TAG.matches(release.tagName) else '-' !in release.tagName
+            else -> true
         }
     }
+    .sortedWith { a, b -> compareAppVersions(b.tagName, a.tagName) }
     .mapNotNull { release ->
         val candidate = release.tagName.removePrefix("v")
         if (!isUpdateCandidate(candidate, currentVersion, isNewer)) return@mapNotNull null
@@ -173,6 +175,7 @@ internal fun selectUsableRelease(
     }
     .firstOrNull()
 
+private val BETA_TAG = Regex("""v?\d+\.\d+\.\d+-beta\.[1-9]\d*""")
 private val TAG_IN_RELEASE_URL = Regex("""/releases/tag/v?([^/?#]+)""")
 
 /** 全架构包的文件名标记 (见 ReleaseArtifactNames); 任何设备都装得上, 作为 ABI 匹配不到时的兜底. */
@@ -325,7 +328,6 @@ class UpdateChecker(
         val (latest, packages) = selectUsableRelease(
             releases = releases,
             currentVersion = currentVersion,
-            // 测试包不再通过 GitHub Release 发布；更新检查按用户选择的通道（默认正式版）进行。
             releaseClass = releaseClass,
             assetPrefix = currentAniBuildConfig.updateAssetPrefix,
             abis = android?.supportedAbis,

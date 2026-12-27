@@ -58,18 +58,33 @@ internal object ChineseSimplifier {
         "𬒗𫀓𫀌𥞦䅪𫞷𫀮𥧂𥩺𫁳𫂖𫁺𥱔𥭉𫁱𥮋𫂿𥹥𥺇𫄝𦈈𫄦𦈒𦈗𫄯𫄪𫄵𫟇𫅥𫅼𡳒𫆝𫞅𫆫𣍨𦟗𫇘䑽𦨩𫇪𦶻𧌥𫊹𧒭𧉐䘞䙊䘛𫌋𧝧𫌫𫌬𫍞𫍟𫍭䜥𫍶𫍺𫍼𫍾𫍐𧳕䞌𧹓䞎𪠀𫎨𪥠𫎸𫏌𨀱𨁴𫏕𧿈𨅫𫏨𫏞𫏑𨂺𨄄䢀䢁𨐆䢂𫐍𫐔𫐋𨐉𨐇𨐊𫟫𫟬𨡙𨡺𨟳𨠨𨤰𨱀𫓫䦀𬭊䦁𫟽𨱊𬭛𫓼𫓿𫟾𫓮𨱐𫔏𬭶𬭳𫔑𫔐𨱕𫔒䥿𫔓𫔉𫓳𫔕𫔃𫔖𨸁𨸀𨸅𫔲𨸆𨸇𨸉𨸊𨸌𨸋𨸎𫔽𨸘𫕚𫕨𫖑𩏾𫖓𫖖𩏽𫃗𫖪𫖭𩖕𫖵𫖷𫖴𫠇𩙦𫗈𫗉𩙩𩙭𩙨𩙬𩙰𩟿𩠀𫗡𩠁𩠂𫗤𫗨𩠃𩠉𩠆𩠊𩠋𫗳𩠎𩠏䭪𩠅𫗚𩠠𩡖𩧦𩧬𩧵𩧳𩧮𩧶䯃𩧸𩧻𩧼𩧩𩨆𩨉𩨅𩨋𩨍𩧱𩨌𫠌𩨐" +
         "𩬣𫙂𩯒𩬤𩰰𩲒𩴌𫠏𩽺𩽻𫚎䲞𩽿𩽽𩾄𩾅𫚝𫚟𩾆𫚨𫚩𫚘𫚬𩾎𫠖𫛠𪉄𫛧𪉅𪉋𪉉𪉌𪉎𪉐𪉏𫛻𫛹𪉔𪉒𫜂𫛾𪉕𱊜𫜊𫧮𫜓𫜕𫜟𪔭𪚏𪚐𫜯𠛾𣶭𫓷𫜫𰻝"
 
-    private val table: HashMap<Char, Char> by lazy {
-        HashMap<Char, Char>(TRAD_LOOKUP.length * 2).also { map ->
-            for (i in TRAD_LOOKUP.indices) {
-                map[TRAD_LOOKUP[i]] = SIMP_LOOKUP[i]
+    // 字表按 Unicode 码点一一对应。两侧的补充平面字符数量不同，不能用相同的 UTF-16 下标。
+    private fun String.characterAt(index: Int): String {
+        val pair = this[index].isHighSurrogate() && getOrNull(index + 1)?.isLowSurrogate() == true
+        return substring(index, index + if (pair) 2 else 1)
+    }
+
+    private val table by lazy {
+        buildMap(TRAD_LOOKUP.length) {
+            var source = 0
+            var target = 0
+            while (source < TRAD_LOOKUP.length) {
+                val from = TRAD_LOOKUP.characterAt(source)
+                val to = SIMP_LOOKUP.characterAt(target)
+                put(from, to)
+                source += from.length
+                target += to.length
             }
+            check(target == SIMP_LOOKUP.length)
         }
     }
 
-    fun simplify(text: String): String {
-        if (text.isEmpty()) return text
-        return buildString(text.length) {
-            for (ch in text) append(table[ch] ?: ch)
+    fun simplify(text: String): String = buildString(text.length) {
+        var index = 0
+        while (index < text.length) {
+            val character = text.characterAt(index)
+            append(table[character] ?: character)
+            index += character.length
         }
     }
 }

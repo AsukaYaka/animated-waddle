@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -46,9 +47,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
+import me.him188.ani.app.data.models.preference.UpdateChannels
+import me.him188.ani.app.data.models.preference.effectiveReleaseClass
 import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.ui.update.AppCiUpdateSupport
-import me.him188.ani.app.ui.update.CiUpdateChecker
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.get
@@ -336,7 +338,7 @@ internal actual object RemoteAppUpdate {
             }
             put("checked", checked)
             put("channel", currentChannelName())
-            val tok = currentCiToken()
+            val tok = if (cachedChannelName == "alpha") cachedCiToken else ""
             put("ciTokenSet", tok.isNotEmpty())
             put("ciTokenHint", if (tok.length > 4) "…" + tok.takeLast(4) else if (tok.isNotEmpty()) "已设置" else "")
             checkError?.let { put("checkError", it) }
@@ -472,13 +474,13 @@ internal actual object RemoteAppUpdate {
         scope.launch {
             try {
                 val koin = KoinPlatform.getKoin()
-                val releaseClass = koin.get<SettingsRepository>().updateSettings.flow.first().releaseClass
+                val releaseClass = koin.get<SettingsRepository>().updateSettings.flow.first().effectiveReleaseClass
                 val mirrors = koin.get<GitHubDownloadMirrors>()
                 val found = if (releaseClass == ReleaseClass.ALPHA) {
                     AppCiUpdateSupport().checker().checkLatestVersion(onProgress = { checkProgress = it })
                 } else {
                     UpdateChecker(koin.get<HttpClientProvider>().get(), mirrors::sourcesOf)
-                        .checkLatestVersion(ReleaseClass.STABLE, onProgress = { checkProgress = it })
+                        .checkLatestVersion(releaseClass, onProgress = { checkProgress = it })
                 }
                 // 下载线路: 正式版 release 包可选镜像; CI 包走 GitHub API 直连 (带 token)
                 lineHosts = if (releaseClass == ReleaseClass.ALPHA) {
@@ -511,7 +513,7 @@ internal actual object RemoteAppUpdate {
         val ctx = context ?: return result(false, NOT_READY)
         val isCi = ver.downloadUrlAlternatives.any { "/actions/artifacts/" in it }
         if (isCi && currentCiToken().isEmpty()) {
-            return result(false, tr("下载每日构建（CI）安装包需要先保存 GitHub Token：请在上方「GitHub Token」框里粘贴并点「保存」。"))
+            return result(false, tr("下载 CI 测试包需要先保存 GitHub Token：请在上方「GitHub Token」框里粘贴并点「保存」。"))
         }
         needPermission(ctx, request)?.let { return it }
         val line = if (isCi) "" else request.formFields()["line"].orEmpty()
@@ -581,7 +583,7 @@ internal actual object RemoteAppUpdate {
     }
 
     @Volatile
-    private var cachedChannelName: String = "stable"
+    private var cachedChannelName: String = UpdateChannels.current.default.toString()
 
     @Volatile
     private var cachedCiToken: String = ""
@@ -589,9 +591,9 @@ internal actual object RemoteAppUpdate {
     private fun refreshChannelAndTokenCache() {
         try {
             val settings = KoinPlatform.getKoin().get<SettingsRepository>()
-            val ch = kotlinx.coroutines.runBlocking { settings.updateSettings.flow.first() }.releaseClass
-            cachedChannelName = if (ch == ReleaseClass.ALPHA) "alpha" else "stable"
-            val tok = kotlinx.coroutines.runBlocking { settings.debugSettings.flow.first() }.devBuildGitHubToken.trim()
+            val ch = runBlocking { settings.updateSettings.flow.first() }.effectiveReleaseClass
+            cachedChannelName = ch.toString()
+            val tok = runBlocking { settings.debugSettings.flow.first() }.devBuildGitHubToken.trim()
             cachedCiToken = tok
         } catch (_: Exception) {
             // 读设置失败时沿用上次缓存
@@ -610,6 +612,7 @@ internal actual object RemoteAppUpdate {
 
     /** 网页保存 / 清除 GitHub Token (存到 debugSettings.devBuildGitHubToken, 与应用内更新器共用). */
     private fun saveToken(request: LanHttpRequest): JsonObject {
+        if (ReleaseClass.ALPHA !in UpdateChannels.current.available) return result(false, tr("未知的更新通道"))
         val fields = request.formFields()
         val raw = fields["token"].orEmpty().trim()
         val clear = fields["clear"] == "1"
@@ -629,23 +632,21 @@ internal actual object RemoteAppUpdate {
         return result(true, if (clear) tr("已清除 GitHub Token") else tr("GitHub Token 已保存。现在可以直接点「检查更新」或「下载并安装」。"))
     }
 
-    /** 网页切换更新通道: alpha = 每日构建 (CI 包), stable = 正式版 */
     private fun setChannel(request: LanHttpRequest): JsonObject {
-        val ch = request.formFields()["channel"].orEmpty()
-        if (ch != "alpha" && ch != "stable") return result(false, tr("未知的更新通道"))
-        val cls = if (ch == "alpha") ReleaseClass.ALPHA else ReleaseClass.STABLE
-        cachedChannelName = ch
+        val name = request.formFields()["channel"]
+        val channel = UpdateChannels.current.available.firstOrNull { it.toString() == name && it != ReleaseClass.ALPHA }
+            ?: return result(false, tr("未知的更新通道"))
         val settings = KoinPlatform.getKoin().get<SettingsRepository>()
-        scope.launch {
-            settings.updateSettings.update { copy(releaseClass = cls) }
-        }
         synchronized(lock) {
+            if (checking || state.phase in BUSY) return result(false, tr("正在检查更新…"))
+            runBlocking { settings.updateSettings.update { copy(releaseClass = channel) } }
+            cachedChannelName = channel.toString()
             latest = null
             checked = false
             checkError = null
             lineHosts = emptyList()
         }
-        return result(true, if (cls == ReleaseClass.ALPHA) tr("已切换到每日构建（CI）通道，点「检查更新」获取最新测试包") else tr("已切换到正式版通道"))
+        return result(true, if (channel == ReleaseClass.BETA) tr("已切换到预发布通道") else tr("已切换到正式版通道"))
     }
 
     /** 下载没成: [text] 是给网页的一句话 (每条线路各自的原因, 见 [downloadFailureText]) */
@@ -1358,6 +1359,7 @@ internal actual object RemoteAppUpdate {
     private val PROJECT_PACKAGES = setOf(
         "io.github.asukayaka.animated",
         "io.github.asukayaka.animated.tv",
+        "io.github.asukayaka.animated.tv.ci",
         "io.github.asukayaka.animated.tv.debug2",
     )
 

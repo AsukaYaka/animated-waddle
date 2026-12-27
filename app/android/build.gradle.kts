@@ -29,6 +29,8 @@ val archs = getPropertyOrNull("ani.android.abis")
     }
     ?: listOf("arm64-v8a")
 
+val ciSigning = getLocalProperty("ani.android.ci.signing") == "true"
+
 android {
     namespace = "me.him188.ani.android"
     compileSdk = getIntProperty("android.compile.sdk")
@@ -45,6 +47,11 @@ android {
         targetSdk = getIntProperty("android.compile.sdk")
         versionCode = getIntProperty("android.version.code")
         versionName = project.version.toString()
+        manifestPlaceholders["animatedLabel"] = when {
+            ciSigning -> "Animated CI"
+            "-beta." in project.version.toString() -> "Animated Beta"
+            else -> "@string/app_name"
+        }
         ndk {
             // Specifies the ABI configurations of your native
             // libraries Gradle should build and package with your app.
@@ -119,7 +126,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (getLocalProperty("ani.android.ci.signing") == "true") {
+            signingConfig = if (ciSigning) {
+                applicationIdSuffix = ".ci"
                 signingConfigs.getByName("test")
             } else {
                 signingConfigs.findByName("release")

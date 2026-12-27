@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.1
+# Copyright (c) 2026 AsukaYaka
+"""Check release channel separation without building or publishing anything."""
+from pathlib import Path
+import runpy
+import unittest
+
+scripts = Path(__file__).parent
+validate = runpy.run_path(str(scripts / "tv-release-version.py"))["validate"]
+downloads = runpy.run_path(str(scripts / "generate-release-notes.py"))["build_download_section"]
+
+
+def published(version, draft=False):
+    return {"tag_name": f"v{version}", "prerelease": "-" in version, "draft": draft}
+
+
+class TvReleaseTest(unittest.TestCase):
+    def test_versions(self):
+        releases = [published("1.0.3"), published("1.0.4-beta.9")]
+        self.assertEqual(validate("prerelease", "1.0.4-beta.10", releases), "v1.0.4-beta.10")
+        self.assertEqual(validate("stable", "v1.0.4", releases), "v1.0.4")
+        self.assertEqual(validate("stable", "1.0.4", releases + [published("1.1.0-beta.1")]), "v1.0.4")
+        with self.assertRaises(ValueError):
+            validate("prerelease", "1.0.4-beta.10", releases + [published("1.0.4")])
+        with self.assertRaises(ValueError):
+            validate("stable", "1.0.4", releases + [published("1.0.4", draft=True)])
+
+    def test_invalid_or_old_versions(self):
+        for channel, version in [
+            ("ci", "1.0.4"), ("stable", "1.0.4-beta.1"), ("prerelease", "1.0.4"),
+            ("prerelease", "1.0.4-beta.0"), ("prerelease", "1.0.4-alpha1"),
+            ("prerelease", "1.0.4-beta.2"), ("stable", "1.0.3"), ("stable", "1.0.2"),
+            ("stable", "6.0.0"), ("stable", "01.0.4"), ("stable", "1.0.4\nfoo=bar"),
+        ]:
+            with self.subTest(channel=channel, version=version), self.assertRaises(ValueError):
+                validate(channel, version, [published("1.0.3"), published("1.0.4-beta.10")])
+
+    def test_downloads(self):
+        for version, label in [("1.0.4", "正式版"), ("1.0.4-beta.1", "预发布版")]:
+            text = downloads(f"v{version}", "owner/repo")
+            self.assertIn(label, text)
+            self.assertEqual(text.count(f"/releases/download/v{version}/animated-{version}-"), 8)
+            self.assertEqual(text.count(f"animated-{version}-legacy-"), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

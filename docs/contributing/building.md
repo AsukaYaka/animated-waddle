@@ -4,7 +4,9 @@
 
 ## Android TV 构建与签名
 
-主分支推送和手动触发使用 [Android TV CI](../../.github/workflows/android-tv-ci.yml)。默认上传四份独立 ZIP，包含 `armeabi-v7a`、`arm64-v8a`、`x86_64` 和 `universal` 兼容包。手动取消 `build_release` 会得到 `animated-debug-*`，默认包名带 `.debug2`，使用运行器的调试签名。应用内 Alpha 通道只选择主分支推送后成功运行的 `animated-release-*`。
+每次推送和手动触发都会运行 [Android TV CI](../../.github/workflows/android-tv-ci.yml)。主分支默认构建并上传四份独立 ZIP（`armeabi-v7a`、`arm64-v8a`、`x86_64`、`universal`），使用 CI 测试签名与独立包名 `io.github.asukayaka.animated.tv.ci`。其他分支或手动取消 `build_release` 会得到 `animated-debug-*`，默认包名带 `.debug2`，使用运行器的调试签名。CI 包在应用内的「CI 测试版」通道里只接收主分支推送后成功运行的 `animated-release-*`。
+
+预发布和正式发布只在 Actions 里手动运行 [Animated Release](../../.github/workflows/release.yml)（`workflow_dispatch`）：选择 `prerelease` 并填 `X.Y.Z-beta.N`，或选择 `stable` 并填 `X.Y.Z`。版本必须高于同通道已发布版本，`stable` 不要求高于尚未发布的 beta。预发布创建 GitHub pre-release，不更新 `latest`；正式版更新 `latest`。发布工作流先跑主机回归测试，再构建常规包与 Android 6 兼容包，共八个 APK。
 
 | 用途 | Actions 配置 |
 |---|---|
@@ -25,13 +27,13 @@ Android 更新只使用 GitHub API 提供的 SHA-256。正式 APK 可通过允�
 
 ## 弹弹play
 
-Android TV 的 CI 包和正式包默认关闭[弹弹play 开放弹幕网络](https://doc.dandanplay.com/open/)。本地导入和自选弹幕服务器可独立使用。应用凭据按项目签发，Fork 需要确认自己获得了服务方授权。不要使用上游的凭据或将真实凭据写进源码、日志和截图。
+本仓库的 Android TV CI 包和正式包默认启用[弹弹play 开放弹幕网络](https://doc.dandanplay.com/open/)，使用 Animated 已获授权的应用凭据（AppId `j5ygtqp2yg`，回调地址 `https://api.dandanplay.net/api/v2/oauth/callback/app/j5ygtqp2yg`）。Fork 需要确认自己获得了服务方授权，并使用自己的凭据；不要把真实凭据写进源码、日志和截图。
 
 1. 在[开发者中心](https://dev.dandanplay.com/)为自己的项目提交申请，确认已获准使用相关接口。
 2. 在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中，将同一应用的 `DANDANPLAY_APP_ID` 和 `DANDANPLAY_APP_SECRET` 保存为 Secrets，再将仓库变量 `DANDANPLAY_ENABLED` 设为 `true`。开启后，凭据缺失会使构建失败。关闭时，工作流不向构建脚本传递这两项凭据。
 3. 运行 Android TV CI。在播放器里选择「弹幕 → 手动匹配」，搜索作品并选择一集，查看弹幕条数。
 
-`scripts/dandanplay-ci.py` 使用系统 Python 3 和 `cryptography` 打包配置，检查每个 APK 的 DEX 是否包含对应配置和明文密钥。客户端在设备上签名，解密材料也随包分发，密钥仍可能被提取。自行构建可在被 Git 忽略的 `local.properties` 设置 `ani.dandanplay.app.id` 和 `ani.dandanplay.app.secret`。运行时的远程清单无法提供或覆盖弹弹play 凭据。
+`scripts/dandanplay-ci.py` 使用系统 Python 3 和 `cryptography` 打包配置，检查每个 APK 的 DEX 是否包含对应配置和明文密钥。工作流在启用时用 `python3 -m pip install cryptography` 安装依赖。客户端在设备上签名，解密材料也随包分发，密钥仍可能被提取。自行构建可在被 Git 忽略的 `local.properties` 设置 `ani.dandanplay.app.id` 和 `ani.dandanplay.app.secret`。运行时的远程清单无法提供或覆盖弹弹play 凭据。
 
 遇到 HTTP 403 和 `Invalid AppId` 时，先确认审核和启用状态，再核对 AppId 与密钥。客户端会暂停五分钟，避免多个匹配请求重复失败。轮换凭据后需重新打包。
 

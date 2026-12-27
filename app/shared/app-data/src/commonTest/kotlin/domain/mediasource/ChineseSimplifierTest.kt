@@ -23,6 +23,11 @@ class ChineseSimplifierTest {
     }
 
     @Test
+    fun `supplementary characters keep both lookup tables aligned`() {
+        assertEquals("𫝈台𠀾湾🍿", ChineseSimplifier.simplify("㑮臺𠁞灣🍿"))
+    }
+
+    @Test
     fun `simplified and ascii text are unchanged`() {
         assertEquals("进击的巨人 Season 2", ChineseSimplifier.simplify("进击的巨人 Season 2"))
         assertEquals("", ChineseSimplifier.simplify(""))

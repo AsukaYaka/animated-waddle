@@ -1530,8 +1530,8 @@
     <string name="tv_settings_danmaku_cache_none">Off</string>
     <string name="tv_settings_danmaku_cache_collection">When watching shows marked Watching</string>
     <string name="tv_settings_danmaku_cache_media">When caching videos</string>
-    <string name="tv_settings_update_type_test">Test</string>
-    <string name="tv_settings_update_type_test_description">Receive both test builds (versions with alpha) and stable releases. New features arrive first; they may occasionally have problems.</string>
+    <string name="tv_settings_update_type_test">CI build</string>
+    <string name="tv_settings_update_type_test_description">Only successful CI builds from main. Can be installed alongside stable or pre-release builds.</string>
     <string name="tv_settings_update_type_stable_description">Stable releases only.</string>
     <string name="tv_settings_update_downloaded">Downloaded. Press OK to install</string>
     <string name="tv_settings_update_download_failed">Download failed. Press OK to retry</string>
@@ -3045,7 +3045,7 @@
     <string name="tv_settings_ci_token_title">GitHub Token (CI builds)</string>
     <string name="tv_settings_ci_token_set">Configured</string>
     <string name="tv_settings_ci_token_not_set">Not set</string>
-    <string name="tv_settings_ci_token_desc_unset">Downloading daily CI builds from GitHub Actions requires a token. Scan the QR code to enter it in the Web Console, or press OK to enter it on this TV.</string>
+    <string name="tv_settings_ci_token_desc_unset">Downloading CI builds from GitHub Actions requires a token. Scan the QR code to enter it in the Web Console, or press OK to enter it on this TV.</string>
     <string name="tv_settings_ci_token_desc_set">A GitHub token for downloading CI builds is saved. Press OK to update it.</string>
     <string name="tv_settings_ci_token_saved_toast">GitHub Token saved</string>
     <string name="ci_token_dialog_title">GitHub Token for CI builds</string>

@@ -363,11 +363,11 @@
     <string name="settings_update_auto_check">自動檢查更新</string>
     <string name="settings_update_auto_check_description">只會顯示一個更新圖標，不會自動下載</string>
     <string name="settings_update_type">更新類型</string>
-    <string name="settings_update_type_alpha">每日構建 (最早體驗新功能)</string>
-    <string name="settings_update_type_beta">測試版 (兼顧新功能和一定穩定性)</string>
+    <string name="settings_update_type_alpha">CI 測試版（僅接收 Actions 建置）</string>
+    <string name="settings_update_type_beta">預發佈（接收 Beta 和正式版）</string>
     <string name="settings_update_type_stable">正式版 (最穩定)</string>
-    <string name="settings_update_type_alpha_short">每日構建</string>
-    <string name="settings_update_type_beta_short">測試版</string>
+    <string name="settings_update_type_alpha_short">CI 測試版</string>
+    <string name="settings_update_type_beta_short">預發佈</string>
     <string name="settings_update_type_stable_short">正式版</string>
     <string name="settings_update_in_app_download">應用內下載</string>
     <string name="settings_update_in_app_download_enabled">省去跳轉瀏覽器步驟</string>

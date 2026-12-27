@@ -15,9 +15,9 @@ import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
+import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.Url
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -98,10 +98,11 @@ class ParallelDownloadTest {
     fun `truncated chunk is retried on its own`() = runTest {
         val content = ByteArray((2 * DOWNLOAD_CHUNK_BYTES).toInt()) { it.toByte() }
         val secondChunk = "bytes=$DOWNLOAD_CHUNK_BYTES-${2 * DOWNLOAD_CHUNK_BYTES - 1}"
-        val secondChunkAttempts = AtomicInteger()
+        val secondChunkRanges = Collections.synchronizedList(mutableListOf<String>())
         val client = mockClient { request ->
             val range = request.headers[HttpHeaders.Range]!!
-            if (range == secondChunk && secondChunkAttempts.incrementAndGet() == 1) {
+            if (range != "bytes=0-0" && !range.startsWith("bytes=0-")) secondChunkRanges += range
+            if (range == secondChunk) {
                 // 只给一半数据, 模拟连接中途断开
                 val start = DOWNLOAD_CHUNK_BYTES.toInt()
                 respond(
@@ -120,8 +121,8 @@ class ParallelDownloadTest {
                 reports += downloaded to total
             }
             assertContentEquals(content, target.readBytes())
-            assertEquals(2, secondChunkAttempts.get())
-            // 失败那次计入的字节已撤回
+            val remaining = "bytes=${DOWNLOAD_CHUNK_BYTES * 3 / 2}-${2 * DOWNLOAD_CHUNK_BYTES - 1}"
+            assertEquals(listOf(secondChunk, remaining), secondChunkRanges)
             assertEquals(content.size.toLong() to content.size.toLong(), reports.last())
         }
     }
@@ -145,7 +146,20 @@ class ParallelDownloadTest {
             }
             assertEquals(HttpStatusCode.Forbidden, e.status)
             assertEquals(1, forbidden.get())
-            assertTrue(dir.list().none { it.name.contains(".part") })
+            assertTrue(dir.list().isEmpty())
+        }
+    }
+
+    @Test
+    fun `mismatched partial response never writes another range`() = runTest {
+        val client = mockClient { _ ->
+            respond(byteArrayOf(1), HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentRange, "bytes 0-0/100"))
+        }
+        withTempDir { dir ->
+            assertFailsWith<DownloadHttpException> {
+                client.downloadToFile("https://example.com/a.zip", dir.resolve("a.zip"))
+            }
+            assertTrue(dir.list().isEmpty())
         }
     }
 
@@ -200,7 +214,7 @@ class ParallelDownloadTest {
     fun `request configuration applies to redirects and chunks`() = runTest {
         val content = ByteArray(DOWNLOAD_CHUNK_BYTES.toInt() + 1)
         val headers = Collections.synchronizedList(mutableListOf<String?>())
-        val client = mockClient { request ->
+        val client = mockClient(followRedirects = false) { request ->
             headers += request.headers["X-Test"]
             when (request.url.host) {
                 "example.com" -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://mirror.example.com/a.zip"))
@@ -210,10 +224,10 @@ class ParallelDownloadTest {
         withTempDir { dir ->
             client.downloadToFile(
                 "https://example.com/a.zip", dir.resolve("a.zip"),
-                configureRequest = { header("X-Test", Url(url).host) },
+                configureRequest = { header("X-Test", url.host) },
             )
             assertContentEquals(content, dir.resolve("a.zip").readBytes())
-            assertEquals(listOf("example.com", "mirror.example.com", "mirror.example.com"), headers)
+            assertEquals(listOf("example.com") + List(3) { "mirror.example.com" }, headers)
         }
     }
 
