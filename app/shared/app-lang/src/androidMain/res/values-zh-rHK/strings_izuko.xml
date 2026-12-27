@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Izuko TV 新增的文案. 上游原有的文案 (包括这边改过措辞的) 留在同目录的 strings.xml:
+  Animated 新增的文案. 上游原有的文案 (包括这边改过措辞的) 留在同目录的 strings.xml:
   两边各改各的文件, 跟进上游时不会在同一个文件里撞. 新增文案加在这里, 按功能分组.
 -->
 <resources>
@@ -111,7 +111,7 @@
     <string name="settings_player_idle_progress_bar_description">播放器組件全部隱藏時，在螢幕最底緣顯示播放進度；拉到最左不顯示，越往右越粗</string>
     <string name="settings_player_idle_progress_bar_off">不顯示</string>
     <string name="settings_player_pause_on_scrub">拖動進度條時暫停播放</string>
-    <string name="settings_player_pause_on_scrub_description">用遙控器選位置時先暫停畫面，按確定鍵從選中處播放；關閉後邊播邊選</string>
+    <string name="settings_player_pause_on_scrub_description">用遙控器選擇播放位置時先暫停畫面，按確定鍵從選中的位置播放；關閉後，選擇時繼續播放</string>
     <string name="settings_player_seek_preview_display">拖動預覽畫面</string>
     <string name="settings_player_seek_preview_display_description">拖動進度條時在哪裡顯示目標位置的畫面。不開：只顯示時間；全螢幕：畫面直接出在全螢幕上，浮窗只顯示時間；小畫面：畫在進度條上方的浮窗裡，全螢幕停在原處。拖動時暫停才有畫面。部分裝置用小畫面會解碼出錯，出錯時會自動改成全螢幕</string>
     <string name="settings_player_seek_preview_display_off">不開</string>
@@ -142,7 +142,7 @@
     <string name="settings_app_danmaku_refresh_rate_description">進入播放頁時把螢幕切到這個刷新率，退出後恢復；自動 = 不切換，由系統決定；跟隨片源 = 按影片幀率切到整數倍的刷新率（24 幀 → 24 Hz），切換時黑屏一兩秒；有的裝置不讓應用切換，請用系統設定裏的「匹配幀率」</string>
     <string name="settings_app_display_mode_follow_content">跟隨片源</string>
     <string name="settings_player_up_next_tip">片尾提示下一集</string>
-    <string name="settings_player_up_next_tip_description">快播完時自動展開選集條並選中下一集，按確定鍵立刻播放，按返回鍵關閉</string>
+    <string name="settings_player_up_next_tip_description">本集即將結束時自動展開選集條並選中下一集，按確定鍵立刻播放，按返回鍵收起</string>
     <string name="settings_player_hold_start_on_open">打開時先不播放</string>
     <string name="settings_player_hold_start_on_open_description">打開一集時先顯示劇照和播放鍵，點播放鍵才開始播放；數據源照常查找，選好的資源照常加載</string>
     <string name="settings_player_tablet_double_tap">雙擊畫面</string>
@@ -156,7 +156,7 @@
     <string name="settings_storage_backup_op_import_file_description">選擇之前匯出的檔案，會覆蓋現在的全部設置</string>
     <string name="settings_storage_backup_op_import_file_invalid">這個檔案讀不出來，或者不是設置備份</string>
     <string name="settings_storage_backup_op_scan_device">掃碼從其他裝置匯入</string>
-    <string name="settings_storage_backup_op_scan_device_description">掃描另一部裝置（如電視）上 Web 控制台的二維碼，匯入該裝置的設置，並覆蓋本機的全部設置</string>
+    <string name="settings_storage_backup_op_scan_device_description">掃描另一部裝置（如電視）上 Web 控制台的二維碼，匯入該裝置的設置；本機的全部設置會被覆蓋</string>
     <string name="settings_storage_backup_scan_hint">將相機對準另一部裝置上 Web 控制台的二維碼。在電視上打開「Web 控制台」即可顯示。</string>
     <string name="settings_storage_backup_scan_not_console">這不是 Web 控制台的二維碼</string>
     <string name="settings_storage_backup_scan_reading">正在從 %1$s 讀取設置…</string>
@@ -259,7 +259,6 @@
     <string name="drive_browser_failed">打不開：%1$s</string>
     <string name="drive_browser_empty">這裡沒有資料夾或影片</string>
     <string name="drive_browser_more">還有 %1$d 項沒列出</string>
-    <string name="webdav_manage_title">管理 WebDAV</string>
     <string name="webdav_manage_save">儲存</string>
     <string name="webdav_manage_save_hint">儲存後會向伺服器核對一次登入</string>
     <string name="webdav_manage_saved">已儲存</string>
@@ -278,18 +277,13 @@
     <string name="webdav_manage_depth">往下找幾層</string>
     <string name="webdav_manage_depth_hint">番劇資料夾在媒體資料夾下面第幾層</string>
     <string name="webdav_manage_account">已登入：%1$s</string>
-    <string name="webdav_manage_not_logged_in">沒登入</string>
     <string name="webdav_manage_login">登入</string>
     <string name="webdav_manage_logged_out">已登出</string>
     <string name="webdav_manage_delete">刪除這台伺服器</string>
     <string name="webdav_manage_delete_confirm">刪除「%1$s」？帳號密碼一起刪掉，伺服器上的檔案不動。</string>
     <string name="webdav_manage_deleted">已刪除 %1$s</string>
-    <string name="webdav_manage_cancel">取消</string>
-    <string name="webdav_manage_row_description">點一下管理：名稱、地址、媒體資料夾、登入</string>
-    <string name="webdav_manage_edit">修改</string>
     <string name="tablet_drive_share_add">新增網盤分享</string>
     <string name="tablet_drive_pick">從網盤挑</string>
-    <string name="tablet_drive_episode_separator">、</string>
     <string name="tablet_drive_sentence_join">。</string>
     <string name="tablet_drive_episode">第 %1$s 集</string>
     <string name="tablet_drive_season_episode">第 %1$d 季第 %2$s 集</string>
@@ -519,7 +513,7 @@
     <string name="tv_profile_default_name">用戶 %1$d</string>
     <string name="tv_profile_switch">切換用戶</string>
     <string name="tv_profile_add">新增用戶</string>
-    <string name="tv_profile_add_description">每個用戶有自己的收藏、播放記錄和 Bangumi 登入；設定、資料來源和快取的影片是這部裝置上大家共用的。</string>
+    <string name="tv_profile_add_description">每個用戶有自己的收藏、播放記錄、Bangumi 登入、彈幕屏蔽詞和樣式、播放習慣和選源偏好；其他設定、數據源和快取的影片由這部裝置上的所有用戶共用。</string>
     <string name="tv_profile_name_placeholder">名字</string>
     <string name="tv_profile_create">建立並切換</string>
     <string name="tv_profile_rename">改名</string>
@@ -527,7 +521,7 @@
     <string name="tv_profile_cancel">取消</string>
     <string name="tv_profile_delete">刪除</string>
     <string name="tv_profile_delete_title">刪除「%1$s」？</string>
-    <string name="tv_profile_delete_description">這個用戶的收藏、播放記錄和登入都會從這部裝置上刪除。快取的影片是大家共用的，不會刪除。</string>
+    <string name="tv_profile_delete_description">這個用戶的收藏、播放記錄、登入資料和個人設定會從這部裝置上刪除。快取的影片由所有用戶共用，會保留。</string>
     <string name="tv_profile_delete_primary">第一個用戶只能改名，不能刪除</string>
     <string name="tv_profile_delete_current">要刪除正在使用的用戶，先切換到其他人</string>
     <string name="tv_profile_local">本地</string>
@@ -565,8 +559,8 @@
     <string name="settings_account_choose_profile_on_launch">開啟應用時選擇用戶</string>
     <string name="settings_account_choose_profile_on_launch_description">每次開啟應用先選是誰在看；關掉後直接進入上次用的用戶，換人用側邊欄頭像裡的「切換用戶」</string>
     <string name="profile_convert_local_title">改成本地用戶？</string>
-    <string name="profile_convert_local_text">以後收藏、看過和評分只記在這部電視上；想用 Bangumi 時可以再改回來。Animated 會重新打開。</string>
-    <string name="profile_convert_local_text_manual_relaunch">切換後，收藏、看過的劇集和評分只保存在這部裝置上，之後可以改回 Bangumi 用戶。完成後請從後台關閉 Animated，然後重新打開。</string>
+    <string name="profile_convert_local_text">切換後，收藏、看過的劇集和評分儲存在這部裝置上，不會同步到 Bangumi。之後可以改回 Bangumi 用戶。Animated 會重新打開。</string>
+    <string name="profile_convert_local_text_manual_relaunch">切換後，收藏、看過的劇集和評分儲存在這部裝置上，不會同步到 Bangumi。之後可以改回 Bangumi 用戶。完成後請從後台關閉 Animated，然後重新打開。</string>
     <string name="profile_convert_local_leftover">這部裝置上留着這個用戶登入 Bangumi 時的記錄：%1$d 部收藏、%2$d 集看過。要留下當作本地收藏嗎？</string>
     <string name="profile_convert_local_logout">會先登出 Bangumi。</string>
     <string name="profile_convert_local_account">這個賬戶有 %1$d 部收藏。要留在這部裝置上當作本地收藏嗎？留下的話會先從 Bangumi 把收藏和看過的集都取下來。</string>
@@ -589,8 +583,8 @@
     <string name="settings_account_pending_local">之前的本地收藏</string>
     <string name="settings_account_pending_local_value">%1$d 部</string>
     <string name="profile_convert_bangumi_title">改成 Bangumi 用戶？</string>
-    <string name="profile_convert_bangumi_text">以後收藏、看過和評分同步到這個用戶的 Bangumi 賬戶。Animated 會重新打開，先登入 Bangumi，也可以跳過以後再登入。</string>
-    <string name="profile_convert_bangumi_text_manual_relaunch">切換後，收藏、看過的劇集和評分會同步到這個用戶的 Bangumi 賬戶。完成後請從後台關閉 Animated，然後重新打開，屆時可以登入 Bangumi，也可以稍後再登入。</string>
+    <string name="profile_convert_bangumi_text">Animated 會重新打開，屆時可以登入 Bangumi，也可以稍後登入。登入後，收藏、看過的劇集和評分會同步到該賬戶。</string>
+    <string name="profile_convert_bangumi_text_manual_relaunch">完成後請從後台關閉 Animated，然後重新打開，屆時可以登入 Bangumi，也可以稍後登入。登入後，收藏、看過的劇集和評分會同步到該賬戶。</string>
     <string name="profile_convert_bangumi_kept">這部裝置上的 %1$d 部收藏、%2$d 集看過會留着：登入之後可以合併到賬戶，也可以刪除。登入之前收藏頁是空的。</string>
     <string name="profile_convert_bangumi_confirm">改成 Bangumi 用戶</string>
     <string name="profile_pending_hint">之前的 %1$d 部本地收藏還留着，登入 Bangumi 後可以合併到賬戶，也可以刪除。</string>
@@ -676,8 +670,8 @@
     <!-- 标记看过后删除缓存 (设置 - 存储), 删的时候弹的提示 -->
     <string name="settings_storage_delete_cache_when_done">標記看過後刪除緩存</string>
     <string name="settings_storage_delete_cache_when_done_description">在收藏菜單裡把一部番標成「看過」時，刪除它在本機的全部緩存。只在手動標記時刪除</string>
-    <string name="settings_storage_play_cache_without_searching">有快取時直接播，不搜尋資料來源</string>
-    <string name="settings_storage_play_cache_without_searching_description">這一集有下載完的快取時直接播放，不去搜尋其他資料來源；快取播不了時再開始搜尋，打開選源面板照常搜尋</string>
+    <string name="settings_storage_play_cache_without_searching">有快取時直接播，不搜尋數據源</string>
+    <string name="settings_storage_play_cache_without_searching_description">這一集有下載完的快取時直接播放，不去搜尋其他數據源；快取播不了時再開始搜尋，打開選源面板照常搜尋</string>
     <string name="settings_storage_cache_location">緩存位置</string>
     <string name="settings_storage_cache_location_description">新的緩存下載到哪裏。已有的緩存留在原來的位置；外置磁碟拔走期間，上面的緩存不能播放，新緩存放內部儲存空間。解除安裝應用程式會刪除所有磁碟上的緩存</string>
     <string name="settings_storage_cache_location_internal">內部儲存空間</string>
@@ -921,7 +915,6 @@
     <string name="tv_source_menu_exclude">排除字幕組「%1$s」</string>
     <string name="tv_source_excluded_toast">已排除字幕組「%1$s」</string>
     <string name="tv_source_exclude_tv_failed">未能在電視上排除此字幕組</string>
-    <string name="tv_source_exclude_tv_outdated">電視上的 Animated 版本過舊，更新後才能從此裝置排除字幕組</string>
     <string name="tv_source_exclude_tv_unreachable">無法連接電視，未能排除此字幕組</string>
     <string name="tv_source_manual_source">數據源 · %1$s</string>
     <string name="tv_source_manual_keyword">搜索 · %1$s</string>
@@ -1071,10 +1064,11 @@
     <string name="tv_remote_control_dont_show_on_launch">啟動時不再顯示</string>
     <string name="tv_remote_control_panel_hint">長按遙控器的播放鍵，隨時能在右上角看到這個二維碼</string>
     <string name="tv_remote_pair_title">「%1$s」要求連接</string>
-    <string name="tv_remote_pair_code_hint">在手機上輸入這個配對碼，每分鐘更換一次</string>
+    <string name="tv_remote_pair_code_hint_device">在對方裝置上輸入此配對碼，配對碼每分鐘更換一次</string>
     <string name="tv_remote_pair_same_account">與這部裝置登入的是同一個 Bangumi 帳號</string>
     <string name="tv_remote_pair_other_account">對方登入的 Bangumi 帳號：%1$s</string>
-    <string name="tv_remote_pair_message">連上後，它可以遙控這裏的 Animated、打開 Web 控制台，並同步觀看數據。不認識這部裝置就取消。</string>
+    <string name="tv_remote_pair_message">連接後，對方可以遙控這部裝置上的 Animated、打開 Web 控制台，並同步觀看數據。如果不認識對方裝置，請選擇「取消」。</string>
+    <string name="tv_remote_pair_message_sync">連接後，兩部裝置可以同步播放記錄、訂閱和設定。如果不認識對方裝置，請選擇「取消」。</string>
     <string name="tv_remote_pair_cancel">取消</string>
     <string name="tv_remote_login_title">也可以用手機登錄</string>
     <string name="tv_remote_login_hint">掃碼打開 Web 控制台，在「設置 → 帳號」裡登錄，手機上打字更方便。</string>
@@ -1172,7 +1166,7 @@
     <string name="tv_settings_account_mine_header">我的</string>
     <string name="touch_feedback_new">寫回報</string>
     <string name="touch_phone_notice_mark_read">標為已讀</string>
-    <string name="touch_feedback_empty_description">遇到問題時點「寫回報」，重現問題並記錄日誌，隨回報一起發送給維護者。</string>
+    <string name="touch_feedback_empty_description">遇到問題時點「寫回報」，重現問題並記錄日誌。日誌和訂閱記錄會隨回報一起發送給維護者。</string>
     <string name="touch_feedback_back">返回</string>
     <string name="touch_feedback_summary">問題</string>
     <string name="touch_feedback_summary_hint">簡要說明問題，如：播放 4K 影片十分鐘後黑屏</string>
@@ -1183,14 +1177,14 @@
     <string name="touch_feedback_send">發送</string>
     <string name="touch_feedback_attach">附上</string>
     <string name="touch_feedback_attach_record">記錄日誌</string>
-    <string name="touch_feedback_attach_record_description">開始後重現一遍問題，再點「結束」，最長 %1$d 分鐘</string>
+    <string name="touch_feedback_attach_record_description">開始後重現問題，再點「結束」，最長 %1$d 分鐘。會一併附上訂閱記錄</string>
     <string name="touch_feedback_attach_photo">相片</string>
     <string name="touch_feedback_attach_report">性能報告</string>
     <string name="touch_feedback_recorded">已記錄日誌 %1$s</string>
     <string name="touch_feedback_record_again">重新記錄</string>
     <string name="touch_feedback_remove">移除</string>
     <string name="touch_feedback_log_only">只包含記錄期間的日誌</string>
-    <string name="touch_feedback_log_lead">加上開始記錄前 %1$d 分鐘的日誌</string>
+    <string name="touch_feedback_log_lead">包含開始記錄前 %1$d 分鐘的日誌</string>
     <string name="touch_feedback_photo_item">相片 %1$d · %2$s</string>
     <string name="touch_feedback_report_health">設備體檢 %1$s</string>
     <string name="touch_feedback_report_recording">性能錄製 %1$d 秒 · %2$s</string>
@@ -1226,7 +1220,7 @@
     <string name="touch_feedback_err_unreachable">無法連接回報服務，請檢查網絡後重試</string>
     <string name="touch_feedback_err_failed">回報服務出錯，請稍後重試</string>
     <string name="touch_feedback_err_blocked">這部裝置暫時不能提交故障回報</string>
-    <string name="touch_feedback_err_too_many_open">還有 %1$d 條回報正在處理，處理完成後才能提交新的</string>
+    <string name="touch_feedback_err_too_many_open">還有 %1$d 條回報正在處理，處理完成後才能提交新回報</string>
     <string name="touch_feedback_err_rejected">無法提交回報（%1$s）</string>
     <string name="touch_feedback_err_too_large">附件過大或過多，請減少後重試</string>
     <string name="touch_feedback_err_another_recording">另一條回報正在記錄日誌，請先結束</string>
@@ -1444,6 +1438,9 @@
     <string name="tv_settings_dark_mode">深色模式</string>
     <string name="tv_settings_dark_mode_description">「純黑」是深色主題配純黑背景</string>
     <string name="tv_settings_move_hint">上下鍵移動這一行，按確定鍵、返回鍵或左鍵完成。</string>
+    <string name="tv_settings_scope_user">只對當前用戶生效</string>
+    <string name="tv_settings_scope_device">由這部裝置上的所有用戶共用</string>
+    <string name="tv_settings_scope_shared_item">由所有用戶共用。</string>
     <string name="tv_settings_sorter_hint">按確定勾選或取消；長按確定後用上下鍵調整順序，排在前面的優先。每部番劇在播放時的選擇會覆蓋這裏的設置。</string>
     <string name="tv_settings_value_pair">%1$s · %2$s</string>
     <string name="tv_settings_list_join">%1$s、%2$s</string>
@@ -1596,9 +1593,6 @@
     <string name="touch_settings_up_next_tip_description">快播完時自動展開選集條並選中下一集，點它立刻播、按返回關掉</string>
     <string name="touch_settings_perf_diag_dialog_hint">點一下這一行出碼，用手機掃碼，打開網頁的「設置 → 維護 → 性能診斷」。可以做設備體檢，或者錄製一段：錄製時照常操作要測的界面，結束後在網頁上看卡頓原因、下載報告。</string>
     <string name="touch_settings_danmaku_rule_hint">正則：%1$s\n\n點一下啓用或停用這條規則。</string>
-    <string name="touch_settings_drive_logout_hint">點一下退出這個帳號。登錄在 Web 控制枱裏（掃碼或填 Cookie）。</string>
-    <string name="touch_settings_drive_webdav_add_description">把局域網裏的 NAS（或任何 WebDAV 服務）當數據源：在 NAS 的系統設置裏打開 WebDAV，再點一下這一行，填地址和帳號密碼。</string>
-    <string name="touch_settings_drive_webdav_login_hint">點一下填帳號密碼登錄。</string>
     <string name="touch_settings_update_downloaded">已下載，點一下安裝</string>
     <string name="touch_settings_update_download_failed">下載失敗，點一下重試</string>
     <string name="touch_settings_update_new_hint">點一下下載並安裝。\n\n%1$s</string>
@@ -1615,7 +1609,6 @@
     <string name="touch_settings_webdav_failed">添加失敗：%1$s</string>
     <string name="touch_settings_drive_username">用戶名</string>
     <string name="touch_settings_drive_password">密碼</string>
-    <string name="touch_settings_drive_username_missing">先填用戶名</string>
     <string name="touch_settings_drive_logged_in">已登錄%1$s</string>
     <string name="touch_settings_drive_login_failed">登錄失敗：%1$s</string>
     <string name="settings_media_cloud_drive_qr_open_app">這部裝置上裝了%1$s的話，也可以點 QR Code，在 App 裏確認登錄</string>
@@ -1632,8 +1625,8 @@
     <string name="touch_login_fill_captcha">請填寫驗證碼</string>
     <string name="touch_login_rejected">Bangumi 沒讓登錄：%1$s</string>
     <string name="touch_login_rejected_unknown">沒有登錄上，請檢查郵箱、密碼和驗證碼</string>
-    <string name="touch_login_token_failed">登錄成功，但未能生成令牌：%1$s</string>
-    <string name="touch_login_token_failed_unknown">登錄成功，但未能生成令牌，請重新開始一次</string>
+    <string name="touch_login_token_failed">已登錄 Bangumi 網站，但未能完成應用授權：%1$s</string>
+    <string name="touch_login_token_failed_unknown">已登錄 Bangumi 網站，但未能完成應用授權，請重新登錄</string>
     <string name="touch_login_token_unusable">令牌生成好了，但沒能用它登錄：%1$s</string>
     <string name="touch_login_no_route">現在沒有不經第三方、能連到 Bangumi 的線路。請在設置的「%1$s」裡打開「%2$s」</string>
     <string name="touch_login_expired">這次登錄已經失效，請重新開始</string>
@@ -1717,9 +1710,9 @@
     <string name="settings_theme_tv_notices_on_launch">有新通知時彈出提示</string>
     <string name="settings_theme_tv_notices_on_launch_description">有沒看過的通知時，在首頁右下角彈出提示，按「查看」開啟通知列表。關閉後只在頭像上顯示紅點。</string>
     <string name="settings_system_notifications">系統通知</string>
-    <string name="settings_system_notifications_description">Animated 在後台時，反饋有新回覆這類新通知也發到系統通知裡。在後台多久查一次由系統決定。</string>
-    <string name="settings_system_notifications_description_android">Animated 不在前台時（如回到桌面、小窗播放），新劇集、反饋回覆等通知也會發送到系統通知。退出 Animated 後如需繼續接收，請打開下面的「後台運行」。</string>
-    <string name="settings_system_notifications_description_phone">Animated 不在前台時，播出提醒、反饋回覆等通知也會發送到系統通知。退出 Animated 後，仍會收到已安排的播出提醒。</string>
+    <string name="settings_system_notifications_description">Animated 在後台時，反饋回覆、新版本等新通知也會發送到系統通知。後台檢查的頻率由系統決定。</string>
+    <string name="settings_system_notifications_description_android">Animated 不在前台時（如回到桌面、小窗播放），新劇集、反饋回覆、Animated 新版本等通知也會發送到系統通知。退出 Animated 後，只會檢查反饋回覆和新版本，約每天一次；如需繼續接收全部通知，請打開下面的「後台運行」。</string>
+    <string name="settings_system_notifications_description_phone">Animated 不在前台時，播出提醒、反饋回覆、Animated 新版本等通知也會發送到系統通知。退出 Animated 後，仍會收到已安排的播出提醒，反饋回覆和新版本約每天檢查一次。</string>
     <string name="settings_system_notifications_denied">系統沒有允許 Animated 發通知，請在系統「設定」>「通知」>「Animated」裡打開</string>
     <string name="settings_system_notifications_denied_android">系統沒有允許 Animated 發通知，請在打開的系統設定裡允許</string>
     <string name="settings_tablet_background_running">後台運行</string>
@@ -1727,7 +1720,7 @@
     <string name="settings_tablet_background_running_description_phone">退出 Animated 後，正在進行的下載可在後台繼續，仍可連接 Web 控制台。開啟後會常駐一條通知，耗電和記憶體佔用會增加。播出提醒無需開啟此項。與 Web 控制台「設置」中的「後台保持連接」同步。</string>
     <string name="settings_tablet_background_running_restricted">系統限制了 Animated 在後台運行，請在打開的系統設定裡把 Animated 的電池用量改成「不受限制」</string>
     <string name="tablet_background_running_ask_title">退出後也收到通知？</string>
-    <string name="tablet_background_running_ask_message">「後台運行」關閉時，退出 Animated 後不久，系統可能會將其凍結，無法收到通知，訂閱也不會自動下載。開啟後會常駐一條通知，耗電和記憶體佔用會增加。可隨時在「設定」&gt;「界面」中關閉。</string>
+    <string name="tablet_background_running_ask_message">「後台運行」關閉時，退出 Animated 後不久，系統可能會將其凍結：訂閱停止自動下載，新劇集等通知要在重新打開後才會收到。開啟後會常駐一條通知，耗電和記憶體佔用會增加。可隨時在「設定」&gt;「界面」中關閉。</string>
     <string name="tablet_background_running_ask_restricted">系統現在限制了 Animated 在後台運行：打開後會跳到系統設定，請把 Animated 的電池用量改成「不受限制」。</string>
     <string name="tablet_background_running_ask_confirm">保持後台運行</string>
     <string name="tablet_background_running_ask_cancel">不用</string>
@@ -1886,7 +1879,7 @@
     <plurals name="tv_subscribe_kind_unreachable_all">
         <item quantity="other">%1$s：%2$d 個數據源均未能完成搜尋</item>
     </plurals>
-    <string name="tv_subscribe_kind_unreachable_some">%1$s：%2$d 個資料來源中有 %3$d 個未完成搜尋，其餘未找到資源</string>
+    <string name="tv_subscribe_kind_unreachable_some">%1$s：%2$d 個數據源中有 %3$d 個未完成搜尋，其餘未找到資源</string>
     <plurals name="tv_subscribe_kind_needs_login">
         <item quantity="other">%1$s：%2$d 個數據源需要登錄網盤後才能搜尋</item>
     </plurals>
@@ -1910,7 +1903,6 @@
     <string name="tv_subscribe_unsubscribe_title">取消訂閱「%1$s」？</string>
     <string name="tv_subscribe_unsubscribe_title_many">取消訂閱這 %1$d 部作品？</string>
     <string name="tv_subscribe_unsubscribe_work">「%1$s」</string>
-    <string name="tv_subscribe_unsubscribe_works_separator">、</string>
     <string name="tv_subscribe_toast_onboarding_later">長按作品海報可選擇「訂閱」，也可在「設定」&gt;「訂閱」中匯入已有收藏。</string>
     <string name="tv_subscribe_onboarding_kinds_info">自動選擇時只使用所選型別，先選的優先。不選則不限型別。</string>
     <string name="tv_subscribe_onboarding_height_info">低於此解析度的版本不會被自動選擇。</string>
@@ -1933,11 +1925,12 @@
     <string name="tv_subscribe_no_version_aired">不在背景查找版本 · 播出後通知</string>
     <string name="tv_subscribe_version_checking">正在查詢版本</string>
     <string name="tv_subscribe_version_queued">等待查詢版本 · 排第 %1$d 位，共 %2$d 部</string>
+    <string name="tv_subscribe_version_retry">部分數據源無法存取，稍後重新查詢</string>
     <plurals name="tv_subscribe_late_episode">
-        <item quantity="other">更新延遲 · 第 %1$s 集已 %2$d 天未更新</item>
+        <item quantity="other">第 %1$s 集已延遲 %2$d 天</item>
     </plurals>
     <plurals name="tv_subscribe_late_episode_hours">
-        <item quantity="other">更新延遲 · 第 %1$s 集已 %2$d 小時未更新</item>
+        <item quantity="other">第 %1$s 集已延遲 %2$d 小時</item>
     </plurals>
     <string name="tv_subscribe_late_episode_plain">第 %1$s 集更新延遲</string>
     <string name="tv_subscribe_pref_any_height">解析度不限</string>
@@ -1991,6 +1984,26 @@
     <plurals name="tv_subscribe_aired_days">
         <item quantity="other">已播出 %1$d 天</item>
     </plurals>
+    <plurals name="tv_subscribe_late_in_search_days">
+        <item quantity="other">%1$d 天後查找其他版本</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_search_hours">
+        <item quantity="other">%1$d 小時後查找其他版本</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_days">
+        <item quantity="other">%1$d 天後提醒</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_hours">
+        <item quantity="other">%1$d 小時後提醒</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_days">
+        <item quantity="other">當前版本通常在電視播出後 %1$d 天更新。</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_hours">
+        <item quantity="other">當前版本通常在電視播出後 %1$d 小時更新。</item>
+    </plurals>
+    <string name="tv_subscribe_late_note_search">若到 %1$s 仍未更新，將為本集查找其他版本。</string>
+    <string name="tv_subscribe_late_note_alert">若到 %1$s 仍未更新，你會收到通知。</string>
     <string name="tv_subscribe_remaining_minutes">預計剩餘 %1$d 分鐘</string>
     <string name="tv_subscribe_remaining_hours">預計剩餘 %1$d 小時</string>
     <string name="tv_subscribe_size_of">%1$s / %2$s</string>
@@ -2096,6 +2109,7 @@
     <string name="tv_subscribe_stage_queued">等待下載</string>
     <string name="tv_subscribe_stage_playable">可播放</string>
     <string name="tv_subscribe_stage_aired">已播出</string>
+    <string name="tv_subscribe_stage_missing_on_route">當前版本未找到</string>
     <string name="tv_subscribe_hold_storage">快取位置不可用</string>
     <string name="tv_subscribe_hold_low_space">儲存空間不足</string>
     <string name="tv_subscribe_hold_bt_service">BT 下載服務未連接</string>
@@ -2117,6 +2131,19 @@
     <string name="tv_subscribe_look_held_blocked_note">此版本的數據源暫時限制訪問，將於 %1$s 後繼續查詢。</string>
     <string name="tv_subscribe_label_version">當前版本</string>
     <string name="tv_subscribe_label_preference">版本偏好</string>
+    <string name="tv_subscribe_label_update">更新狀態</string>
+    <string name="tv_subscribe_update_episode">第 %1$s 集%2$s</string>
+    <plurals name="tv_subscribe_update_usual_days">
+        <item quantity="other">通常播出 %1$d 天後更新</item>
+    </plurals>
+    <plurals name="tv_subscribe_update_usual_hours">
+        <item quantity="other">通常播出 %1$d 小時後更新</item>
+    </plurals>
+    <string name="tv_subscribe_update_looking">正在查找其他版本</string>
+    <string name="tv_subscribe_update_switched">本集改用其他版本</string>
+    <string name="tv_subscribe_update_none">其他版本也未更新</string>
+    <string name="tv_subscribe_update_outside">其他版本不符合偏好</string>
+    <string name="tv_subscribe_update_downloads_after">更新後自動下載</string>
     <string name="tv_subscribe_episodes_header">劇集</string>
     <string name="tv_subscribe_play_local">已下載 · 本機播放</string>
     <string name="tv_subscribe_play_online">未下載 · 線上播放</string>
@@ -2155,7 +2182,7 @@
     <string name="tv_subscribe_pause_low_space">儲存空間不足，自動下載已暫停</string>
     <string name="tv_subscribe_pause_low_space_hint">管理下載內容</string>
     <string name="tv_subscribe_pause_bt_service">BT 下載服務未連接，BT 資源的下載已暫停</string>
-    <string name="tv_subscribe_pause_unreachable">暫時無法訪問資料來源</string>
+    <string name="tv_subscribe_pause_unreachable">暫時無法訪問數據源</string>
     <string name="tv_subscribe_pause_unreachable_hint">檢視數據源</string>
     <string name="tv_subscribe_remind_late">當前版本尚未更新第 %1$s 集</string>
     <string name="tv_subscribe_remind_replace">更換資源</string>
@@ -2165,6 +2192,7 @@
     <string name="tv_notice_subscribe_stuck_switched">第 %1$s 集改用其他版本，後續劇集仍使用訂閱版本。</string>
     <string name="tv_notice_subscribe_stuck_found">其他版本已有第 %1$s 集。</string>
     <string name="tv_notice_subscribe_stuck_playable_after">當前版本更新後即可播放。</string>
+    <string name="tv_notice_subscribe_stuck_downloads_after">當前版本更新後會自動下載。</string>
     <string name="tv_notice_subscribe_stuck_bt_setting">可在「設定」>「訂閱」中更改「%1$s」，設為「%2$s」時不再提醒，也不自動更換資源。</string>
     <string name="tv_notice_subscribe_stuck_bt_setting_picked">可在「設定」>「訂閱」中更改「%1$s」，或設為「%2$s」不再提醒。</string>
     <string name="tv_notice_subscribe_stuck_none">其他版本也還沒有第 %1$s 集，之後會繼續查找。</string>
@@ -2221,6 +2249,7 @@
         <item quantity="other">本機已下載 %1$d 集</item>
     </plurals>
     <string name="tv_subscribe_version_desc_download">某集更新延遲或下載失敗時，會嘗試為該集查找其他版本。</string>
+    <string name="tv_subscribe_version_desc_download_notify">更新延遲時會通知你；下載失敗時，會嘗試為該集查找其他版本。</string>
     <string name="tv_subscribe_version_desc_follow">更新延遲時會通知你。</string>
     <string name="tv_subscribe_version_desc_aired">按播出時間通知，不提醒更新延遲。</string>
     <string name="tv_subscribe_version_desc_aired_auto">按播出時間通知，不在背景選擇版本。</string>
@@ -2308,15 +2337,28 @@
     <string name="settings_subscribe_mode_off">不下載</string>
     <string name="settings_subscribe_mode_off_desc">只接收更新通知。可隨時選擇版本並開啟自動下載。</string>
     <string name="settings_subscribe_late_wait">斷更等待時間</string>
-    <string name="settings_subscribe_late_wait_description">播出後超過所選時間仍未更新時，你會收到通知。若已開啟自動下載，應用還會為本集查找其他版本。</string>
-    <string name="settings_subscribe_late_wait_pace">按以往的更新速度</string>
-    <string name="settings_subscribe_late_wait_pace_description">根據當前版本最近 4 集的更新延遲估算，再多等 6 小時。暫無記錄時等待 %1$s。</string>
+    <string name="settings_subscribe_late_wait_description">超過所選等待時間仍未更新時視為斷更，你會收到通知。</string>
+    <string name="settings_subscribe_late_wait_from">計時起點</string>
+    <string name="settings_subscribe_late_wait_from_usual">平時的更新時間</string>
+    <string name="settings_subscribe_late_wait_from_usual_description">根據當前版本最近 4 集的更新延遲估算，適合平時更新較晚的字幕組。暫無記錄時，從播出時間開始計時。</string>
+    <string name="settings_subscribe_late_wait_from_aired">播出時間</string>
+    <string name="settings_subscribe_late_wait_from_aired_description">從本集在電視上播出時開始計時。如果字幕組平時更新較晚，可能每集都會收到通知。</string>
+    <string name="settings_subscribe_late_wait_after_usual">從平時更新時間起</string>
+    <string name="settings_subscribe_late_wait_after_aired">從播出時間起</string>
+    <string name="settings_subscribe_late_wait_summary_usual">平時更新時間後 %1$s</string>
+    <string name="settings_subscribe_late_wait_summary_aired">播出後 %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
         <item quantity="other">%1$d 小時</item>
     </plurals>
     <plurals name="settings_subscribe_late_wait_days">
         <item quantity="other">%1$d 天</item>
     </plurals>
+    <string name="settings_subscribe_late_action">當前版本斷更時</string>
+    <string name="settings_subscribe_late_action_description">自動下載的作品超過斷更等待時間仍未更新時，如何處理本集。</string>
+    <string name="settings_subscribe_late_action_replace">為本集換其他版本</string>
+    <string name="settings_subscribe_late_action_replace_description">查找符合偏好的其他版本並下載本集，後續劇集仍使用當前版本。</string>
+    <string name="settings_subscribe_late_action_notify">只通知</string>
+    <string name="settings_subscribe_late_action_notify_description">繼續等待當前版本，更新後自動下載。你也可以手動為本集選擇資源。</string>
     <string name="settings_subscribe_confirm_desc">在此裝置上取消訂閱或刪除下載前顯示確認提示，可分別開啟或關閉。</string>
     <string name="settings_subscribe_confirm_unsubscribe_desc">取消訂閱前先確認，可同時刪除已下載的劇集。關閉後直接取消，已下載的保留。</string>
     <string name="settings_subscribe_confirm_delete">刪除下載</string>
@@ -2329,7 +2371,7 @@
     <string name="settings_subscribe_bt_stall_never">不限</string>
     <string name="settings_subscribe_bt_stall_never_description">下載沒有進度時也會繼續等待。</string>
     <string name="settings_subscribe_bind_subscribe_desc">今後在這部裝置上將收藏改為所選狀態時，直接打開訂閱對話框；在其他裝置上修改時，透過通知提醒你訂閱。</string>
-    <string name="settings_subscribe_bind_subscribe_desc_aired">在這部裝置上將收藏改為所選狀態時，自動訂閱該作品；在其他裝置上修改時，僅發送通知提醒你訂閱。</string>
+    <string name="settings_subscribe_bind_subscribe_desc_aired">在這部裝置上將收藏改為所選狀態時，自動訂閱該作品；在其他裝置上修改時，僅發送訂閱提醒。</string>
     <string name="settings_subscribe_bind_unsubscribe_desc">今後在這部裝置上將收藏改為所選狀態時，直接詢問是否取消訂閱；在其他裝置上修改時，透過通知提醒你取消訂閱。</string>
     <string name="settings_subscribe_play_next_subscribe_desc">在電視主屏添加作品時訂閱，移除時取消訂閱，已下載的內容保留。</string>
     <string name="tv_subscribe_class_airing">未完結作品</string>
@@ -2342,6 +2384,7 @@
     <string name="tv_notice_subscribe_stuck_source_disabled">當前版本的數據源已停用，可在「設置」>「數據源管理」中重新啟用。</string>
     <string name="tv_notice_subscribe_stuck_source_removed">當前版本的數據源已刪除。</string>
     <string name="tv_notice_subscribe_stuck_late_setting">可在「設定」&gt;「訂閱」中更改「%1$s」。</string>
+    <string name="tv_notice_subscribe_stuck_late_settings">可在「設定」&gt;「訂閱」中更改「%1$s」和「%2$s」。</string>
     <string name="tv_subscribe_onboarding_skip">跳過</string>
     <string name="tv_subscribe_episode_versions_hint_ask">僅用於本集。訂閱的版本設定不變。</string>
     <string name="tv_subscribe_episode_versions_stop">當前下載將停止，未完成的檔案將刪除。</string>
@@ -2620,6 +2663,7 @@
     <string name="tv_subscribe_guide_route_download">需要自動下載</string>
     <string name="tv_subscribe_guide_route_download_desc">按觀看進度自動下載未看的劇集，\n新集更新後也會自動下載。</string>
     <string name="tv_subscribe_guide_defaults_title">新訂閱作品的預設下載方式</string>
+    <string name="tv_subscribe_guide_defaults_auto">自動下載</string>
     <string name="tv_subscribe_guide_tracked_meaning">選擇「只線上播放」或「需要自動下載」時，訂閱方式改為「追蹤版本」。</string>
     <string name="tv_subscribe_guide_route_default">預設</string>
     <string name="tv_subscribe_guide_route_aired_desc">選擇「訂閱」，\n每集播出後提醒你。</string>
@@ -2627,8 +2671,9 @@
     <string name="tv_subscribe_guide_route_aired_note">不在背景逐部查詢版本，也不自動下載。\n適合效能較弱的裝置。</string>
     <string name="tv_subscribe_guide_aired_confirm_title">改為「播出提醒」？</string>
     <string name="tv_subscribe_guide_aired_add">選擇 ①「訂閱」後，下方會顯示 ② 提示。首次訂閱後，側邊欄會顯示「訂閱」。</string>
+    <string name="tv_subscribe_guide_aired_add_touch">選擇 ①「訂閱」後，下方會顯示 ② 提示。已訂閱的作品可在側邊欄的「訂閱」中查看。</string>
     <string name="tv_subscribe_guide_aired_add_after">每集播出後提醒你。\n播放時再查詢資源，不自動下載。\n這部裝置上的所有使用者共用訂閱。</string>
-    <string name="tv_subscribe_guide_aired_bind_note">在這部裝置上改為所選狀態時，自動訂閱。\n在其他裝置上修改時，僅通知提醒。</string>
+    <string name="tv_subscribe_guide_aired_bind_note">在這部裝置上改為所選狀態時，自動訂閱。\n在其他裝置上修改時，僅發送訂閱提醒。</string>
     <string name="tv_subscribe_guide_aired_reminders_title">新集提醒</string>
     <string name="tv_subscribe_guide_aired_reminders_how">新集播出後，畫面右上角會顯示提醒，也可在「通知」中查看。</string>
     <string name="tv_subscribe_guide_aired_reminders_tip_title">提醒何時消失</string>
@@ -2712,7 +2757,7 @@
     <string name="tv_subscribe_guide_issues_online_tip">② 只為本集換資源，③ 為整部作品換版本。</string>
     <string name="tv_subscribe_guide_issues_online_title">當前版本更新延遲</string>
     <string name="tv_subscribe_guide_issues_online_when_head">何時收到提醒</string>
-    <string name="tv_subscribe_guide_issues_online_when">播出後超過等待時間仍未更新時，會顯示 ① 提醒。\n預設等待：線上 6 小時，BT 和網盤 1 天。</string>
+    <string name="tv_subscribe_guide_issues_online_when">超過斷更等待時間仍未更新時，會顯示 ① 提醒。\n預設從平時的更新時間算起，線上等 6 小時，BT 和網盤等 1 天。</string>
     <string name="tv_subscribe_guide_issues_online_wait_head">繼續等待當前版本</string>
     <string name="tv_subscribe_guide_issues_online_wait">你也可以繼續等待，本集更新後提醒會自動消失。</string>
     <string name="tv_subscribe_guide_issues_online_aired_head">選擇「播出後」時</string>
@@ -2722,9 +2767,9 @@
     <string name="tv_subscribe_guide_issues_download_tip">① 顯示更新延遲的原因。\n需要時，可透過 ② 手動為本集選擇資源。</string>
     <string name="tv_subscribe_guide_issues_download_title">更新延遲與下載失敗</string>
     <string name="tv_subscribe_guide_issues_download_auto_head">自動查詢其他資源</string>
-    <string name="tv_subscribe_guide_issues_download_auto">當前版本超過等待時間仍未更新時，\nAnimated 會為本集另找符合偏好的資源。\n③ 自動選擇的資源下載失敗或長時間沒有進度時，會嘗試更換資源。</string>
+    <string name="tv_subscribe_guide_issues_download_auto">③ 自動選擇的資源下載失敗或長時間沒有進度時，會嘗試更換資源。</string>
     <string name="tv_subscribe_guide_issues_download_manual_head">手動選擇的資源</string>
-    <string name="tv_subscribe_guide_issues_download_manual">你手動選擇的資源不會被自動更換。</string>
+    <string name="tv_subscribe_guide_issues_download_manual">你為某一集手動選擇的資源不會被自動更換。</string>
     <string name="tv_subscribe_guide_unsubscribe_how">長按作品海報，再次選擇「訂閱」；或在「訂閱詳情」中選擇「取消訂閱」。</string>
     <string name="tv_subscribe_guide_unsubscribe_tip_title">保留已下載的劇集</string>
     <string name="tv_subscribe_guide_unsubscribe_tip">焦點預設在 ③「取消訂閱」上，已下載的劇集會保留。\n勾選 ② 可一併刪除；勾選 ① 還會取消同系列其他作品的訂閱，並關閉新作通知。</string>
@@ -2758,7 +2803,7 @@
     <string name="tv_subscribe_guide_sample_version_rezero">喵萌奶茶屋 1080P 簡中</string>
     <string name="tv_subscribe_guide_sample_version_apothecary">北宇治字幕組 1080P 簡繁</string>
     <string name="tv_subscribe_guide_sample_version_frieren">某站 1080P</string>
-    <string name="touch_phone_account">賬戶</string>
+    <string name="touch_phone_account">帳號</string>
     <string name="touch_phone_account_sign_in_subtitle">將收藏、看過的劇集和評分同步到 Bangumi</string>
     <string name="touch_phone_account_copy_username">複製用戶名稱</string>
     <string name="touch_phone_account_copy_uid">複製 UID</string>
@@ -2778,7 +2823,7 @@
     <string name="touch_phone_card_image_save">儲存到「相片」</string>
     <string name="touch_phone_card_image_copy">拷貝圖片</string>
     <string name="touch_phone_card_image_saved">已儲存到「相片」</string>
-    <string name="touch_phone_card_image_denied">沒有加入相片的權限，無法保存圖片。請在系統設定中允許。</string>
+    <string name="touch_phone_card_image_denied">無法儲存圖片。請在系統設定中允許 Animated 加入相片。</string>
     <string name="touch_phone_card_image_failed">圖片操作失敗，請稍後再試</string>
     <string name="touch_phone_network_title">網絡</string>
     <string name="touch_phone_network_latency">%1$s ms</string>
@@ -2792,7 +2837,6 @@
     <string name="touch_phone_filter_cancel">取消</string>
     <string name="touch_phone_filter_done">完成</string>
     <string name="touch_phone_filter_tags">標籤</string>
-    <string name="touch_phone_filter_separator">、</string>
     <string name="touch_phone_tab_home">首頁</string>
     <string name="touch_phone_sheet_cancel">取消</string>
     <string name="touch_phone_remote_title">播放到電視</string>
@@ -2803,19 +2847,57 @@
     <string name="touch_phone_remote_disconnect">中斷連接</string>
     <string name="touch_phone_web_console">Web 控制台</string>
     <string name="touch_phone_web_console_summary">管理電視的設置、緩存與數據源，查看日誌</string>
-    <string name="touch_phone_tv_sync">同步觀看數據</string>
+    <string name="touch_phone_tv_sync">與其他裝置同步</string>
     <string name="touch_phone_tv_sync_action">同步</string>
-    <string name="touch_phone_tv_sync_idle">連接電視後，自動同步播放記錄和訂閱；本地用戶還會同步收藏</string>
+    <string name="touch_phone_tv_sync_idle">連接後自動同步</string>
     <string name="touch_phone_tv_sync_running">正在同步…</string>
     <string name="touch_phone_tv_sync_done">已同步 · %1$s</string>
     <string name="touch_phone_tv_sync_signed_out">登錄 Bangumi 後才能同步</string>
-    <string name="touch_phone_tv_sync_tv_signed_out">請先在電視上登錄 Bangumi</string>
-    <string name="touch_phone_tv_sync_other_account">請在電視上切換到與此裝置相同的 Bangumi 帳號</string>
-    <string name="touch_phone_tv_sync_other_local">請在電視上切換到本地用戶「%1$s」</string>
-    <string name="touch_phone_tv_sync_other_local_unnamed">請在電視上切換到與此裝置對應的本地用戶</string>
-    <string name="touch_phone_tv_sync_unreachable">無法連接電視，稍後自動重試</string>
-    <string name="touch_phone_tv_sync_outdated">電視上的 Animated 版本過舊，更新後才能同步</string>
+    <string name="touch_phone_tv_sync_tv_signed_out">請先在對方裝置上登入 Bangumi</string>
+    <string name="touch_phone_tv_sync_other_account">兩部裝置使用同一個 Bangumi 帳號時才能同步</string>
+    <string name="touch_phone_tv_sync_other_local">請在對方裝置上切換到本地用戶「%1$s」</string>
+    <string name="touch_phone_tv_sync_other_local_unnamed">請在對方裝置上切換到與此裝置對應的本地用戶</string>
+    <string name="touch_phone_tv_sync_unreachable">無法連接對方裝置，稍後自動重試</string>
+    <string name="touch_phone_tv_sync_not_open">暫時無法連接，在該裝置上開啟 Animated 後自動同步</string>
+    <string name="touch_phone_tv_sync_outdated">Animated 版本過舊，更新後才能同步</string>
     <string name="touch_phone_tv_sync_failed">同步失敗，稍後自動重試</string>
+    <string name="touch_phone_tv_sync_connected">已連接 %1$s，兩部裝置會自動同步勾選的內容</string>
+    <string name="touch_phone_tv_sync_only">僅支援同步</string>
+    <string name="touch_tv_sync_more">可以同步更多內容，點此選擇</string>
+    <string name="touch_tv_sync_none">未選擇要同步的內容</string>
+    <string name="touch_tv_sync_unsaved">儲存後將同步勾選的內容</string>
+    <string name="touch_tv_sync_conflicts">有 %1$d 處與「%2$s」不一致</string>
+    <string name="touch_tv_sync_all_tv">全選對方裝置</string>
+    <string name="touch_tv_sync_all_here">全選此裝置</string>
+    <string name="touch_tv_sync_tv_value">對方裝置：%1$s</string>
+    <string name="touch_tv_sync_here_value">此裝置：%1$s</string>
+    <string name="touch_tv_sync_conflicts_title">與「%1$s」不一致</string>
+    <string name="touch_tv_sync_device_status">%1$s：%2$s</string>
+    <string name="touch_tv_sync_use_here">採用此裝置的資料</string>
+    <string name="touch_tv_sync_use_tv">採用對方裝置的資料</string>
+    <string name="touch_tv_sync_save">儲存並同步</string>
+    <string name="touch_tv_sync_note">勾選只對此裝置生效。取消勾選後停止同步，已有內容會保留；重新勾選後，以最近的更改為準，刪除也會同步。\n數據源和網盤登入由此裝置上的所有用戶共用，只與最先開啟同步的帳號同步。</string>
+    <string name="touch_tv_sync_other_owner">由裝置上的所有用戶共用，已跟隨另一位用戶的帳號同步</string>
+    <string name="touch_tv_sync_joined">已同步此帳號在其他裝置上的設定，可在「電視」中調整</string>
+    <string name="touch_tv_sync_history">播放記錄</string>
+    <string name="touch_tv_sync_history_note">看過的劇集和觀看進度；本地用戶還包括收藏和評分</string>
+    <string name="touch_tv_sync_subscriptions">訂閱</string>
+    <string name="touch_tv_sync_subscriptions_note">訂閱的作品，取消訂閱也會同步</string>
+    <string name="touch_tv_sync_subscriptions_download">同步來的作品按此裝置的設定自動下載</string>
+    <string name="touch_tv_sync_declined">%1$s 上未勾選此項</string>
+    <string name="touch_tv_sync_danmaku">彈幕屏蔽詞</string>
+    <string name="touch_tv_sync_danmaku_note">屏蔽規則和已關閉的彈幕來源</string>
+    <string name="touch_tv_sync_sources">數據源和彈幕伺服器</string>
+    <string name="touch_tv_sync_sources_note">數據源訂閱，自訂數據源、分享和彈幕伺服器（包括填寫的登入資料），以及啟用狀態和先後次序</string>
+    <string name="touch_tv_sync_preference">選源偏好</string>
+    <string name="touch_tv_sync_preference_note">字幕組、標題關鍵詞、字幕語言等；解析度由各裝置單獨設定</string>
+    <string name="touch_tv_sync_subjects">各作品記住的選擇</string>
+    <string name="touch_tv_sync_subjects_note">搜尋名稱、選過的資源、音軌和字幕</string>
+    <string name="touch_tv_sync_playback">播放習慣</string>
+    <string name="touch_tv_sync_playback_note">跳過 OP 和 ED、自動連播、倍速、自動標記看過等</string>
+    <string name="touch_tv_sync_drives">網盤登入</string>
+    <string name="touch_tv_sync_drives_note">登入一次，其他裝置也能使用；登出互不影響</string>
+    <string name="touch_tv_sync_source_order">數據源的先後次序</string>
     <string name="touch_phone_web_console_help">使用說明</string>
     <string name="touch_phone_web_console_reload">重新載入</string>
     <string name="touch_phone_web_console_file_not_saved">檔案未儲存</string>
@@ -2835,19 +2917,19 @@
     <string name="touch_phone_remote_unreachable_hint">請確認此裝置和電視在同一網絡，且電視上的 Animated 正在運行。</string>
     <string name="touch_phone_local_network_denied">未開啟「本地網絡」權限，無法連接電視</string>
     <string name="touch_phone_local_network_open_settings">打開設定</string>
-    <string name="touch_phone_tv_nearby">附近的電視</string>
+    <string name="touch_phone_tv_nearby">附近的裝置</string>
     <string name="touch_phone_tv_nearby_connect">連接</string>
-    <string name="touch_phone_tv_nearby_searching">正在尋找同一網絡中的電視…</string>
-    <string name="touch_phone_tv_nearby_none">未找到電視。請確認此裝置和電視連接了同一個 Wi-Fi，且電視上的 Animated 正在運行。也可以掃碼連接。</string>
+    <string name="touch_phone_tv_nearby_searching">正在尋找同一網絡中的裝置…</string>
+    <string name="touch_phone_tv_nearby_none">未找到裝置。請確認兩部裝置連接了同一個 Wi-Fi，且對方裝置上的 Animated 正在運行；iPhone 和 iPad 還需開啟「電視」面板。電視也可以掃碼連接。</string>
     <string name="touch_phone_tv_pair_title">連接「%1$s」</string>
     <string name="touch_phone_tv_pair_asking">正在要求配對碼…</string>
-    <string name="touch_phone_tv_pair_enter_code">輸入電視上顯示的配對碼</string>
-    <string name="touch_phone_tv_pair_away">請在電視上打開 Animated，然後輸入顯示的配對碼。</string>
-    <string name="touch_phone_tv_pair_wrong">配對碼不正確，請重新輸入電視上顯示的配對碼</string>
-    <string name="touch_phone_tv_pair_cancelled">已在電視上取消連接</string>
+    <string name="touch_phone_tv_pair_enter_code">輸入對方裝置上顯示的配對碼</string>
+    <string name="touch_phone_tv_pair_away">請在對方裝置上開啟 Animated，然後輸入顯示的配對碼。</string>
+    <string name="touch_phone_tv_pair_wrong">配對碼不正確，請重新輸入對方裝置上顯示的配對碼</string>
+    <string name="touch_phone_tv_pair_cancelled">已在對方裝置上取消連接</string>
     <string name="touch_phone_tv_pair_expired">5 分鐘內未完成配對，請重新配對</string>
-    <string name="touch_phone_tv_pair_busy">電視正在與另一部裝置配對，請稍後再試</string>
-    <string name="touch_phone_tv_pair_outdated">電視上的 Animated 版本過舊，不支持配對碼，請掃碼連接</string>
+    <string name="touch_phone_tv_pair_busy">對方裝置正在與另一部裝置配對，請稍後再試</string>
+    <string name="touch_phone_tv_pair_outdated">對方裝置上的 Animated 版本過舊，不支援配對碼，請掃碼連接</string>
     <string name="touch_phone_remote_tv_idle">電視當前未播放影片</string>
     <string name="touch_phone_remote_tv_left">電視已離開播放頁</string>
     <string name="touch_phone_remote_tv_outdated">電視上的 Animated 版本過舊，不支援遙控</string>
@@ -2865,7 +2947,6 @@
     <string name="touch_phone_tv_front_next_step">已開啟，還需在電視上授權。%1$s</string>
     <string name="touch_phone_tv_front_followed">已同時開啟電視上的「從手機打開 Animated」。</string>
     <string name="touch_phone_tv_close_failed">未能停止電視上的播放</string>
-    <string name="touch_phone_tv_close_outdated">電視上的 Animated 版本過舊，請在電視上停止播放</string>
     <string name="touch_phone_tv_close_unreachable">無法連接電視，未能停止電視上的播放</string>
     <string name="touch_phone_tv_got_it">知道了</string>
     <string name="touch_phone_tv_qr_showing">電視上的二維碼仍在顯示</string>
@@ -2874,13 +2955,13 @@
     <string name="touch_phone_tv_qr_ask">每次詢問</string>
     <string name="touch_phone_tv_qr_auto">自動關閉</string>
     <string name="touch_phone_tv_qr_keep">保持顯示</string>
-    <string name="touch_phone_tv_qr_closed">二維碼已關閉。需要時長按遙控器播放鍵，在右上角重新掃碼。</string>
+    <string name="touch_phone_tv_qr_closed">二維碼已關閉。需要時長按遙控器播放鍵，再掃描電視右上角的二維碼。</string>
     <string name="touch_phone_tv_qr_keep_toast">電視上的二維碼會保持顯示，可用遙控器關閉。如需重新開啟提醒，請前往「電視」。</string>
     <string name="touch_phone_tv_qr_hide">收起</string>
     <string name="touch_phone_remote_captcha_on_tv">已在電視上打開驗證頁，請在電視上完成驗證。</string>
     <string name="touch_phone_remote_screenshot_taking">正在擷取電視畫面…</string>
     <string name="touch_player_jump_title">跳轉到</string>
-    <string name="touch_player_jump_hint">如 21:30 或 21.30，只輸入一個數時按分鐘計算</string>
+    <string name="touch_player_jump_hint">可以輸入 21:30 或 21.30；只輸入一個數時按分鐘計算</string>
     <string name="touch_player_jump_invalid">時間格式無效，請參考 21:30 或 1:05:10</string>
     <string name="touch_player_jump_too_long">超過片長（%1$s）</string>
     <string name="touch_player_jump_go">跳轉</string>
@@ -2889,7 +2970,7 @@
     <string name="touch_source_keywords_reset">恢復預設</string>
     <string name="touch_phone_tv_title">電視</string>
     <string name="touch_phone_tv_current">目前電視</string>
-    <string name="touch_phone_tv_known">連接過的電視</string>
+    <string name="touch_phone_tv_known">連接過的裝置</string>
     <string name="touch_phone_tv_add">掃碼新增電視</string>
     <string name="touch_phone_tv_forget">刪除</string>
     <string name="touch_phone_tv_in_use">正在使用</string>
@@ -2897,6 +2978,10 @@
     <string name="touch_tv_notices_all">全部通知</string>
     <string name="touch_tv_notice_open_on_tv">在電視上打開</string>
     <string name="touch_tv_notice_open_console">在 Web 控制台中處理</string>
+    <string name="touch_tv_update">更新電視上的 Animated</string>
+    <string name="touch_tv_update_checking">正在檢查更新…</string>
+    <string name="touch_tv_update_none">未發現新版本</string>
+    <string name="touch_tv_update_closed">電視上的 Animated 已關閉。請在電視上重新打開，更新進度會繼續顯示在這裏。</string>
     <string name="touch_tv_launch_qr">電視上的二維碼</string>
     <string name="touch_phone_details_play_on_tv">在電視上播放</string>
     <string name="touch_phone_details_play_on_tv_episode">在電視上播放 %1$s</string>
@@ -2907,10 +2992,12 @@
     <string name="touch_phone_menu_tv_idle">已關閉 · %1$s</string>
     <string name="touch_phone_menu_tv_none">未連接電視</string>
     <string name="tv_onboarding_welcome_description_phone">開始之前需要做三步設置：</string>
-    <string name="tv_onboarding_login_on_tv_phone">打開 Bangumi 登錄頁</string>
-    <string name="tv_onboarding_login_on_tv_hint_phone">登錄 Bangumi 並授權後，會自動返回 Animated。</string>
-    <string name="tv_onboarding_login_local_phone">不登入，收藏存在這部手機上</string>
-    <string name="tv_onboarding_login_local_hint_phone">收藏、看過的劇集和評分保存在這部手機上。之後可在「設定」的賬戶頁登入 Bangumi。</string>
+    <string name="tv_onboarding_login_on_tv_touch">打開 Bangumi 登入頁</string>
+    <string name="tv_onboarding_login_on_tv_hint_touch">登入 Bangumi 並授權後，會自動返回 Animated。</string>
+    <string name="tv_onboarding_login_local_touch">不登入，收藏存在這部裝置上</string>
+    <string name="tv_onboarding_login_local_hint_touch">收藏、看過的劇集和評分保存在這部裝置上。之後可在「設定」的帳號頁登入 Bangumi。</string>
+    <string name="tv_onboarding_login_qr_hint_touch">也可以用手機掃描右側的二維碼，在打開的 Bangumi 頁面登入並授權，這部裝置會自動登入。兩部裝置需連接同一個 Wi-Fi。</string>
+    <string name="tv_onboarding_login_password_hint_touch">用手機掃描右側的二維碼打開 Web 控制台，在「設置 → 帳號」中選擇「輸入帳號密碼登錄」。手機無法打開 Bangumi 時也能使用。</string>
     <!-- 手机与 iPad 的基础订阅 (见 ui-tv ui/subscription/touch): 底栏「订阅」一页、菜单里的「订阅」、通知权限说明、到点的系统通知 -->
     <string name="touch_subscribe_subscribed">已訂閱，新集播出或系列有新作時會提醒你</string>
     <string name="touch_subscribe_unsubscribed">已取消訂閱</string>
@@ -2980,9 +3067,122 @@
     <string name="episode_comment_web_sending">已登錄，正在發送評論…</string>
     <string name="episode_comment_web_external_browser_note">通過系統瀏覽器登錄後，發評論時還需在應用內登錄一次 Bangumi 網站。</string>
     <string name="touch_phone_remote_downloads">電視上的下載</string>
-    <string name="touch_phone_remote_download_episode">下載第 %1$s 話到電視</string>
-    <string name="touch_phone_remote_downloads_outdated">電視上的 Animated 版本過舊，更新後才能在此管理電視上的下載。</string>
+    <string name="touch_phone_remote_download_episode">將第 %1$s 話下載到電視</string>
     <string name="touch_phone_remote_open_details_on_tv">在電視上開啟詳情頁</string>
+
+    <!-- 触屏设置的数据源管理 (列表、订阅、网盘、本地) -->
+    <string name="source_manage_tab_list">列表</string>
+    <string name="source_manage_tab_subscriptions">訂閱</string>
+    <string name="source_manage_tab_drives">網盤</string>
+    <string name="source_manage_tab_local">本地</string>
+    <string name="source_manage_search">搜尋數據源</string>
+    <string name="source_manage_clear_search">清空搜尋</string>
+    <string name="source_manage_reorder">調整順序</string>
+    <string name="source_manage_reorder_note">其他條件相同時，優先選擇排在前面的數據源。</string>
+    <string name="source_manage_reorder_note_kept">來自訂閱的和自訂的數據源可以混合排序，更新訂閱後順序不變。</string>
+    <string name="source_manage_reorder_note_restored">已開啟「更新時恢復訂閱裡的順序」，更新訂閱後，來自訂閱的數據源會重新按訂閱排列。</string>
+    <string name="source_manage_filter_all">全部 %1$d</string>
+    <string name="source_manage_filter_enabled">已啟用 %1$d</string>
+    <string name="source_manage_filter_disabled">已停用 %1$d</string>
+    <string name="source_manage_from_subscription">來自 %1$s</string>
+    <string name="source_manage_grouping">分組</string>
+    <string name="source_manage_group_none">不分組</string>
+    <string name="source_manage_group_origin">按來源</string>
+    <string name="source_manage_group_tier">按層級</string>
+    <string name="source_manage_group_type">按類型</string>
+    <string name="source_manage_group_tier_none">未設層級</string>
+    <string name="source_manage_group_count">已啟用 %1$d/%2$d</string>
+    <string name="source_manage_group_collapse">收起</string>
+    <string name="source_manage_group_expand">展開</string>
+    <string name="source_manage_enable_group">啟用或停用整組「%1$s」</string>
+    <string name="source_manage_enable_source">啟用「%1$s」</string>
+    <string name="source_manage_type_drive">網盤</string>
+    <string name="source_manage_no_match">沒有符合條件的數據源</string>
+    <string name="source_manage_none">尚未有數據源。按右上角的「+」新增，或在「訂閱」內新增訂閱。</string>
+    <string name="source_manage_test_all">測試全部</string>
+    <string name="source_manage_test">測試</string>
+    <string name="source_manage_select">多選</string>
+    <string name="source_manage_disable">停用</string>
+    <string name="source_manage_disabled">已停用</string>
+    <string name="source_manage_disable_all">全部停用</string>
+    <string name="source_manage_channel_tiers">線路層級：%1$s</string>
+    <string name="source_manage_deep_test_hint">搜尋並試播，確認能否正常播放</string>
+    <string name="source_manage_copy">複製為自訂數據源</string>
+    <string name="source_manage_copy_hint">來自訂閱的設定會隨訂閱更新，要修改請先複製一份</string>
+    <string name="source_manage_export">匯出</string>
+    <string name="source_manage_exported">已複製 %1$d 個數據源的設定</string>
+    <string name="source_manage_export_none">所選的數據源沒有可以匯出的設定</string>
+    <string name="source_manage_delete_confirm">刪除「%1$s」及其設定？</string>
+    <string name="source_manage_delete_many_confirm">刪除所選的 %1$d 個數據源及其設定？</string>
+    <string name="source_manage_delete_skipped">另外 %1$d 個數據源來自訂閱，不會刪除。</string>
+    <string name="source_manage_delete_none">來自訂閱的數據源無法單獨刪除，可以停用，或刪除整個訂閱</string>
+    <string name="source_manage_update_all">全部更新</string>
+    <string name="source_manage_subscription_sources">查看此訂閱的數據源</string>
+    <string name="source_manage_subscription_delete_hint">同時刪除來自此訂閱的 %1$d 個數據源</string>
+    <string name="source_manage_drives_none">尚未有網盤。可以透過數據源訂閱或匯入設定新增。</string>
+    <string name="source_manage_drive_logged_in">已登入</string>
+    <string name="source_manage_drive_scan_again">重新掃描</string>
+    <string name="source_manage_restore_order">更新時恢復訂閱裡的順序</string>
+    <string name="source_manage_restore_order_description">關閉時保留自訂的順序，新增的數據源排在最後</string>
+    <string name="source_manage_depth_value">%1$d 層</string>
+    <string name="source_manage_add_local_folder">新增本地資料夾</string>
+    <string name="source_manage_local_folder">本地資料夾</string>
+    <string name="source_manage_local_intro">這裏有要看的劇集時優先播放，無需等待線上數據源。</string>
+    <string name="source_manage_local_none">按右上角的「+」，新增這部裝置或外置硬碟內的資料夾，或新增 WebDAV 伺服器（NAS）。其中有要看的劇集時優先播放，無需等待線上數據源。</string>
+    <string name="source_manage_local_none_webdav">按右上角的「+」新增 WebDAV 伺服器（NAS）。其中有要看的劇集時優先播放，無需等待線上數據源。</string>
+    <string name="source_manage_local_connected">已登入</string>
+    <string name="source_manage_local_granted">已允許讀取檔案</string>
+    <string name="source_manage_local_not_granted">尚未有讀取檔案的權限</string>
+    <string name="source_manage_local_need_all_files">開啟「允許管理所有檔案」後才能讀取這部裝置上的資料夾。</string>
+    <string name="source_manage_local_need_storage">允許「儲存空間」權限後才能讀取這部裝置上的資料夾。</string>
+    <string name="source_manage_local_grant">前往授權</string>
+    <string name="source_manage_local_grant_adb">這部裝置上找不到授權頁面，請在電腦上執行：%1$s</string>
+    <string name="source_manage_local_folders_empty">未指定資料夾時，從每個磁碟的根目錄開始尋找。新增存放動畫的資料夾後，尋找更快、更準確。</string>
+    <string name="source_manage_local_edit">編輯</string>
+    <string name="source_manage_local_folder_delete">移除此本地資料夾</string>
+    <string name="source_manage_local_folder_delete_confirm">移除「%1$s」？裝置上的檔案不會刪除。</string>
+    <string name="source_manage_local_folder_delete_button">移除</string>
+    <string name="date_today">今天</string>
+    <string name="date_tomorrow">明天</string>
+    <string name="date_day_after_tomorrow">後天</string>
+    <string name="date_next_week">下%1$s</string>
+    <string name="date_month_day">%1$d 月 %2$d 日</string>
+    <string name="date_year_month_day">%1$d 年 %2$d 月 %3$d 日</string>
+    <string name="date_seconds_ago">%1$d 秒前</string>
+    <string name="date_in_seconds">%1$d 秒後</string>
+    <string name="date_in_minutes">%1$d 分鐘後</string>
+    <string name="date_in_hours">%1$d 小時後</string>
+    <string name="date_in_days">%1$d 天後</string>
+    <string name="date_and_result">%1$s · %2$s</string>
+    <string name="list_separator">、</string>
+    <string name="clause_separator">；</string>
+    <string name="text_with_detail">%1$s：%2$s</string>
+    <string name="text_with_note">%1$s（%2$s）</string>
+    <string name="touch_shortcut_title">鍵盤快捷鍵</string>
+    <string name="touch_shortcut_space">空白鍵</string>
+    <string name="touch_shortcut_play_pause">播放或暫停</string>
+    <string name="touch_shortcut_seek">快退或快進 %1$d 秒</string>
+    <string name="touch_shortcut_hold">按住 %1$s</string>
+    <string name="touch_shortcut_hold_action">%1$s 倍速播放，放開後恢復</string>
+    <string name="touch_shortcut_volume">調整音量，按住 Shift 微調</string>
+    <string name="touch_shortcut_danmaku">顯示或隱藏彈幕</string>
+    <string name="touch_shortcut_episodes">上一集或下一集</string>
+    <string name="touch_shortcut_jump">跳轉到指定時間</string>
+    <string name="touch_shortcut_speed">減速或加速</string>
+    <string name="touch_shortcut_speed_reset">恢復原速</string>
+    <string name="touch_shortcut_speed_set">1、2、3 倍速</string>
+    <string name="touch_shortcut_back">退出全螢幕或返回</string>
+    <string name="touch_shortcut_help">顯示快捷鍵列表</string>
+    <string name="touch_link_opening_episode">正在開啟這一集…</string>
+    <string name="touch_link_episode_not_found">在 Bangumi 上找不到這一集</string>
+    <string name="touch_link_unsupported">只能開啟 Bangumi 的作品、角色、人物和單集連結</string>
+    <string name="touch_clipboard_open_named">開啟《%1$s》</string>
+    <string name="touch_clipboard_open_person">開啟「%1$s」</string>
+    <string name="touch_clipboard_open_episode">開啟《%1$s》的這一集</string>
+    <string name="touch_clipboard_open_link">開啟複製的 Bangumi 連結</string>
+    <string name="settings_recognize_copied_links">識別複製的 Bangumi 連結</string>
+    <string name="settings_recognize_copied_links_description">返回 Animated 時，提示開啟從其他應用程式複製的 Bangumi 連結。</string>
+    <string name="settings_recognize_copied_links_description_ios">返回 Animated 時，提示開啟從其他應用程式複製的 Bangumi 連結。即使複製的是其他連結，系統也可能詢問是否允許貼上。</string>
     <string name="tv_settings_ci_token_title">GitHub Token（CI 測試版）</string>
     <string name="tv_settings_ci_token_set">已設定</string>
     <string name="tv_settings_ci_token_not_set">未設定</string>

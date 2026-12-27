@@ -28,6 +28,7 @@ import me.him188.ani.app.ui.downloads.tvSubscribeSubscribeAsked
 import me.him188.ani.app.ui.downloads.tvSubscribeUnsubscribeAsked
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_dismiss
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_mixed
@@ -97,7 +98,7 @@ internal object TvSubscribeCollectionNotice : TvNoticeKind {
     }
 
     /** 这几部的名字 (「、」连, 放不下的列表里截掉) */
-    override suspend fun summary(notice: Notice): String? = items().joinToString("、") { it.title }.ifEmpty { null }
+    override suspend fun summary(notice: Notice): String? = items().joinToString(getStringOffMain(Lang.list_separator)) { it.title }.ifEmpty { null }
 
     override suspend fun detail(notice: Notice): TvNoticeDetail? {
         val items = items()
@@ -123,13 +124,13 @@ internal object TvSubscribeCollectionNotice : TvNoticeKind {
             side(plan.leaving, plan.leavingRows, Lang.tv_notice_subscribe_collection_unsubscribe_body, Lang.tv_notice_subscribe_collection_more_unsubscribe)
         }
         val model = TvSubscribeNoticeSources.model
-        val subscribingIds = plan.subscribing.map { it.subjectId }
+        val subscribing = plan.subscribing.associate { it.subjectId to it.title }
         val leavingIds = plan.leaving.map { it.subjectId }
         val actions = plan.actions.map { action ->
             when (action) {
                 TvCollectionAskAction.SUBSCRIBE_ALL -> TvNoticeAction(
-                    getStringOffMain(Lang.tv_notice_subscribe_collection_subscribe_all, subscribingIds.size),
-                    TvNoticeDestination.Run { toaster -> tvSubscribeSubscribeAsked(model, subscribingIds, toaster) },
+                    getStringOffMain(Lang.tv_notice_subscribe_collection_subscribe_all, subscribing.size),
+                    TvNoticeDestination.Run { toaster -> tvSubscribeSubscribeAsked(model, subscribing, toaster) },
                     paired = TvNoticePairedAction.RunOnTv,
                 )
 

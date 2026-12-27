@@ -17,6 +17,7 @@ SUITES = {
         "CycaniLoginTest", "RuleMediaSourceLoginRequiredTest",
         "RuleEngineTest", "AniBakaRuleImporterTest", "AniBakaSubscriptionTest", "JsonApiMediaSourceEngineTest",
         "ChineseSimplifierTest", "GitHubDownloadMirrorsTest", "TvPairingBookTest",
+        "TvPairingResponderTest", "TvPeersTest", "TvRemoteAppUpdateTest",
         "TvRemoteNearbyTest", "TvRemoteConsoleTest", "SettingsBackupFromDeviceTest",
     ],
     "danmaku/dandanplay": ["DandanplaySigningClockTest"],
@@ -26,7 +27,10 @@ SUITES = {
         "UpdateCheckerLegacyReleaseSelectionTest", "VersionComparisonTest", "UpdateIntegrityTest",
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
-    "app/shared/ui-tv": ["RemoteDeviceMigrationTest", "RemoteSettingsBackupTest"],
+    "app/shared/ui-tv": [
+        "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
+        "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest",
+    ],
     "app/shared/video-player": ["ThrottledSourceLoadControlTest"],
 }
 

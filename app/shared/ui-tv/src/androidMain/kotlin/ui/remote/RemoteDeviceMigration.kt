@@ -343,6 +343,7 @@ internal object RemoteDeviceMigration {
                 payload,
                 database.toKtPath().inSystem,
                 takeOverPrimary = takeOver && payload.profile.isPrimary,
+                shared = shared,
             )
             RemoteHistory.setHiddenEntries(target, payload.hiddenHistory)
             moved += payload to target

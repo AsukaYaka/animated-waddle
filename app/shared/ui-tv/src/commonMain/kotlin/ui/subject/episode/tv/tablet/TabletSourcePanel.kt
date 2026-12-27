@@ -93,6 +93,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.subject.episode.tv.tvCanCacheMedia
 import me.him188.ani.app.ui.subject.episode.tv.tvCacheMedia
 import me.him188.ani.utils.coroutines.IO_
@@ -247,7 +248,7 @@ internal fun TabletSourcePanel(
             // 没有能手动查找的源 (都不支持浏览或都停用了) 时不放 (同电视选源面板不出那颗胶囊)
             onManualSearch = { tablet.openManualSearch() }.takeIf { manual.isPlaceholder || manual.sources.isNotEmpty() },
             onRetrySource = { vm.restartSource(it) },
-            onCaptcha = { coroutineScope.launch { selector.resolveCaptcha(it) } },
+            onCaptcha = { coroutineScope.launch { if (selector.resolveCaptcha(it)) vm.restartSource(it) } },
             onDriveLogin = { driveLogin = it },
             onOpenSettings = {
                 onClose()
@@ -1314,7 +1315,7 @@ internal fun tabletMatchNote(item: MaybeExcludedMedia): String? {
     return buildList {
         if (metadata.subjectMatchKind != MatchMetadata.SubjectMatchKind.EXACT) add(fuzzy)
         if (metadata.episodeMatchKind < MatchMetadata.EpisodeMatchKind.EP) add(episodeUnknown)
-    }.joinToString("、").ifEmpty { null }
+    }.joinToString(stringResource(Lang.list_separator)).ifEmpty { null }
 }
 
 /** 一个源的候选是一张卡片: 这里是卡片顶 (源图标 + 名字 + 条数), 下面每条候选接着画卡片身, 最后一条收口. */

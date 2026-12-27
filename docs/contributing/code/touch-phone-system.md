@@ -12,7 +12,10 @@
 | `application/src/iosMain/.../ios/IosNowPlayingControls.kt` | 锁屏与控制中心的公共部分 (系统的 MPNowPlayingInfoCenter / MPRemoteCommandCenter): 本机播放与遥控电视都经它, 只给写什么、按钮按下去做什么; 同一时刻只有一个在用 |
 | `app-data/.../domain/nowplaying/NowPlayingImage.kt` | 系统「正在播放」控件上那张图的下载 (本机播放、遥控电视、安卓的媒体通知共用) |
 | `ui-tv/.../ui/main/TouchPhoneDeepLinks.kt` | 从应用外面打开的地方: 认链接 (`parse`)、记着等主页起好再跳 (`TouchPhoneDeepLinkHost`, 挂在触屏外壳的根上) |
-| `application/src/iosMain/.../ios/IosQuickActions.kt` | 桌面图标长按的快捷操作 (跟着播放记录换) 与 Swift 调的 `openIosUrl` |
+| `application/src/iosMain/.../ios/IosQuickActions.kt` | 桌面图标长按的快捷操作 (跟着播放记录换) 与 Swift 调的 `openIosUrl`、`openIosDrop` |
+| `app/ios/Animeko/ExternalLinks.swift` | 接住别的 App 拖进来的链接与文字 (`ExternalLinkDrop`), 读剪贴板里的链接 (`CopiedLinkReader`) |
+| `app/android/src/izukoTv/kotlin/tv/SharedLinkIntents.kt` | 安卓的系统分享菜单里选了 Izuko 时打开分享来的链接 |
+| `ui-tv/.../ui/main/TouchCopiedLinkHost.kt` | 回到应用时提示打开剪贴板里新复制的 Bangumi 链接; 安卓的剪贴板在同名的 `.android.kt` |
 | `app/ios/Animeko/iOSApp.swift` | `PhoneQuickActions`: 照 Kotlin 给的字建快捷操作; 场景代理 `QuickActionSceneDelegate`: 接快捷操作 (冷启动与开着时), 转成链接交给 `openIosUrl`; `onOpenURL` 同样交过去 |
 | `ui-tv/.../ui/main/TouchPhonePullRefresh.kt` | 手机上新番时间表的下拉刷新 |
 | `ui-tv/.../ui/main/TouchPhoneWallRefresh.kt` | 手机上追番页的下拉刷新: 页面 (`TvTabWallPage`) 说刷什么, 共用的网格 (`TvWallGridPage`) 每个分类各起一份, 手感与转圈用 `TouchListPullRefresh` |
@@ -20,7 +23,7 @@
 | `ui-tv/.../ui/subject/episode/tv/tablet/TabletVideoEnhancementButton.kt` | 播放器右上角的画质增强开关 (手机、平板共用); iOS 的渲染在 `app/ios/Animeko/EnhancedPlayerView.swift` |
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
-| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
+| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
 
 ## 锁屏与控制中心 (本机播放)
 
@@ -70,10 +73,35 @@
 | 链接 | 去哪 |
 |---|---|
 | `ani://shortcut/search`、`ani://shortcut/continue` | 上表 |
-| `https://bgm.tv/subject/<编号>` (也认 `bangumi.tv`、`chii.in`, 前面带 `www.`、后面带路径 / 查询 / 锚点的) 与 `ani://subject/<编号>` | 这部的详情页 |
+| `https://bgm.tv/subject/<编号>` (也认 `bangumi.tv`、`chii.in` 与应用知道的镜像, 前面带 `www.`、后面带路径 / 查询 / 锚点的) 与 `ani://subject/<编号>` | 这部的详情页 |
+| 同样写法的 `character/<编号>`、`person/<编号>` | 角色、人物的介绍页 |
+| 同样写法的 `ep/<编号>` | 播放页的这一集。链接里没有条目编号, 跳之前向 Bangumi 查一次 (`openLinkedEpisode`): 超过 0.8 秒提示正在打开, 没有这一集或查不成时提示, 停在原来的页面 |
 | 别的 | 不认 (`openUrl` 返回 false) |
 
 认出来的先记着 (后来的顶替先到还没跳的), 根上的 `TouchPhoneDeepLinkHost` 等导航栈里有主页 (不在首次引导、选人页上) 再跳: 冷启动时链接比界面先到也行。
+
+镜像照网络设置里那一份认 (内置的、更新来的清单与用户自己填的, 经 `BangumiEndpointProvider.canonicalUrl` 换回原站)。别的网站一律不认: 豆瓣的条目链接也是 `/subject/<编号>`。
+
+**搜索框。** 触屏的搜索框里粘贴进来的字带着 Bangumi 链接时直接打开 (`openPastedLink`), 框里留着原来的词; 一个字一个字打出来的在提交搜索时打开。电视不认。
+
+**剪贴板。** 在别的应用复制 Bangumi 链接后回到应用, 弹一条「打开《作品名》」(单集「打开《作品名》的这一集」, 角色与人物「打开「名字」」, 查不到名字时「打开复制的 Bangumi 链接」), 点了才跳 (`TouchCopiedLinkHost`)。同一次复制只提示一次, 重开应用也算; 应用自己复制的不提示。
+
+| | 安卓 | iOS |
+|---|---|---|
+| 设置「识别复制的 Bangumi 链接」 | 默认开 | 默认关 |
+| 读内容时系统的反应 | 安卓 12 起弹一句已粘贴 | iOS 16 起问允不允许粘贴 |
+| 读之前先看 | 安卓 12 起系统标着内容里有没有链接, 没有就不读 | 系统认不认为里面有网址, 没有就不读; 有网址但不是 Bangumi 的也会问 |
+| 应用自己复制的怎么认 | 在前台时剪贴板变了 | 离开应用那一刻的次数 |
+
+**系统分享菜单 (安卓)。** 别的应用分享文字时菜单里列出 Izuko (`izukoTv/AndroidManifest.xml` 的 `ACTION_SEND`), 选了就打开文字里第一个认得的链接, 没有时提示一句 (`SharedLinkIntents.kt`)。
+冷启动时的那一个 Intent 记在 Activity 记录里, 系统重建 Activity、从最近任务重开时再交来的不处理。iOS 的分享菜单里没有 Izuko: 要另做一个分享扩展 (单独签名、多占一个 App ID), 而且系统没有给扩展打开主应用的正式接口。
+
+**从别的 App 拖进来。** iPad 分屏时把旁边 App 里的 Bangumi 链接拖到 Izuko 的页面上松手, iPhone 上按住链接、另一只手切到 Izuko 再松手, 就打开对应的页面 (`ExternalLinkDrop` → `openIosDrop` → `TouchPhoneDeepLinks.openReceived`)。
+拖着的可以是链接, 也可以是一段带链接的文字, 打开其中第一个认得的。松手之前系统不给看拖的是什么, 所以链接与文字都接, 没有认得的就提示一句。
+一个视图上只挂一个接收拖放的: iOS 26 起的 iPhone 页面上是 `ExternalLinkDropTarget`; iPad 与更早的 iPhone 上由接海报卡的 `ComposeCardDropTarget` 一起接。应用里拖起来的海报卡也带着链接, 按「是不是应用里起的拖动」分开。
+弹窗开着时接不到 (Compose 的弹窗画在另一个视图里, 盖住了页面)。
+
+点开到点的提醒 (系统通知) 用同一个等法 (`awaitTouchMain`): 应用没在运行时, 点开的那条也比导航栈先到。
 「继续播放」等待触屏端确认播放目标后再消费请求。等待期间切换布局会由新的界面继续处理，后来的链接可以替换尚未执行的请求。没有可播目标时就停在首页。
 
 ## 下拉刷新
@@ -146,10 +174,12 @@ iPhone (系统画底栏时, iOS 26 起) 按住海报卡拖起来, 拖到常驻�
 iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compose 画的, 同样接得住 (落点见下面「Compose 画的落点」), 悬在上面时的样子同上 (淡主题色、放大一点、写提示),
 松手后卡片缩进左边那张图。安卓上没有系统的拖放菜单, 不接。长按菜单最上面一排是 播放、下载 (进这一部的缓存页)、分享。
 
-盖在卡片上面的控件挂着 `cardMenuOccluder` —— 手机上是玻璃底栏、常驻条、顶上的玻璃按钮与分类签 (都经 `touchPhoneGlass` 画), iPad 上是顶栏的玻璃标签栏、搜索词与筛选钮 (都经 `tvGlassBackground` 画)、侧边栏那一列、左上角的按钮与轮播的按钮: 按位置找卡 (`cardAt` / `hasCardAt`) 时
-落在它们上面的不算按在底下的卡上, 长按常驻条或标签不会抬起列表里从它们底下滚过的那张卡。
-iPad 首页轮播的按钮那一排 (「新番时间表」) 同样挂着: 轮播区整块登记成一张横卡, 按钮压在上面, 长按按钮不出轮播的预览。框在按的时候现取
-(按钮跟着列表用图层平移挪动, 摆放回调不报这种挪动, 记下的框会停在原处)。
+按位置找卡 (`cardAt` / `hasCardAt` / `menuButtonAt`) 时先看框, 再看这一点按下去交不交得到这张卡 (`PlacedInWindow.receivesTouchAt`): 当场问 Compose 分派触摸用的那套判断,
+点按落到谁身上长按就认谁。盖在卡片上面的东西 (底栏、常驻条、顶栏的玻璃按钮、侧边栏、通知横幅、应用内小窗…) 只要接手指就不会抬起底下的卡, **不用登记**。
+系统问这一句比 Compose 收到触摸还早 (手指按下、`hitTest` 时), 所以不能等触摸事件, 只能当场问。
+- 自己画底、里面放几颗按钮的浮层挂 `Modifier.blockTouchBelow()` (同 Material 的 `Surface`), 按在按钮之间的缝里也不落到底下 (点按、长按都是): 手机的玻璃 (`touchPhoneGlass`)、
+  顶栏的玻璃 (`tvGlassBackground`)、侧边栏那一列。
+- 首页的轮播画在卡片列表底下, 点它的那一下先交给列表, 所以登记时给的是列表 (`TvCarouselCardMenuEntry` 的 `list`)。
 
 长按抬起后的预览是一个公共组件 (Swift 的 `PhoneCardPreviewController`: 图、标题、原名、一行信息、评分、简介), 写什么由登记的那一块给 (`CardPreview`, 登记用 `TvWallCardSystemMenuEntry`):
 
@@ -270,6 +300,20 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 底色由外壳给 (`setPageBackground`, 同应用里别的卡片页的 `tvPosterWallBackground()`); iPad 上封面与字比 iPhone 小一档 (封面 40, 番名 15、第二行 13、组名 17、页尾 12);
 顶上一行的「连载中」与它的「连载中」一组数法相同 (没完结的都算)。
 
+### 安卓平板
+
+安卓平板照设置「订阅方式」用哪一套 (`TabletSubscriptionsPage`, 判断在 `tabletSubscriptionsLayout`; 产品设计 [subscription-design.md](media/subscription-design.md) 4a「安卓平板的播出提醒」):
+「播出提醒」是上面这一页, 「跟踪版本」是电视的海报墙。设置还没读出来时哪一套都不画。侧边栏「订阅」总列, 数字跟着换 (`rememberTvSubscribeRailCount`)。
+
+| 部分 | 选着「播出提醒」时怎样 |
+|---|---|
+| 「全部订阅」 | `TouchSubscriptionListPage` 用 Compose 画的那一份 (同安卓手机), 列表至多 720dp 宽、居中 |
+| 订阅 | 走 `TvSubscribeFlow` (一按就订), 连同系列的新作通知一起 (`FollowSeriesMode.WhenBasic`, 应用起来时由 `formFactorFollowSeries` 设) |
+| 取消订阅 | 动态的 ⋯、「全部订阅」左滑与 ⋯ 经 `rememberTouchUnsubscribe`, 多选经 `TvSubscribeFlow.unsubscribeAll`: 照「操作前确认 · 取消订阅」出电视那套确认 (`TvUnsubscribeConfirmDialog`), 几部只确认一次; 确认里不问新作通知 (系列一部不剩时自己关) |
+| 提醒 | 通知中心发 (`TvSystemNotices`); 手机那种定时通知不排 |
+
+分屏拉到很窄时界面照手机排, 「订阅方式」与提醒照旧是平板的: `TouchSubscriptionReminderHost` 里切回基础订阅、排定时通知那几样只在只有基础订阅的设备上做 (`basicSubscriptionsOnly`), 这些设备的设置里也不列「订阅方式」。
+
 追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
 这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。
 
@@ -300,15 +344,55 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 
 长按卡片出菜单、长按复制地址这些本来就有的照旧 (系统菜单自带)。
 
-## 安卓手机锁竖屏
+## 手机不出平板的排法
 
-手机（触屏、最短边窄于 600dp）的界面锁成竖屏，同 iPhone：`PhonePortraitLock` 挂在应用界面根部。播放页全屏由 `TabletLandscapeLock` 换成横屏，退出还原；竖着拿横过来进全屏看的是传感器，锁着照样认。没在全屏时该用的方向记在 `ShellScreenOrientation.idle`，上游的 `setRequestFullScreen(false)`（主界面出现时会调）照它还原。平板与展开的折叠屏不锁。
+`isTouchPhone` 看设备（`isPhoneDevice`：iPhone 的机型、安卓触屏且最短边窄于 600dp），不看窗口多宽：播放页全屏横过来宽过 600dp、界面缩放调小后竖着也宽过 600dp，外壳、配色、页面栈都照手机的，进出全屏不换。平板、iPad 分屏成窄窗口（不到 600dp）时也照手机排。规则是纯函数 `TouchPhoneLayout.of`。
+
+靠竖着的窗口才放得下的写法照 `isTouchPhoneUpright`：面板从底下升起（`AniCenteredPanelDialog`、`AniBottomSheetDefaults`、`forTouchPhone`）、「一起看」的两栏改上下排。手机横着时高只有三四百 dp，这些照平板的从中间出来。
+
+从底下升起的面板（`AniPhoneBottomPanel`）让出手势条与键盘中高的那个：键盘出来时整块面板往上移，正在填的输入框露在键盘上面。内容铺到屏幕边的面板（`contentToEdge`）由内容自己让。
+
+播放页（`tabletPlayerGeometry`）在手机上没有横屏的右栏分栏：退出全屏、屏幕还没转回竖屏的那一段，视频照全屏铺满。
+
+## 手机的横竖屏
+
+播放页全屏由 `TabletLandscapeLock` 换成横屏，退出转回来。几个播放页交接时新的那页先要横屏、旧的那页后放，按个数算（`LandscapeHolds`），一处都不要了才转回来。
+
+iPhone 上系统正转着时来的转屏请求会被丢掉（连着点全屏按钮），`ContentView.swift` 的 `PhoneOrientationCheck` 每次请求后隔半秒核对一次，没转过去就再请求，只认最后一次要的方向。
+
+安卓手机的界面锁成竖屏，同 iPhone：`PhonePortraitLock` 挂在应用界面根部。竖着拿横过来进全屏看的是传感器，锁着照样认。没在全屏时该用的方向记在 `ShellScreenOrientation.idle`，上游的 `setRequestFullScreen(false)`（主界面出现时会调）照它还原。平板与展开的折叠屏不锁。
+
+电视那套订阅界面（`LocalTvSubscribeFlow`、`TvSubscribeFlowEffects`）不挂在手机上（`isTouchPhone`，横屏全屏时也一样）；首次引导走完不接订阅的引导（`introAfterFirstRun(hasGuide = false)`，直接算接过了，后面的通知横幅照常弹）。
+
+## 安卓手机的开屏
+
+开屏是 `TvStartupLogo`（同电视与平板），撤的时机同 iPhone 的 `TouchPhoneLaunchCover`：首页轮播中间那张图画出来（`TouchPhoneLaunch.contentReady` → `AniStartupProgress.firstScreenReady`），轮播取不到或初始页不是首页时当场撤，最多盖 3 秒；不画进度条。电视与平板等的是原生海报墙的封面数，手机首页的海报墙是 Compose 画的，不记这个数。
+
+## 首次引导在平板上
+
+引导与它里面的订阅引导是整屏的弹窗：触屏上窗口铺到屏幕边（`onboardingDialogProperties`），由页面自己让出系统栏，否则平板的手势条底下露出一条变暗的主页。登录那一步的文案触屏另有一份（`tv_onboarding_login_*_touch`，不提电视与遥控器）；登录网页（`BangumiOAuthDialogHost`）画出第一屏之前只有网页那一块是白的，返回键与进度条一直在。
 
 ## 安卓手机的状态栏
 
 一直显示，只在播放页全屏时藏，同 iPhone；平板上恒藏（页面背景是整屏大图）。显不显示只由 `PhoneStatusBar` 定，设系统栏的三处都照它：外壳（`ImmersiveShellSystemBarsEffect`）、播放页（`TabletSystemBarsEffect` 写全屏与否）、铺满全屏的对话框（`TvTouchDialogSystemBars`）。面板弹出收起时状态栏不变，底下那页就不会上下错位。
 
 图标颜色跟应用的主题（`SystemBarColorEffect`）；顶上是深色画面的地方用 `DarkStatusBarAppearance` 换成白图标：作品详情页停在封面上时、平板的播放页。手机竖屏播放页的状态栏在视频上方，底色跟主题，图标也跟主题。转屏后两处都要重设：`enableEdgeToEdge` 会在配置变化时按它第一次收到的样式重放。
+
+## 发弹幕的颜色与位置
+
+发弹幕的输入框（`TabletDanmakuInput`，画面底下那一排与手机竖屏时视频下沿那一行）展开后，最前面是「弹幕样式」按钮（`TabletDanmakuStylePicker`），画着选中的位置与颜色；点了开一层面板（竖着的手机从屏底升起，其余在中间），内容是上游的 `DanmakuStylePanel`：顶部 / 滚动 / 底部、预设颜色与自定义颜色。选了当场生效并记进弹幕设置（`DanmakuEditorState.updateStyle`），下次发弹幕还是它。电视的发弹幕固定白色滚动。
+
+面板放在弹窗里而不是浮在输入框上方：横着的手机弹着键盘时，输入框上面剩的高度放不下它。键盘由 `TabletDanmakuKeyboardEffect` 管：面板开着时收起、关掉后回到输入框再弹出；别的时候键盘被收起，输入框就收回胶囊。
+
+投到电视时（`TvRemotePlayer`）没有这个按钮：发给电视的只有文字（见 [tv-remote.md](tv-remote.md)）。
+
+安卓的窗口不随键盘调整，画面底下那一排打字时由 `TabletKeyboardLift` 抬到键盘上方（平板分栏、平板与手机横屏全屏；手机竖屏的输入框在视频下面，键盘够不着）。全屏时顶上的标题栏与右边的截图、锁定按钮在打字时收起，手机横屏弹着键盘只剩窄窄一条画面。iOS 上系统把整个界面往上推，不抬。
+
+## 点封面看大图
+
+详情页的封面点了看大图（`TouchCoverTapArea`）：平板是头部那张小封面；手机的封面钉在列表底下收不到点按，点按区放在头部标题区上面露着的那一截。设为打码的作品没有点按区。
+
+大图是 `TouchImageViewerDialog`，评论面板里的图也用它：单独一层全屏窗口，盖住下面的面板与原生的顶栏、底栏；双指缩放、保存，单击或返回键关闭。电脑版的大图自己就是一个窗口。
 
 ## 海报墙的占位卡
 

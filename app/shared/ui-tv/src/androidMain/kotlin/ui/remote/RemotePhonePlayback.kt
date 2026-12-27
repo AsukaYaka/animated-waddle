@@ -54,7 +54,7 @@ internal object RemotePhonePlayback {
     /** 让电视打开某个数据源的人机验证, 见 [captcha] */
     const val PATH_SOURCE_CAPTCHA = "api/player/sources/captcha"
 
-    /** 同 `api/player`, 只是电视这边跟手机手上的一样时先不回 (见 [awaitChange]); 旧版电视没有这个接口 (405), 手机退回每秒读一次. */
+    /** 同 `api/player`, 只是电视这边跟手机手上的一样时先不回 (见 [awaitChange]). */
     const val PATH_WAIT = "api/player/wait"
 
     private val logger = logger<RemotePhonePlayback>()
@@ -126,7 +126,7 @@ internal object RemotePhonePlayback {
     fun captcha(handle: RemotePlayerHandle?, request: LanHttpRequest): JsonObject {
         val page = handle?.page ?: return result(false, tr("电视当前不在播放页"))
         val id = request.formFields()["id"].orEmpty().ifEmpty { return result(false, tr("无效的数据源")) }
-        handle.runOnUi { page.mediaSelectorState.resolveCaptcha(id) }
+        handle.runOnUi { if (page.mediaSelectorState.resolveCaptcha(id)) handle.vm.restartSource(id) }
         return result(true, "")
     }
 

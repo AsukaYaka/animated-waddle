@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -81,7 +82,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,7 +90,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,7 +99,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -109,7 +107,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.repository.RepositoryRateLimitedException
@@ -157,6 +154,7 @@ import me.him188.ani.app.ui.lang.video_player_screenshot
 import me.him188.ani.app.ui.lang.video_player_select_episode
 import me.him188.ani.app.ui.lang.video_player_tv_restart
 import me.him188.ani.app.ui.lang.watch_together_title
+import me.him188.ani.app.ui.lang.touch_shortcut_title
 import me.him188.ani.app.ui.mediaselect.common.SourceIcon
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSummary
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSourceSummary
@@ -191,7 +189,6 @@ import me.him188.ani.app.videoplayer.ui.progress.PlayerProgressSliderState
 import me.him188.ani.app.videoplayer.ui.progress.SubtitleSwitcher
 import me.him188.ani.app.videoplayer.ui.renderAspectRatioMode
 import me.him188.ani.danmaku.api.DanmakuContent
-import me.him188.ani.danmaku.api.DanmakuLocation
 import org.jetbrains.compose.resources.stringResource
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.features.VideoAspectRatio
@@ -218,6 +215,7 @@ import org.openani.mediamp.togglePlayWhenReady
  *
  * [skipTip] 是 OP/ED 提示按钮 (取消跳过 / 跳过), 控件收着时也在, 停在进度条上方右边.
  * [levelGestures] 的亮度 / 音量指示也不跟控件显隐, 拖的时候出现在画面上方居中.
+ * [keyboard] 是键盘快捷键要用的播放页那一头 (见 [TabletPlayerKeyboard]).
  * [startHeld] (「打开时先不播放」停着, 画面正中是播放键) 时控件收着也留左上那颗返回, 位置同顶栏那颗; 控件出来时让给顶栏.
  */
 @Composable
@@ -234,6 +232,7 @@ internal fun TabletPlayerControls(
     levelGestures: TabletLevelGestures?,
     pictureInPicture: TabletPictureInPicture?,
     startHeld: Boolean,
+    keyboard: TabletKeyboardPlayback?,
     modifier: Modifier = Modifier,
 ) {
     // 小窗里只有视频
@@ -273,17 +272,23 @@ internal fun TabletPlayerControls(
             onDismiss = { jumping = false },
         )
     }
+    if (keyboard != null) TabletPlayerKeyboard(vm, page, overlay, tablet, keyboard, levelGestures, takeScreenshot, openJump)
     Box(modifier.fillMaxSize()) {
         TabletControlsVisibility(chromeVisible, Modifier.matchParentSize()) {
-            Box(Modifier.fillMaxSize()) {
+            val keyboardLift = rememberTabletKeyboardLift(typing = overlay.danmakuInputExpanded)
+            // 全屏里打字时键盘占掉大半屏 (手机横屏只剩窄窄一条), 只留底下打字那一排, 顶上与右边的先收起来, 不和它叠在一起
+            val typingInFullScreen = tablet.fullScreen && overlay.danmakuInputExpanded
+            Box(Modifier.fillMaxSize().then(keyboardLift.container)) {
                 // 锁着时只留锁的按钮
                 if (!tablet.gesturesLocked) {
+                    if (!typingInFullScreen) {
+                        Box(
+                            Modifier.align(Alignment.TopStart).fillMaxWidth().height(sizes.topScrim)
+                                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))),
+                        )
+                    }
                     Box(
-                        Modifier.align(Alignment.TopStart).fillMaxWidth().height(sizes.topScrim)
-                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))),
-                    )
-                    Box(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth().height(sizes.bottomScrim)
+                        Modifier.align(Alignment.BottomStart).then(keyboardLift.lifted).fillMaxWidth().height(sizes.bottomScrim)
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
                     )
                     val progress: @Composable (Modifier) -> Unit = { progressModifier ->
@@ -311,12 +316,14 @@ internal fun TabletPlayerControls(
                             Modifier.align(Alignment.BottomStart).fillMaxWidth(),
                         )
                     } else {
-                        TabletTopBar(
-                            vm, page, overlay, tablet, sizes,
-                            onBack = onBack,
-                            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
-                        )
-                        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = sizes.edge / 2)) {
+                        if (!typingInFullScreen) {
+                            TabletTopBar(
+                                vm, page, overlay, tablet, sizes,
+                                onBack = onBack,
+                                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+                            )
+                        }
+                        Column(Modifier.align(Alignment.BottomStart).then(keyboardLift.lifted).fillMaxWidth().padding(bottom = sizes.edge / 2)) {
                             progress(Modifier.padding(horizontal = sizes.edge))
                             TabletBottomRow(
                                 vm, page, overlay, tablet, danmakuEditorState, pictureInPicture, sizes,
@@ -327,7 +334,7 @@ internal fun TabletPlayerControls(
                 }
                 // 全屏时右边中间: 截图在上、锁屏在下 (同上游播放器 VideoScaffold 右侧那一列).
                 // 锁着时截图不显示但占着位置, 锁屏按钮不随锁 / 解锁上下跳
-                if (tablet.fullScreen) {
+                if (tablet.fullScreen && !typingInFullScreen) {
                     Column(
                         Modifier.align(Alignment.CenterEnd).padding(end = sizes.edge),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -572,8 +579,15 @@ private fun TabletSourceButton(
 /** 倍速: 同电视版那颗 (固定默认范围, 改了写回配置), 见 TvPlayerControls 里 PLAYBACK_SPEED 那一支的说明. */
 @Composable
 internal fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlayState, modifier: Modifier = Modifier) {
+    val controller = rememberTabletSpeedController(vm) ?: return
+    SpeedSwitcher(controller, modifier, onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) })
+}
+
+/** 这一页的播放倍速 (底下的倍速钮与键盘快捷键共用同一种调法); null = 播放器不能调速. */
+@Composable
+internal fun rememberTabletSpeedController(vm: EpisodeViewModel): PlaybackSpeedControllerState? {
     val scope = rememberCoroutineScope()
-    val controller = remember(vm) {
+    return remember(vm) {
         vm.player.features[PlaybackSpeed]?.let {
             PlaybackSpeedControllerState(
                 playbackSpeed = it,
@@ -582,14 +596,14 @@ internal fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlayS
                 scope = scope,
             )
         }
-    } ?: return
-    SpeedSwitcher(controller, modifier, onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) })
+    }
 }
 
 /**
  * ⋮ (分栏与全屏共用), 排法同 YouTube 的播放设置面板: 一行 = 图标 + 名字, 有当前值的行尾写当前值, 点进去还有一层的带 ›,
  * 下一层在同一块面板里换内容 (第一行 ‹ 回来). 内容: 播放信息 (开关, 点了面板不关) · 画面比例 (写着当前的, 点进去三选一)
- * · 全屏时再加外部链接与一起看 (分栏时它们在视频下面那一排, 不重复) · 更多播放设置 (整个播放器设置页).
+ * · 全屏时再加外部链接与一起看 (分栏时它们在视频下面那一排, 不重复) · 接着键盘时的键盘快捷键 ([TabletShortcutsDialog])
+ * · 更多播放设置 (整个播放器设置页).
  * 遥控模式只留作用在电视上的: 播放信息 (电视播放器的) 与一起看 (电视的房间).
  * [overflow] 是顶上那一排放不下、收进来的几项 (手机竖屏, 见 [TabletPhoneTopRow]), 列在最前面.
  */
@@ -682,6 +696,12 @@ internal fun TabletMoreMenu(
                 TabletMenuRow(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title), chevron = true) {
                     close()
                     openTogether(vm)
+                }
+            }
+            if (hardwareKeyboardAttached()) {
+                TabletMenuRow(Icons.Rounded.Keyboard, stringResource(Lang.touch_shortcut_title), value = TabletShortcut.HELP.caps) {
+                    close()
+                    tablet.shortcutsShown = true
                 }
             }
             if (!remote) {
@@ -1012,17 +1032,10 @@ internal fun TabletDanmakuInput(
             if (pausedForInput) vm.player.play()
         }
     }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
-    // 键盘被收起 (多半是输入法自己吃了返回键) 就收回胶囊
-    val imeVisible = rememberUpdatedState(isImeVisible())
-    LaunchedEffect(Unit) {
-        snapshotFlow { imeVisible.value }.first { it }
-        snapshotFlow { imeVisible.value }.first { !it }
-        overlay.danmakuInputExpanded = false
-    }
+    var styleOpen by remember { mutableStateOf(false) }
+    TabletDanmakuKeyboardEffect(styleOpen, rememberUpdatedState(isImeVisible()), focusRequester) { overlay.danmakuInputExpanded = false }
+    // 遥控模式不给选样式: 发给电视的只有文字, 由电视按默认的样式发
+    val stylable = vm.player !is TvRemotePlayer
     val send: () -> Unit = send@{
         val text = danmakuEditorState.text.trim()
         if (text.isEmpty() || isSending) return@send
@@ -1036,8 +1049,8 @@ internal fun TabletDanmakuInput(
                 DanmakuContent(
                     vm.player.currentPositionMillis.value,
                     text = text,
-                    color = Color.White.toArgb(),
-                    location = DanmakuLocation.NORMAL,
+                    color = danmakuEditorState.style.color,
+                    location = danmakuEditorState.style.location,
                 ),
             )
             when (failure) {
@@ -1052,9 +1065,19 @@ internal fun TabletDanmakuInput(
             .height(height)
             .clip(CircleShape)
             .background(colors.expandedContainer)
-            .padding(start = 14.dp),
+            .padding(start = if (stylable) 4.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (stylable) {
+            TabletDanmakuStylePicker(
+                danmakuEditorState.style,
+                onStyleChange = { danmakuEditorState.updateStyle(it) },
+                open = styleOpen,
+                onOpenChange = { styleOpen = it },
+                contentColor = colors.content,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
         BasicTextField(
             value = danmakuEditorState.text,
             onValueChange = { danmakuEditorState.text = it },

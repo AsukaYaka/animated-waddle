@@ -25,11 +25,15 @@ import me.him188.ani.android.tv.RemoteKeepAliveService
 import me.him188.ani.android.tv.TvHomeChannels
 import me.him188.ani.android.tv.TvRemoteMediaService
 import me.him188.ani.android.tv.TvStartupLogoPaletteMirror
+import me.him188.ani.android.tv.attachSharedLinkIntents
 import me.him188.ani.android.tv.installTorrentServiceRevive
 import me.him188.ani.app.domain.mediasource.web.captcha.BackgroundBrowserGate
+import me.him188.ani.app.domain.subscription.FollowSeriesMode
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.platform.isPhoneDevice
 import me.him188.ani.app.ui.foundation.AniUiBehavior
 import me.him188.ani.app.ui.foundation.PreloadStringResourcesWhenIdle
+import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
 import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
 import me.him188.ani.app.ui.main.TvStartupLogo
 import me.him188.ani.app.ui.main.TvStartupLogoHost
@@ -59,6 +63,13 @@ internal fun formFactorAutoUiScaleEligible(context: Context): Boolean {
     val television = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
     if (!television && configuration.smallestScreenWidthDp < 600) return false
     return TvOnboardingGate.isPending(context)
+}
+
+/** 这台设备上订阅是不是连同系列一起跟: 手机总是; 平板选着「播出提醒」时是; 电视、平板用着电视模式时在订阅弹窗里勾. */
+internal fun formFactorFollowSeries(context: Context): FollowSeriesMode = when {
+    isPhoneDevice() -> FollowSeriesMode.Always
+    TvInterfaceModeGate.isTabletMode(context) -> FollowSeriesMode.WhenBasic
+    else -> FollowSeriesMode.Never
 }
 
 /**
@@ -100,6 +111,8 @@ internal fun onFormFactorActivityCreated(activity: ComponentActivity) {
     TvRemoteMediaService.follow(activity)
     // 平板模式点开系统通知进来的: 打开通知弹窗停在那一条 (电视模式不发系统通知, 不会有这种 Intent)
     attachSystemNoticeIntents(activity)
+    // 别的应用分享来的 Bangumi 链接
+    attachSharedLinkIntents(activity)
     activity.lifecycleScope.launch {
         delay(TV_HOME_CHANNELS_DELAY_MILLIS)
         // 需要 activity context 才能弹出添加频道的系统确认框

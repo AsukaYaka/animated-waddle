@@ -15,10 +15,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.domain.subscription.DownloadChoice
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.SubscribedSubject
 import me.him188.ani.app.domain.subscription.SubscribedVersion
@@ -36,14 +38,9 @@ import me.him188.ani.utils.logging.warn
  * 弹窗与它的测试只认这个接口; 订阅那边的数据怎么存由实现 ([TvSubscribeModelReviewSource]) 接.
  */
 
-/**
- * 「已查到版本」里的一部 (有了用的那一路、还没看过, 产品设计 R7): [versions] 是它此刻的版本 (弹窗里读好的那一部照它原地换上; 订阅里读不到它为 null)
- */
+/** 「已查到版本」里的一部 (有了用的那一路、还没看过, 产品设计 R7) */
 @Immutable
-internal data class TvSubscribeReviewWork(
-    val subjectId: Int,
-    val versions: TvSubscribeReviewVersions? = null,
-)
+internal data class TvSubscribeReviewWork(val subjectId: Int)
 
 /**
  * 一部此刻的版本 (订阅的版本行, 整机一份): 哪一种 [mode]、自动挑的 [auto]、指定的 [pinned]、自动的定不下时 [miss]
@@ -65,7 +62,8 @@ internal fun tvSubscribeReviewVersionsOf(version: SubscribedVersion): TvSubscrib
  * 逐部查看弹窗里一部作品要写的: 名字 [title] 与它的几种叫法 [titles] (版本名里去掉番名用)、标题下那一行 [headline]、「下载」一行能挑什么 [options]、
  * 一打开的下载 [initialDownload] (这部现在的下载开关与已播出要下的几集)、整机「下载已看剧集」此刻开没开 [downloadWatched] (勾选弹窗一打开照它勾:
  * 没开时只勾没看过的)、此刻的版本 [versions]、本地的条目 [info] (作品列表里长按开的简介、选集里长按开的本集介绍读它; 读不出来为 null)、
- * 它此刻用的那一套版本偏好 [kind] (弹窗里选的下载换了一套时「版本」一行照那一套预览, 见 [tvSubscribeReviewPreviewKind]; 不知道为 null, 不预览).
+ * 它此刻用的那一套版本偏好 [kind] (弹窗里选的下载换了一套时「版本」一行照那一套预览, 见 [tvSubscribeReviewPreviewKind]; 不知道为 null, 不预览),
+ * 整机「当前版本断更时」选了「只通知」没有 [lateNotifyOnly] (版本的说明照它写).
  */
 @Immutable
 internal data class TvSubscribeReviewDetails(
@@ -78,12 +76,18 @@ internal data class TvSubscribeReviewDetails(
     val info: SubjectCollectionInfo? = null,
     val downloadWatched: Boolean = false,
     val kind: VersionPreferenceKind? = null,
+    val lateNotifyOnly: Boolean = false,
 )
 
 /** 逐部查看弹窗的数据 (见文件头) */
 internal interface TvSubscribeReviewSource {
     /** 「已查到版本」里的各部, 照订上的先后; 还没读出来为 null. 存了的、别处看过的、取消了订阅的跟着去掉 */
     val works: Flow<List<TvSubscribeReviewWork>?>
+
+    /**
+     * 订阅着的各部此刻的版本, 弹窗里读好的照它原地换上. 单独观察: 存过的那部已经离开 [works], 而存成自动的要等引擎重挑完才写上新的那一路
+     */
+    val versions: Flow<Map<Int, TvSubscribeReviewVersions>> get() = emptyFlow()
 
     /** J1.7 有正片已下载的作品 → 本机下好了几集 ([LocalRoute.downloadedEpisodes])。单独观察，已保存而离开通知的作品在本次查看中仍会显示。 */
     val downloaded: Flow<Map<Int, Int>> get() = emptyFlow()
@@ -127,11 +131,12 @@ internal class TvSubscribeModelReviewSource(private val model: TvSubscribeModel)
         snapshot ?: return@map null
         snapshot.news.entries
             .sortedWith(compareBy({ it.value }, { it.key }))
-            .map { (subjectId, _) ->
-                val versions = snapshot.of(subjectId)?.subscription?.version?.let(::tvSubscribeReviewVersionsOf)
-                TvSubscribeReviewWork(subjectId, versions)
-            }
+            .map { (subjectId, _) -> TvSubscribeReviewWork(subjectId) }
     }.distinctUntilChanged()
+
+    override val versions: Flow<Map<Int, TvSubscribeReviewVersions>> = model.snapshot.filterNotNull()
+        .map { snapshot -> snapshot.subscriptions.mapValues { (_, subscription) -> tvSubscribeReviewVersionsOf(subscription.version) } }
+        .distinctUntilChanged()
 
     override suspend fun detailsOf(subjectId: Int): TvSubscribeReviewDetails {
         val facts = model.subscribeFacts(subjectId)
@@ -156,6 +161,7 @@ internal class TvSubscribeModelReviewSource(private val model: TvSubscribeModel)
             info = facts.info,
             downloadWatched = model.config.value?.downloadWatched == true,
             kind = model.prefsTabOf(subjectId).kind,
+            lateNotifyOnly = model.config.value?.lateAction == LateAction.NOTIFY,
         )
     }
 

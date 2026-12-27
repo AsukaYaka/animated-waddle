@@ -109,6 +109,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.LocalTvPointerUi
 import me.him188.ani.app.ui.main.LocalTouchPhoneGlassHaze
+import me.him188.ani.app.ui.main.TouchCoverTapArea
 import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
@@ -914,20 +915,21 @@ private fun TvPadStats(stats: SubjectCollectionStats) {
     }
 }
 
-/** 竖版封面 (NSFW 设为模糊时打码, 见 NsfwPolicy); 没有图时是同尺寸的玻璃底. */
+/** 竖版封面 (NSFW 设为模糊时打码, 见 NsfwPolicy), 点了看大图; 没有图时是同尺寸的玻璃底. */
 @Composable
 private fun TvPadCover(url: String?, subjectId: Int?, width: Dp, onSuccess: (AniImageLoadSuccess) -> Unit) {
     val nsfw = rememberNsfwPolicy()
-    AsyncImage(
-        url?.takeIf { it.isNotBlank() },
-        contentDescription = null,
-        Modifier.width(width).aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
-            .clip(RoundedCornerShape(TV_PAD_COVER_CORNER))
-            .background(glassContainerColor()),
-        contentScale = ContentScale.Crop,
-        onSuccess = onSuccess,
-        downsampleLongEdgePx = subjectId?.let { nsfw.coverDownsample(it) },
-    )
+    Box(Modifier.width(width).aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO).clip(RoundedCornerShape(TV_PAD_COVER_CORNER))) {
+        AsyncImage(
+            url?.takeIf { it.isNotBlank() },
+            contentDescription = null,
+            Modifier.fillMaxSize().background(glassContainerColor()),
+            contentScale = ContentScale.Crop,
+            onSuccess = onSuccess,
+            downsampleLongEdgePx = subjectId?.let { nsfw.coverDownsample(it) },
+        )
+        TouchCoverTapArea(url, subjectId, Modifier.fillMaxSize())
+    }
 }
 
 /** 封面宽度: 内容区窄 (竖屏平板) 时缩小, 给右边那一列留够宽. */
@@ -1126,7 +1128,7 @@ private fun TvPadActions(
                 Text(stringResource(Lang.subject_details_login_to_collect), Modifier.padding(start = 8.dp))
             }
         } else {
-            TvPadCollectionButton(uiState.collectionTypeEdit, state, info.subjectId, tonalColors)
+            TvPadCollectionButton(uiState.collectionTypeEdit, state, info.subjectId, info.displayName, tonalColors)
         }
 
         val subscribe = rememberSubscribeToggle(info.subjectId, info.displayName)
@@ -1162,6 +1164,7 @@ private fun TvPadCollectionButton(
     presentation: EditableSubjectCollectionTypeState.Presentation,
     actions: SubjectCollectionTypeEditActions,
     subjectId: Int,
+    title: String,
     colors: ButtonColors,
 ) {
     EditableSubjectCollectionTypeDialogsHost(presentation, actions)
@@ -1204,7 +1207,7 @@ private fun TvPadCollectionButton(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 onClick = {
-                    scope.launch { hereFlow.changeCollectionHere(subjectId, "", toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
+                    scope.launch { hereFlow.changeCollectionHere(subjectId, title, toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
                 },
                 trailingItems = { TvRewatchMenuItem(rewatch, type, onDismissRequest = { expanded = false }) },
             )

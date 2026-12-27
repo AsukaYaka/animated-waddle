@@ -21,7 +21,10 @@ import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import me.him188.ani.app.ui.download.rejectionText
 import me.him188.ani.app.ui.lang.cache_details_torrent_state_downloading_metadata
+import me.him188.ani.app.tools.WeekTexts
+import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_subscribe_hold_bt_service
 import me.him188.ani.app.ui.lang.tv_subscribe_hold_drive_login
 import me.him188.ani.app.ui.lang.tv_subscribe_hold_drive_space
@@ -33,6 +36,14 @@ import me.him188.ani.app.ui.lang.tv_subscribe_new_works_card_found
 import me.him188.ani.app.ui.lang.tv_subscribe_new_works_card_line
 import me.him188.ani.app.ui.lang.tv_subscribe_new_works_card_title
 import me.him188.ani.app.ui.lang.tv_subscribe_aired_days
+import me.him188.ani.app.ui.lang.tv_subscribe_late_in_alert_days
+import me.him188.ani.app.ui.lang.tv_subscribe_late_in_alert_hours
+import me.him188.ani.app.ui.lang.tv_subscribe_late_in_search_days
+import me.him188.ani.app.ui.lang.tv_subscribe_late_in_search_hours
+import me.him188.ani.app.ui.lang.tv_subscribe_late_note_alert
+import me.him188.ani.app.ui.lang.tv_subscribe_late_note_search
+import me.him188.ani.app.ui.lang.tv_subscribe_usual_lag_days
+import me.him188.ani.app.ui.lang.tv_subscribe_usual_lag_hours
 import me.him188.ani.app.ui.lang.tv_subscribe_aired_hours
 import me.him188.ani.app.ui.lang.tv_subscribe_airing_completed
 import me.him188.ani.app.ui.lang.tv_subscribe_airing_next
@@ -121,6 +132,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_stage_download_failed
 import me.him188.ani.app.ui.lang.tv_subscribe_stage_downloading
 import me.him188.ani.app.ui.lang.tv_subscribe_stage_downloading_at
 import me.him188.ani.app.ui.lang.tv_subscribe_stage_late
+import me.him188.ani.app.ui.lang.tv_subscribe_stage_missing_on_route
 import me.him188.ani.app.ui.lang.tv_subscribe_stage_no_version
 import me.him188.ani.app.ui.lang.tv_subscribe_stage_paused_at
 import me.him188.ani.app.ui.lang.tv_subscribe_stage_queued
@@ -154,6 +166,8 @@ internal class TvSubscribeCardTexts(
     val episode: String = "%1\$s",
     val awaitingInfo: String = "",
     val waiting: String,
+    /** 几集的集号之间的分隔 (「、」「, 」) */
+    val listSeparator: String,
     val noVersion: String,
     /** 没有能查的集时写为什么 (见 [tvSubscribeUnlistedText]) */
     val unlisted: Map<MissReason, String> = emptyMap(),
@@ -172,6 +186,8 @@ internal class TvSubscribeCardTexts(
     val outsidePreference: String = "",
     /** 判下不成的那一份还在接着下时那一行 (见 [TvSubscribeCardLine.Attention.stalled]) */
     val stalled: String = "",
+    /** 日子怎么写 (「今天」「周三」「下周三」) */
+    val week: WeekTexts = WeekTexts.SimplifiedChinese,
 )
 
 /**
@@ -203,7 +219,7 @@ internal fun tvSubscribeCardLineText(
         else -> tvFill(texts.downloadingPlain, line.sort)
     } to false
 
-    is TvSubscribeCardLine.Waiting -> tvFill(texts.waiting, tvSubscribeSortsText(line.sorts)) to false
+    is TvSubscribeCardLine.Waiting -> tvFill(texts.waiting, tvSubscribeSortsText(line.sorts, texts.listSeparator)) to false
     is TvSubscribeCardLine.Airing -> {
         val next = line.next?.let { dayLabel(it.date(timeZone)) }
         when {
@@ -248,6 +264,7 @@ internal fun rememberTvSubscribeCardTexts(): TvSubscribeCardTexts {
         episode = stringResource(Lang.tv_subscribe_episode, s1),
         awaitingInfo = stringResource(Lang.cache_details_torrent_state_downloading_metadata),
         waiting = stringResource(Lang.tv_subscribe_card_waiting, s1),
+        listSeparator = stringResource(Lang.list_separator),
         noVersion = stringResource(Lang.tv_subscribe_version_miss),
         unlisted = rememberTvSubscribeUnlistedTexts(),
         picking = rememberTvSubscribePickingTexts(),
@@ -262,8 +279,9 @@ internal fun rememberTvSubscribeCardTexts(): TvSubscribeCardTexts {
         newWorksFound = tvCountText(Res.plurals.tv_subscribe_new_works_card_found, d1),
         outsidePreference = stringResource(Lang.tv_subscribe_pending_outside_preference),
         stalled = stringResource(Lang.tv_subscribe_pending_download_stalled),
+        week = rememberWeekTexts(),
     )
-    return remember(texts.airingNext, texts.premiere, texts.finishedDownloaded, pending) { texts }
+    return remember(texts.airingNext, texts.premiere, texts.finishedDownloaded, texts.week, pending) { texts }
 }
 
 /** 每集阶段、资源类别的文案 (原生视图的数据在组合里一次算好, 这里先把字取齐). */
@@ -330,6 +348,7 @@ internal fun rememberTvSubscribeHeroTexts(): TvSubscribeHeroTexts {
         miss = rememberTvSubscribeMissTexts(),
         versionUnlisted = stringResource(Lang.tv_subscribe_version_unlisted),
         unlisted = rememberTvSubscribeUnlistedTexts(),
+        update = rememberTvSubscribeUpdateTexts(),
         lateEpisode = tvCountText(Res.plurals.tv_subscribe_late_episode, s1, d2),
         lateEpisodeHours = tvCountText(Res.plurals.tv_subscribe_late_episode_hours, s1, d2),
         lateEpisodePlain = stringResource(Lang.tv_subscribe_late_episode_plain, s1),
@@ -337,6 +356,7 @@ internal fun rememberTvSubscribeHeroTexts(): TvSubscribeHeroTexts {
         anyHeight = stringResource(Lang.tv_subscribe_pref_any_height),
         customHeight = stringResource(Lang.tv_subscribe_pref_height_custom),
         anyKind = stringResource(Lang.tv_subscribe_pref_any_kind),
+        listSeparator = stringResource(Lang.list_separator),
         heightAtLeast = stringResource(Lang.tv_subscribe_pref_height, s1),
         include = stringResource(Lang.tv_subscribe_pref_include, s1),
         exclude = stringResource(Lang.tv_subscribe_pref_exclude, s1),
@@ -370,11 +390,20 @@ internal fun rememberTvSubscribeHeroTexts(): TvSubscribeHeroTexts {
         airsAt = stringResource(Lang.tv_subscribe_airs_at, s1),
         airedHours = stringResource(Lang.tv_subscribe_aired_hours, d1),
         airedDays = tvCountText(Res.plurals.tv_subscribe_aired_days, d1),
+        searchInDays = tvCountText(Res.plurals.tv_subscribe_late_in_search_days, d1),
+        searchInHours = tvCountText(Res.plurals.tv_subscribe_late_in_search_hours, d1),
+        alertInDays = tvCountText(Res.plurals.tv_subscribe_late_in_alert_days, d1),
+        alertInHours = tvCountText(Res.plurals.tv_subscribe_late_in_alert_hours, d1),
+        usualLagDays = tvCountText(Res.plurals.tv_subscribe_usual_lag_days, d1),
+        usualLagHours = tvCountText(Res.plurals.tv_subscribe_usual_lag_hours, d1),
+        searchNote = stringResource(Lang.tv_subscribe_late_note_search, s1),
+        alertNote = stringResource(Lang.tv_subscribe_late_note_alert, s1),
         remainingMinutes = stringResource(Lang.tv_subscribe_remaining_minutes, d1),
         remainingHours = stringResource(Lang.tv_subscribe_remaining_hours, d1),
         sizeOf = stringResource(Lang.tv_subscribe_size_of, s1, s2),
         watched = stringResource(Lang.tv_subscribe_watched),
         aired = stringResource(Lang.tv_subscribe_stage_aired),
+        missingOnRoute = stringResource(Lang.tv_subscribe_stage_missing_on_route),
         followStats = stringResource(Lang.tv_subscribe_follow_stats, d1, d2),
         otherVersions = stringResource(Lang.tv_subscribe_other_versions, d1),
         attempts = tvCountText(Res.plurals.tv_subscribe_attempts, d1),
