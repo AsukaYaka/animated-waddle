@@ -40,6 +40,7 @@ import me.him188.ani.utils.io.bufferedSource
 import me.him188.ani.utils.io.delete
 import me.him188.ani.utils.io.name
 import me.him188.ani.utils.io.resolveSibling
+import me.him188.ani.utils.ktor.directLinkForLog
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import kotlin.concurrent.atomics.AtomicInt
@@ -85,7 +86,7 @@ suspend fun HttpClient.downloadToFile(
         when (val probe = probeDownload(currentUrl, target, configureRequest, onProgress)) {
             is DownloadProbe.Redirect -> {
                 if (++redirects > MAX_REDIRECTS) {
-                    throw DownloadHttpException(HttpStatusCode.Found, "重定向次数过多: $url")
+                    throw DownloadHttpException(HttpStatusCode.Found, "重定向次数过多: ${directLinkForLog(url)}")
                 }
                 currentUrl = resolveRedirect(currentUrl, probe.location)
             }
@@ -149,7 +150,7 @@ private suspend fun HttpClient.probeDownload(
 
             status.isSuccess() -> {
                 val total = response.contentLength()
-                logger.info { "Downloading $url in one connection, total=$total, target=$target" }
+                logger.info { "Downloading ${directLinkForLog(url)} in one connection, total=$total, target=$target" }
                 val progress = DownloadProgress(total, onProgress)
                 writeBody(response, target) { progress.add(it.toLong()) }
                 progress.complete()
@@ -174,7 +175,7 @@ private suspend fun HttpClient.downloadChunks(
 ) {
     val chunkCount = ((totalBytes + DOWNLOAD_CHUNK_BYTES - 1) / DOWNLOAD_CHUNK_BYTES).toInt()
     val chunkFiles = List(chunkCount) { target.resolveSibling("${target.name}.part$it") }
-    logger.info { "Downloading $url in $chunkCount chunks, total=$totalBytes, target=$target" }
+    logger.info { "Downloading ${directLinkForLog(url)} in $chunkCount chunks, total=$totalBytes, target=$target" }
 
     val progress = DownloadProgress(totalBytes, onProgress)
     val nextChunk = AtomicInt(0)
@@ -244,7 +245,7 @@ private suspend fun HttpClient.downloadChunk(
         } catch (e: Exception) {
             progress.add(-written)
             if (attempt >= CHUNK_ATTEMPTS || !e.isRetryable()) throw e
-            logger.info(e) { "Chunk $range of $url failed on attempt $attempt, retrying" }
+            logger.info(e) { "Chunk $range of ${directLinkForLog(url)} failed on attempt $attempt, retrying" }
             delay(CHUNK_RETRY_DELAY * attempt)
             attempt++
         }

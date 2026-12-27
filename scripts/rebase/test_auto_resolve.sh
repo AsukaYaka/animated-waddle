@@ -20,17 +20,8 @@ printf '<resources>\n    <string name="a">A</string>\n    <string name="b">B</st
 printf 'class C {\n    fun base() {}\n}\n' > src/C.kt
 printf 'val gone = 1\n' > src/Gone.kt
 printf 'val profile = "base"\n' > "$TAKE"
-# 生成器的桩: build.yml / release.yml = src.main.kts 的哈希 + 原文 (真生成器要 Kotlin 与网络, 这里只测接线).
-# 首行的哈希让两侧都改过 src.main.kts 时生成物必定冲突, 同真生成物里步骤编号整体挪动的情形
-cat > scripts/gen-workflows.sh <<'EOF'
-#!/usr/bin/env bash
-set -e
-cd "$(git rev-parse --show-toplevel)"
-src=.github/workflows/src.main.kts
-for f in build release; do { echo "gen $f $(git hash-object "$src")"; cat "$src"; } > ".github/workflows/$f.yml"; done
-EOF
-printf '1\n2\n3\n4\n5\n' > "$WF/src.main.kts"
-bash scripts/gen-workflows.sh
+echo base > "$WF/release.yml"
+echo base > "$WF/build.yml"
 git add -A && git commit -qm base
 
 git checkout -qb upstream
@@ -38,7 +29,8 @@ sed -i 's/>A</>A-up</' "$STR"
 printf 'class C {\n    fun base() {}\n    fun up() {\n        a()\n    }\n}\n' > src/C.kt
 printf 'val gone = 2\n' > src/Gone.kt
 printf 'val profile = "upstream"\n' > "$TAKE"
-sed -i 's/^1$/1-up/' "$WF/src.main.kts" && bash scripts/gen-workflows.sh
+echo upstream > "$WF/release.yml"
+echo upstream > "$WF/build.yml"
 git commit -qam upstream
 
 git checkout -q main && git checkout -qb fork
@@ -46,7 +38,8 @@ sed -i 's/>B</>B-fork</' "$STR"
 printf 'class C {\n    fun base() {}\n    fun fork() {\n        b()\n    }\n}\n' > src/C.kt
 git rm -q src/Gone.kt
 printf 'val profile = "fork"\n' > "$TAKE"
-sed -i 's/^5$/5-fork/' "$WF/src.main.kts" && bash scripts/gen-workflows.sh
+echo animated > "$WF/release.yml"
+git rm -q "$WF/build.yml"
 git commit -qam fork
 
 # 取出 fork-rebase.sh 里的规则函数, 装规则、重放、自动处理
@@ -66,6 +59,6 @@ expect "清单里的文件取 fork 版" 'grep -q "\"fork\"" "$TAKE"'
 expect "两侧各加的函数都在" 'grep -q "fun up()" src/C.kt && grep -q "fun fork()" src/C.kt'
 expect "括号完整 (3 个收尾)" '[ "$(grep -c "^    }\$" src/C.kt)" = 2 ] && [ "$(grep -c "^}\$" src/C.kt)" = 1 ]'
 expect "文案两边的修改都在" 'grep -q ">A-up<" "$STR" && grep -q ">B-fork<" "$STR"'
-expect "工作流按合并后的 src.main.kts 重新生成" 'grep -qx "gen build $(git hash-object "$WF/src.main.kts")" "$WF/build.yml" && grep -qx "1-up" "$WF/release.yml" && grep -qx "5-fork" "$WF/release.yml"'
+expect "保留手写工作流" 'grep -qx animated "$WF/release.yml" && [ ! -e "$WF/build.yml" ]'
 expect "没有冲突标记" '! grep -rq "^<<<<<<<" src "$STR" "$TAKE" "$WF"'
 exit $fail

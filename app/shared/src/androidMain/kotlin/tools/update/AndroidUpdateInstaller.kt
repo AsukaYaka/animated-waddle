@@ -20,6 +20,7 @@ import androidx.core.content.FileProvider
 import me.him188.ani.app.platform.ContextMP
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.toFile
+import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
@@ -35,6 +36,9 @@ class AndroidUpdateInstaller(
     private companion object {
         private val logger = logger<AndroidUpdateInstaller>()
     }
+
+    override fun createPackageDownloader(client: ScopedHttpClient): FileDownloader =
+        DefaultFileDownloader(client, requireSha256 = true)
 
     // Android 8 之前「未知来源」是全局开关, 由系统安装器自己拦
     override fun canInstallNow(): Boolean =

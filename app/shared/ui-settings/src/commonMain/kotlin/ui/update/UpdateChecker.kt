@@ -34,6 +34,8 @@ import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.platform.getAniUserAgent
+import me.him188.ani.app.tools.update.githubSha256
+import me.him188.ani.app.tools.update.isGitHubApi
 import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
@@ -100,10 +102,10 @@ sealed interface UpdateCheckProgress {
  */
 internal fun ghfastUrl(gitHubUrl: String) = "https://ghfast.top/$gitHubUrl"
 
-/** 镜像回落时拿不到资源列表, 按 fork-release.yml 的命名规则合成; 不存在的那个下载时 404, 下载器接着试下一个. */
+/** 镜像回落时拿不到资源列表, 按 release.yml 的命名规则合成; 不存在的那个下载时 404, 下载器接着试下一个. */
 internal val RELEASE_APK_SUFFIXES = listOf(
     "arm64-v8a", "armeabi-v7a", "x86_64", "universal",
-    "legacy-arm64-v8a", "legacy-armeabi-v7a", "legacy-universal",
+    "legacy-arm64-v8a", "legacy-armeabi-v7a", "legacy-x86_64", "legacy-universal",
 )
 
 internal fun releaseApkAssets(version: String): List<GitHubAsset> = RELEASE_APK_SUFFIXES.map { suffix ->
@@ -177,7 +179,7 @@ private val TAG_IN_RELEASE_URL = Regex("""/releases/tag/v?([^/?#]+)""")
 private const val UNIVERSAL_APK_MARKER = "universal"
 
 /**
- * Android 6.0 兼容包的文件名标记: `ani-<版本>-legacy-<架构>.apk` (fork-release.yml 上传时命名).
+ * Android 6.0 兼容包的文件名标记: `<前缀>-<版本>-legacy-<架构>.apk` (release.yml 上传时命名).
  * 与正式包只差这一段, 架构段完全同名, 所以按 ABI 挑包之前必须先按这个标记把两族分开.
  */
 private const val LEGACY_APK_MARKER = "-legacy-"
@@ -189,7 +191,7 @@ private const val LEGACY_APK_MARKER = "-legacy-"
 internal const val NORMAL_APK_MIN_SDK = 27
 
 /**
- * 该资产是否是 [abi] 的包. release 资产名形如 `ani-<版本>-<架构>.apk`
+ * 该资产是否是 [abi] 的包. release 资产名形如 `<前缀>-<版本>-<架构>.apk`
  * (见 `ReleaseArtifactNames.androidApp`), 所以按 `-<架构>.` 这一整段匹配.
  *
  * 不能用 `abi in name` 纯子串: 32 位 x86 设备的 ABI 就叫 `x86`, 而它是 `x86_64` 的子串,
@@ -228,17 +230,14 @@ private fun List<GitHubAsset>.pickByAbi(abis: List<String>): List<GitHubAsset>? 
 }
 
 /**
- * 检查更新. 首选 GitHub API; 它连不上 (国内常见, 另有未认证 60 次/小时/IP 的限流, 移动网络共用出口 IP 会撞上)
- * 时回落到国内大多可达的镜像, 见 [latestOnJsDelivr] 与 [latestOnGhfast]. 镜像回落**只查正式版**.
- *
- * 镜像只回答"最新版是哪个", 回答的版本要确认确实发布了 ([isPublished]) 才提示: stable 从 jsDelivr 语义版本范围取版本,
- * Alpha 测试包从 jsDelivr tag 列表取预发布版本. 推了 tag 但未发布 APK 的版本仍会被过滤掉.
+ * Android 只从 GitHub API 查询版本和资源摘要，失败时由用户稍后重试。其他平台允许通过
+ * [latestOnJsDelivr] 和 [latestOnGhfast] 查询，确认确实发布了 ([isPublished]) 才提示。
  *
  * 走应用的统一客户端: 应用内设置的代理对更新检查同样生效, 每个请求也都进日志 (以前自建客户端, 两样都没有).
  *
  * 结果里的下载地址只有 GitHub 原地址 ([NewVersion.downloadUrlAlternatives], 每个可装的包一个); 加速镜像在下载时
  * 按仓库维护的清单展开 (`GitHubDownloadMirrors`), 下载器在原地址与镜像里挑最快的. 经第三方镜像下载的安全性靠两道:
- * Android 拒绝签名不同的覆盖安装; 走 GitHub 接口时按接口给的 SHA-256 校验 (镜像回落时退回来源旁边的 .sha1).
+ * Android 校验覆盖安装的签名，下载器按 GitHub API 提供的 SHA-256 校验每个 APK。
  *
  * @param downloadSources 安装包原地址的全部下载来源: 原地址在前, 然后是各个加速镜像 (`GitHubDownloadMirrors.sourcesOf`).
  * 镜像回落时用它确认安装包在不在, 与下载时用的是同一套来源
@@ -268,6 +267,8 @@ class UpdateChecker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            // Only the direct API supplies trusted APK digests. Download mirrors may serve bytes, never metadata.
+            if (currentPlatform() is Platform.Android) throw e
             logger.error(e) { "Failed to get latest version from GitHub, trying mirrors" }
             e
         }
@@ -308,11 +309,14 @@ class UpdateChecker(
         releaseClass: ReleaseClass,
     ): NewVersion? {
         val releases = client.use {
-            get("https://api.github.com/repos/$FORK_OWNER/$FORK_REPO/releases") {
+            val response = get("https://api.github.com/repos/$FORK_OWNER/$FORK_REPO/releases") {
+                expectSuccess = true
                 parameter("per_page", 20)
                 header(HttpHeaders.UserAgent, getAniUserAgent())
                 mirrorTimeout()
-            }.bodyAsText()
+            }
+            check(response.call.request.url.isGitHubApi()) { "Unexpected release metadata redirect" }
+            response.bodyAsText()
         }.let {
             json.decodeFromString<List<GitHubRelease>>(it)
         }
@@ -332,6 +336,8 @@ class UpdateChecker(
         ) ?: return null
 
         val versionName = latest.tagName.removePrefix("v")
+        val verified = if (android == null) packages else packages.filter { it.sha256 != null }
+        check(android == null || verified.isNotEmpty()) { "GitHub 没有提供可验证的 APK SHA-256" }
 
         return NewVersion(
             name = versionName,
@@ -342,9 +348,9 @@ class UpdateChecker(
                     changes = latest.body,
                 ),
             ),
-            downloadUrlAlternatives = packages.map { it.browserDownloadUrl },
+            downloadUrlAlternatives = verified.map { it.browserDownloadUrl },
             publishedAt = latest.publishedAt,
-            sha256ByFileName = packages.mapNotNull { asset -> asset.sha256?.let { asset.name to it } }.toMap(),
+            sha256ByFileName = verified.mapNotNull { asset -> asset.sha256?.let { asset.name to it } }.toMap(),
         )
     }
 
@@ -463,7 +469,7 @@ class UpdateChecker(
         }
         val packages = releaseApkAssets(versionName).pickInstallableApks()
         if (packages.isEmpty() && currentPlatform() is Platform.Android) return null
-        // 与 fork-release.yml 的 release-notes 步骤同一套替换
+        // 与 release.yml 的 release-notes 步骤同一套替换
         val body = release.templateBody
             .replace("\$GIT_TAG", "v$versionName")
             .replace("\$TAG_VERSION", versionName)
@@ -631,7 +637,5 @@ internal data class GitHubAsset(
 ) {
     /** [digest] 里的 SHA-256 (十六进制小写); 不是 SHA-256 或没有时为 `null`. */
     val sha256: String?
-        get() = digest?.takeIf { it.startsWith(SHA256_DIGEST_PREFIX) }?.removePrefix(SHA256_DIGEST_PREFIX)?.lowercase()
+        get() = githubSha256(digest)
 }
-
-private const val SHA256_DIGEST_PREFIX = "sha256:"

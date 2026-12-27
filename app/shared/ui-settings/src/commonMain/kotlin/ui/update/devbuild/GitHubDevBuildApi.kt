@@ -25,6 +25,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.him188.ani.app.tools.update.downloadToFile
+import me.him188.ani.app.tools.update.isGitHubApi
 import me.him188.ani.utils.io.SystemPath
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -186,7 +187,7 @@ class GitHubDevBuildApi(
     private fun HttpRequestBuilder.configureApiRequest(token: String?) {
         header(HttpHeaders.Accept, "application/vnd.github+json")
         header("X-GitHub-Api-Version", "2022-11-28")
-        if (!token.isNullOrBlank()) {
+        if (!token.isNullOrBlank() && url.build().isGitHubApi()) {
             header(HttpHeaders.Authorization, "Bearer ${token.trim()}")
         }
     }

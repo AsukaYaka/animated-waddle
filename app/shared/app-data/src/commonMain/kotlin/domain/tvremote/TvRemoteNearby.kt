@@ -66,7 +66,7 @@ data class NearbyScan(val tvs: List<NearbyTv>, val localNetworkDenied: Boolean)
 /** 第一次连接还在进行时的样子 (见 [TvRemoteNearby.pair]). */
 sealed interface TvPairingProgress {
     /** 电视上在显示配对码, 等手机输; [away] = 电视上的 Izuko 不在前台, 配对码看不到 */
-    data class Waiting(val away: Boolean) : TvPairingProgress
+    data class Waiting(val away: Boolean, val codeLength: Int = TvRemoteDiscoveryProtocol.LEGACY_CODE_LENGTH) : TvPairingProgress
 
     /** 交的配对码不对 (电视上的码每分钟换一个, 看着电视重新输) */
     data object WrongCode : TvPairingProgress
@@ -110,13 +110,13 @@ suspend fun pairingAccountOf(users: UserRepository): TvPairingAccount? {
 class TvRemoteNearby(
     private val browser: () -> PlatformLanServiceBrowser?,
     private val account: suspend () -> TvPairingAccount? = { null },
-    newClient: () -> HttpClient = { createDefaultHttpClient(bare = true) },
+    newClient: () -> HttpClient = { createDefaultHttpClient(bare = true, allowRedirects = false) },
 ) {
     private val logger = logger<TvRemoteNearby>()
 
     private val client: HttpClient by lazy(newClient)
 
-    /** 这台手机这次打开应用的发起方编号: 电视据此认「同一台手机又点了一次」, 替掉原来的请求而不是回忙 (见 [TvPairingBook]). */
+    /** 这台手机这次打开应用的发起方编号: 电视据此认「同一台手机又点了一次」, 重试沿用原来的请求 (见 [TvPairingBook]). */
     private val clientId: String = buildString { repeat(16) { append(HEX[Random.nextInt(16)]) } }
 
     /** 一直找, 每轮 (找 [BROWSE_WAIT]) 出一次结果, 两轮之间隔 [SCAN_INTERVAL]; 不收集就不找. */
@@ -151,7 +151,7 @@ class TvRemoteNearby(
     /**
      * 请 [tv] 显示配对码, 让这台手机 (名字 [deviceName], 写在电视上配对码上面) 连接: 发起时报这台设备登着的 Bangumi 账号 ([account]);
      * 之后一边每 [POLL_INTERVAL] 问一次请求还在不在 (经 [onProgress] 说电视上的 Izuko 在不在前台; 电视上取消、过期了跟着结束),
-     * 一边把 [codes] 里来的码 (手机上输满 4 位) 交给电视: 不对经 [onProgress] 说 [TvPairingProgress.WrongCode], 电视让等一会儿就等完再交一次。
+     * 一边把 [codes] 里来的码 (手机上输满指定长度) 交给电视: 不对经 [onProgress] 说 [TvPairingProgress.WrongCode], 电视让等一会儿就等完再交一次。
      * 最多等 [PAIR_TIMEOUT]。协程被取消 (手机上点了取消) 时撤回请求, 电视上的配对码跟着收起。
      */
     suspend fun pair(
@@ -160,6 +160,7 @@ class TvRemoteNearby(
         codes: ReceiveChannel<String>,
         onProgress: (TvPairingProgress) -> Unit,
     ): TvPairingOutcome {
+        if (!TvConsoleAddress.isPrivate(tv.hostPort)) return TvPairingOutcome.Unreachable
         val base = "http://${tv.hostPort}/"
         val self = withTimeoutOrNull(ACCOUNT_WAIT) { account() }
         val askParams = buildList {
@@ -234,7 +235,12 @@ class TvRemoteNearby(
             } else {
                 failures = 0
                 endingOf(base, answer)?.let { return it }
-                onProgress(TvPairingProgress.Waiting(away = answer.bool(TvRemoteDiscoveryProtocol.KEY_AWAY) == true))
+                val codeLength = if (answer.long(TvRemoteDiscoveryProtocol.KEY_CODE_LENGTH) == TvRemoteDiscoveryProtocol.CODE_LENGTH.toLong()) {
+                    TvRemoteDiscoveryProtocol.CODE_LENGTH
+                } else {
+                    TvRemoteDiscoveryProtocol.LEGACY_CODE_LENGTH
+                }
+                onProgress(TvPairingProgress.Waiting(away = answer.bool(TvRemoteDiscoveryProtocol.KEY_AWAY) == true, codeLength = codeLength))
             }
             delay(POLL_INTERVAL)
         }
@@ -327,6 +333,7 @@ class TvRemoteNearby(
             val id = service.txt[TvRemoteDiscoveryProtocol.KEY_ID]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val ip = service.txt[TvRemoteDiscoveryProtocol.KEY_IP] ?: service.host ?: return@mapNotNull null
             val port = service.txt[TvRemoteDiscoveryProtocol.KEY_PORT]?.toIntOrNull() ?: service.port.takeIf { it > 0 } ?: return@mapNotNull null
+            if (!TvConsoleAddress.isPrivate("$ip:$port")) return@mapNotNull null
             NearbyTv(id, service.txt[TvRemoteDiscoveryProtocol.KEY_NAME].orEmpty(), ip, port)
         }.distinctBy { it.id }.sortedBy { it.name.ifBlank { it.ip } }
 
@@ -343,7 +350,7 @@ class TvRemoteNearby(
         /** 取这台设备登着的账号最多等多久 (刚启动时登录状态还没定下来); 等不到就不报 */
         private val ACCOUNT_WAIT = 3.seconds
         private const val RETRY_AFTER_FALLBACK = 1_000L
-        private val RETRY_AFTER_RANGE = 100L..5_000L
+        private val RETRY_AFTER_RANGE = 100L..16_000L
         private const val MAX_POLL_FAILURES = 5
     }
 }

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 AsukaYaka and contributors.
+
 package me.him188.ani.app.ui.update
 
 import kotlin.test.Test

@@ -78,6 +78,27 @@ class TvRemoteNearbyTest {
     }
 
     @Test
+    fun `a six digit TV reports its code length before submission`() = runTest {
+        val codes = noCodes()
+        val outcome = real {
+            nearby { request ->
+                when (request.url.encodedPath) {
+                    "/izuko-pair" -> respond("""{"request":"r1","codeLength":6}""")
+                    "/izuko-pair-code" -> {
+                        assertEquals("012345", request.url.parameters["code"])
+                        respond("""{"state":"allowed","token":"tok"}""")
+                    }
+                    else -> respond("""{"state":"waiting","codeLength":6}""")
+                }
+            }.pair(tv, "Phone", codes) { progress ->
+                assertEquals(TvPairingProgress.Waiting(away = false, codeLength = 6), progress)
+                codes.trySend("012345")
+            }
+        }
+        assertEquals(TvPairingOutcome.Allowed("http://192.168.1.5:41892/tok/"), outcome)
+    }
+
+    @Test
     fun `a wrong code is reported and the right one gives the console root`() = runTest {
         val progress = MutableStateFlow(emptyList<TvPairingProgress>())
         val codes = noCodes()

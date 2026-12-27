@@ -285,7 +285,10 @@ class LanHttpServer(
             val public = publicHandlers[rawPath.removePrefix("/")]
             if (public != null && (method == "GET" || method == "HEAD")) {
                 record.target = "$method $rawPath (public)"
-                val request = LanHttpRequest(method, rawPath.removePrefix("/"), rawTarget.substringAfter('?', ""), ByteArray(0))
+                val request = LanHttpRequest(
+                    method, rawPath.removePrefix("/"), rawTarget.substringAfter('?', ""), ByteArray(0),
+                    remoteAddress = client.inetAddress.hostAddress.orEmpty(),
+                )
                 val response = try {
                     public(request)
                 } catch (e: Exception) {
@@ -324,6 +327,7 @@ class LanHttpServer(
             query = rawTarget.substringAfter('?', ""),
             body = body,
             range = range,
+            remoteAddress = client.inetAddress.hostAddress.orEmpty(),
         )
         val response = try {
             handler(request)
@@ -560,6 +564,8 @@ class LanHttpRequest(
     val query: String,
     val body: ByteArray,
     val range: String? = null,
+    /** Numeric socket peer, independent of the supplied headers and device name. */
+    val remoteAddress: String = "",
 ) {
     /**
      * 把 `application/x-www-form-urlencoded` 的请求体解成键值对列表 (UTF-8, `+` 当空格), 保留顺序与重名
@@ -600,6 +606,7 @@ class LanHttpResponse(
             append("Content-Type: ").append(contentType).append("\r\n")
             append("Content-Length: ").append(contentLength).append("\r\n")
             append("Cache-Control: ").append(cacheControl).append("\r\n")
+            append("Referrer-Policy: no-referrer\r\n")
             append("Connection: close\r\n")
             for (line in extraHeaders) append(line).append("\r\n")
             append("\r\n")

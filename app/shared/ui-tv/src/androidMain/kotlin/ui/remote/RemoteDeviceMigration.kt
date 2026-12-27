@@ -43,6 +43,7 @@ import me.him188.ani.app.domain.devicemigration.DeviceMigrationShared
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfileKind
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.tvremote.TvConsoleAddress
 import me.him188.ani.app.platform.AppLocales
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
@@ -57,6 +58,7 @@ import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import org.koin.mp.KoinPlatform
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -275,13 +277,17 @@ internal object RemoteDeviceMigration {
             val (manifest, takeOver) = inspect(source)
             state = State.Running(tr("正在下载设置和数据源…"))
             val shared = fetch(source + EXPORT_PREFIX + "shared", DeviceMigrationShared.serializer())
+            val databases = MigrationTransfer()
             val profiles = manifest.profiles.map { summary ->
                 val name = summary.name.ifBlank { tr("用户 {0}", summary.id) }
                 val label = tr("正在下载「{0}」的数据…", name)
                 state = State.Running(label)
                 val payload = fetch(source + EXPORT_PREFIX + "profile?id=${summary.id}", DeviceMigrationProfile.serializer())
+                if (payload.profile.id != summary.id) {
+                    throw MigrationException(tr("旧电视给的数据读不懂，两台电视都更新到最新版再试"))
+                }
                 val database = File(dir, "user-${summary.id}.db")
-                download(source + EXPORT_PREFIX + "database?id=${summary.id}", database) { done, total ->
+                download(source + EXPORT_PREFIX + "database?id=${summary.id}", database, databases) { done, total ->
                     state = State.Running(label, done, total)
                 }
                 payload to database
@@ -320,6 +326,11 @@ internal object RemoteDeviceMigration {
         }
         if (manifest.databaseVersion > importer.databaseVersion()) {
             throw MigrationException(tr("旧电视上的 Animated 比这台新，先在这台的控制台「维护 → 应用更新」里更新"))
+        }
+        if (manifest.profiles.size > 64 || manifest.profiles.any { it.id <= 0 } ||
+            manifest.profiles.distinctBy { it.id }.size != manifest.profiles.size
+        ) {
+            throw MigrationException(tr("旧电视给的数据读不懂，两台电视都更新到最新版再试"))
         }
         return manifest to importer.canTakeOverPrimary()
     }
@@ -369,15 +380,9 @@ internal object RemoteDeviceMigration {
     /** 粘过来的文字里找控制台的地址, 整理成 `http://IP:端口/token/`; 找不到时为 null. */
     internal fun parseSource(text: String): String? {
         val match = URL_PATTERN.find(text) ?: return null
-        val uri = try {
-            URI(match.value)
-        } catch (e: Exception) {
-            return null
-        }
-        val host = uri.host ?: return null
-        val token = tokenOf(match.value)?.takeIf { it.isNotEmpty() } ?: return null
-        val port = if (uri.port > 0) ":${uri.port}" else ""
-        return "http://$host$port/$token/"
+        val (hostPort, token) = match.destructured
+        if (!TvConsoleAddress.isPrivate(hostPort)) return null
+        return "http://$hostPort/$token/"
     }
 
     private fun tokenOf(url: String): String? =
@@ -387,12 +392,18 @@ internal object RemoteDeviceMigration {
         val connection = open(url)
         try {
             checkStatus(connection)
-            val text = connection.inputStream.use { it.readBytes() }.decodeToString()
+            val bytes = ByteArrayOutputStream()
+            connection.inputStream.use { MigrationTransfer(MAX_JSON_BYTES).copy(it, bytes, connection.declaredLength()) }
+            val text = bytes.toString("UTF-8")
             try {
                 DeviceMigrationJson.decodeFromString(serializer, text)
             } catch (e: SerializationException) {
                 throw MigrationException(tr("旧电视给的数据读不懂，两台电视都更新到最新版再试"))
             }
+        } catch (_: MigrationTransfer.LimitExceeded) {
+            throw MigrationException(tr("旧电视返回的数据过大或传输超时"))
+        } catch (_: MigrationTransfer.Truncated) {
+            throw MigrationException(tr("没收全，网络断了一下，再试一次"))
         } catch (e: IOException) {
             throw unreachable(e)
         } finally {
@@ -400,36 +411,42 @@ internal object RemoteDeviceMigration {
         }
     }
 
-    private suspend fun download(url: String, target: File, onProgress: (done: Long, total: Long) -> Unit) =
-        withContext(Dispatchers.IO) {
-            val connection = open(url)
-            try {
-                checkStatus(connection)
-                val total = connection.contentLengthLong
-                var done = 0L
-                connection.inputStream.use { input ->
-                    FileOutputStream(target).use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        val writeBack = WriteBackCounter()
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            done += read
-                            // 边收边落盘, 脏页积多了遥控器会失灵 (见 WriteBackCounter)
-                            if (writeBack.wrote(read.toLong())) output.fd.sync()
-                            onProgress(done, total)
-                        }
+    // URLConnection.getContentLengthLong() is unavailable on API 23.
+    private fun HttpURLConnection.declaredLength(): Long =
+        getHeaderField("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 } ?: -1L
+
+    private suspend fun download(
+        url: String,
+        target: File,
+        transfers: MigrationTransfer,
+        onProgress: (done: Long, total: Long) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val connection = open(url)
+        var complete = false
+        try {
+            checkStatus(connection)
+            val total = connection.declaredLength()
+            connection.inputStream.use { input ->
+                FileOutputStream(target).use { output ->
+                    val writeBack = WriteBackCounter()
+                    transfers.copy(input, output, total) { read, done ->
+                        if (writeBack.wrote(read.toLong())) output.fd.sync()
+                        onProgress(done, total)
                     }
                 }
-                if (total >= 0 && done != total) throw MigrationException(tr("没收全，网络断了一下，再试一次"))
-            } catch (e: IOException) {
-                throw unreachable(e)
-            } finally {
-                connection.disconnect()
             }
+            complete = true
+        } catch (_: MigrationTransfer.LimitExceeded) {
+            throw MigrationException(tr("旧电视返回的数据过大或传输超时"))
+        } catch (_: MigrationTransfer.Truncated) {
+            throw MigrationException(tr("没收全，网络断了一下，再试一次"))
+        } catch (e: IOException) {
+            throw unreachable(e)
+        } finally {
+            if (!complete) target.delete()
+            connection.disconnect()
         }
+    }
 
     /** 局域网直连, 不走应用里设的代理. */
     private fun open(url: String): HttpURLConnection =
@@ -475,8 +492,8 @@ internal object RemoteDeviceMigration {
             ?.let { URLDecoder.decode(it, "UTF-8") }
 
     /** 到第一个不会出现在地址里的字符为止 (粘过来的文字里地址后面可能紧跟着中文标点). */
-    private val URL_PATTERN = Regex("""https?://[A-Za-z0-9.\-:\[\]]+(?:/[A-Za-z0-9_\-]*)*""")
-    private const val BUFFER_SIZE = 64 * 1024
+    private val URL_PATTERN = Regex("""http://([0-9.]+:[0-9]{1,5})/([A-Za-z0-9_-]{1,64})(?=[/?#\s，。！？、]|$)""")
+    private const val MAX_JSON_BYTES = 16L * 1024 * 1024
     private const val CONNECT_TIMEOUT_MILLIS = 5_000
     private const val READ_TIMEOUT_MILLIS = 120_000
     private val RESTART_DELAY = 2500.milliseconds

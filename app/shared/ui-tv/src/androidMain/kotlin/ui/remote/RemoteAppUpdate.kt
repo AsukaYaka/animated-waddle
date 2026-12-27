@@ -113,7 +113,7 @@ import java.util.UUID
  * 这一次下载并安装走到哪了 ([status]) 电视上也读: 动作面板顶上那一格 (rememberTvAppInstallTask) 与「我的反馈」里测试包的进度,
  * 手机上发起的也看得到. 电视上在那一格里可以取消 ([cancel])、没装上的再装一次 ([retryInstall]).
  *
- * 只装本项目的包 (包名以 [PROJECT_PACKAGE_PREFIX] 开头: 正式包、测试包、加后缀的对比包), 用户有时会装测试版.
+ * 只接受当前包或明确列出的同签名 Animated 包。
  * 装自己是更新, 签名要与已装的一致; 装成功时进程会被系统结束: 提交前记下时刻, 下次启动 ([attach]) 按应用的
  * 最后更新时间核对装没装上. 装另一个包 (另一个 Animated) 先在网页上问一句; Android 11 起本应用看不到别的应用装没装
  * (包可见性), 它的签名由系统核对, 对不上时系统拒装、原因照常回传. 下载只装本应用自己的更新.
@@ -495,7 +495,6 @@ internal actual object RemoteAppUpdate {
                 throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Remote update check failed" }
-                // 抛出来的是查 GitHub 的那个错误, 这时镜像也都试过了 (见 UpdateChecker.checkLatestVersion)
                 checkError = tr("检查失败：{0}", updateErrorReason(e))
             } finally {
                 checked = true
@@ -675,7 +674,7 @@ internal actual object RemoteAppUpdate {
      * (只有检查到的新版本有线路可挑).
      */
     private suspend fun fetch(packages: List<DownloadPackage>, dir: SystemPath, rememberLines: Boolean): File {
-        val downloader = DefaultFileDownloader(KoinPlatform.getKoin().get<HttpClientProvider>().get())
+        val downloader = DefaultFileDownloader(KoinPlatform.getKoin().get<HttpClientProvider>().get(), requireSha256 = true)
         // 状态那一行写到哪一步 (挑线路 3/5、38/79 MB · 2.1 MB/s、换线路、校验); 进度条只在知道总长、真在收数据时有
         val progress = scope.launch {
             downloader.stage.collect { stage ->
@@ -904,6 +903,7 @@ internal actual object RemoteAppUpdate {
         synchronized(lock) {
             val u = upload?.takeIf { it.id == id } ?: return result(false, tr("上传已失效，请重新选择文件"))
             when {
+                offset < 0 || offset > u.size - body.size -> return result(false, tr("上传出错，请重新选择文件"))
                 offset == u.received -> {
                     FileOutputStream(u.file, true).use {
                         it.write(body)
@@ -1056,7 +1056,7 @@ internal actual object RemoteAppUpdate {
 
     /**
      * 只认本项目的包 (见本文件开头); [sameAppOnly]: 下载来的更新只能是本应用自己.
-     * 装自己时签名要与已装的一致; 别的包看不到装没装, 签名交给系统核对.
+     * 所有入口都对照当前应用的签名。
      */
     @Suppress("DEPRECATION")
     private fun verify(ctx: Context, file: File, sameAppOnly: Boolean): Checked {
@@ -1071,7 +1071,7 @@ internal actual object RemoteAppUpdate {
             logger.warn { "Remote update: rejected package $pkg (expected ${ctx.packageName})" }
             return Checked(error = tr("这个安装包是别的应用（{0}），这里只能装 Animated 自己的更新", pkg))
         }
-        if (!pkg.startsWith(PROJECT_PACKAGE_PREFIX)) {
+        if (pkg != ctx.packageName && pkg !in PROJECT_PACKAGES) {
             logger.warn { "Remote update: rejected package $pkg (not an Animated package)" }
             return Checked(error = tr("这个安装包不是 Animated 的（{0}），装不了", pkg))
         }
@@ -1080,7 +1080,7 @@ internal actual object RemoteAppUpdate {
             logger.warn { "Remote update: no signature read from $pkg ${archive.versionName} (API ${Build.VERSION.SDK_INT})" }
             return Checked(error = tr("读不出安装包的签名"))
         }
-        if (pkg == ctx.packageName && theirs != signersOf(pm.getPackageInfo(pkg, SIGNATURE_FLAGS))) {
+        if (theirs != signersOf(pm.getPackageInfo(ctx.packageName, SIGNATURE_FLAGS))) {
             logger.warn { "Remote update: rejected ${archive.versionName}, signature differs from the installed app" }
             return Checked(error = tr("安装包的签名与已安装的 Animated 不一致，装不上"))
         }
@@ -1354,8 +1354,12 @@ internal actual object RemoteAppUpdate {
 
     private val NOT_READY get() = tr("电视上的 Animated 还没准备好，稍后再试")
 
-    /** 本项目各个包的包名开头 (见 app/android/build.gradle.kts 的 applicationId): 正式包、测试包 (.debug2)、加后缀的对比包都以它开头 */
-    private const val PROJECT_PACKAGE_PREFIX = "io.github.asukayaka.animated"
+    /** 允许手动上传的同签名安装包 (见 app/android/build.gradle.kts)。 */
+    private val PROJECT_PACKAGES = setOf(
+        "io.github.asukayaka.animated",
+        "io.github.asukayaka.animated.tv",
+        "io.github.asukayaka.animated.tv.debug2",
+    )
 
     private const val UPLOAD_DIR = "remote-update-upload"
     private const val PREFS_NAME = "tv_remote_update"

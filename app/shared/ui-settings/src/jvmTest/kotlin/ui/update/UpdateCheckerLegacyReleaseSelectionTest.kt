@@ -116,4 +116,22 @@ class UpdateCheckerLegacyReleaseSelectionTest {
         )
         assertEquals(listOf("legacy"), assets.pickInstallableApks(listOf("arm64-v8a", "armeabi-v7a"), legacy = true).map { it.browserDownloadUrl })
     }
+
+    @Test
+    fun `release assets cover all four architectures in both families`() {
+        val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "universal")
+        assertEquals(abis + abis.map { "legacy-$it" }, RELEASE_APK_SUFFIXES)
+        val legacy = releaseApkAssets("1.0.4").pickInstallableApks(listOf("x86_64"), legacy = true)
+        assertEquals(2, legacy.size)
+        assertTrue(legacy.first().name.endsWith("-legacy-x86_64.apk"))
+    }
+
+    @Test
+    fun `only complete GitHub SHA256 digests are trusted`() {
+        val asset = release.assets.single()
+        assertNull(asset.sha256)
+        assertNull(asset.copy(digest = "sha256:abcd").sha256)
+        assertNull(asset.copy(digest = "sha256:" + "x".repeat(64)).sha256)
+        assertEquals("ab".repeat(32), asset.copy(digest = "sha256:" + "AB".repeat(32)).sha256)
+    }
 }

@@ -38,19 +38,12 @@ import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
 import me.him188.ani.danmaku.ui.DanmakuConfig
 
 /**
- * 设置备份: 应用设置、弹幕屏蔽词与 Bangumi 登录凭据编成一段 JSON, 导入时整份覆盖.
- *
- * 格式与设置页「备份」那一组复制到剪贴板的内容相同 (同样的字段、可空性与序列化写法, 见 ui-settings 的 `SettingsViewModel`),
- * 两边导出的可以互相导入; Web 控制台把它存成文件 (见 ui-tv 的 `RemoteSettingsBackup`). 字段对得上由 ui-tv 的
- * `SettingsBackupCodecTest` 对照设置页那份检查.
- *
- * PikPak 账号不进备份: 字段照留 (写默认值, 格式不变), 导入时也不读, 免得把账号带到别的设备上.
- * 备份里有 Bangumi 登录凭据, 不能发给别人.
+ * 设置页、文件和 Web 控制台共用的设置备份。保留旧格式中的可空字段，令牌、代理和
+ * PikPak 登录信息只留在当前设备。导入旧文件时忽略其中的凭据。
  */
 class SettingsBackupCodec(
     private val settingsRepository: SettingsRepository,
     private val danmakuRegexFilterRepository: DanmakuRegexFilterRepository,
-    private val tokenRepository: TokenRepository,
 ) {
     /** 当前设置编成的备份 (一行 JSON). */
     suspend fun export(): String {
@@ -62,7 +55,7 @@ class SettingsBackupCodec(
             mediaSelectorSettings = settingsRepository.mediaSelectorSettings.flow.first(),
             defaultMediaPreference = settingsRepository.defaultMediaPreference.flow.first(),
             profileSettings = settingsRepository.profileSettings.flow.first(),
-            proxySettings = settingsRepository.proxySettings.flow.first(),
+            proxySettings = null,
             mediaCacheSettings = settingsRepository.mediaCacheSettings.flow.first(),
             danmakuSettings = settingsRepository.danmakuSettings.flow.first(),
             uiSettings = settingsRepository.uiSettings.flow.first(),
@@ -75,9 +68,9 @@ class SettingsBackupCodec(
             torrentPeerConfig = settingsRepository.torrentPeerConfig.flow.first(),
             oneshotActionConfig = settingsRepository.oneshotActionConfig.flow.first(),
             analyticsSettings = settingsRepository.analyticsSettings.flow.first(),
-            debugSettings = settingsRepository.debugSettings.flow.first(),
+            debugSettings = settingsRepository.debugSettings.flow.first().copy(devBuildGitHubToken = ""),
             pikpakConfig = PikPakConfig.Default,
-            tokenStore = tokenRepository.getTokenSaveSnapshot(),
+            tokenStore = null,
         )
         return json.encodeToString(SettingsBackupContent.serializer(), backup)
     }
@@ -98,7 +91,6 @@ class SettingsBackupCodec(
         backup.mediaSelectorSettings?.let { settingsRepository.mediaSelectorSettings.set(it) }
         backup.defaultMediaPreference?.let { settingsRepository.defaultMediaPreference.set(it) }
         backup.profileSettings?.let { settingsRepository.profileSettings.set(it) }
-        backup.proxySettings?.let { settingsRepository.proxySettings.set(it) }
         backup.mediaCacheSettings?.let { settingsRepository.mediaCacheSettings.set(it) }
         backup.danmakuSettings?.let { settingsRepository.danmakuSettings.set(it) }
         backup.uiSettings?.let { settingsRepository.uiSettings.set(it) }
@@ -111,9 +103,9 @@ class SettingsBackupCodec(
         backup.torrentPeerConfig?.let { settingsRepository.torrentPeerConfig.set(it) }
         backup.oneshotActionConfig?.let { settingsRepository.oneshotActionConfig.set(it) }
         backup.analyticsSettings?.let { settingsRepository.analyticsSettings.set(it) }
-        backup.debugSettings?.let { settingsRepository.debugSettings.set(it) }
-        // pikpakConfig 不导入: 较早的备份里可能还带着真实账号
-        backup.tokenStore?.let { tokenRepository.restoreFromTokenSave(it) }
+        backup.debugSettings?.let { restored ->
+            settingsRepository.debugSettings.update { restored.copy(devBuildGitHubToken = devBuildGitHubToken) }
+        }
     }
 
     private companion object {
@@ -123,7 +115,7 @@ class SettingsBackupCodec(
     }
 }
 
-/** 备份文件的内容. 字段名、可空性与有无默认值都是格式的一部分, 与设置页那份保持一致. */
+/** 备份文件的内容. 字段名、可空性与有无默认值都是格式的一部分, 兼容已导出的备份文件。 */
 @Serializable
 internal data class SettingsBackupContent(
     val danmakuEnabled: Boolean?,

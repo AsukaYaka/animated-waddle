@@ -6,6 +6,12 @@
 #
 # 一行一个路径 (相对仓库根); # 开头是注释.
 
+# Animated 自行维护发布流程及 Android 6 原生库准备步骤
+.github/workflows/android-tv-ci.yml
+.github/workflows/android-tv-tests.yml
+.github/workflows/release.yml
+.github/actions/android6-native/action.yml
+
 # 登录换成直连 Bangumi OAuth (上游原文保留约 14%): 上游在这里做的是 Ani 账号 / GitHub 等第三方登录
 app/shared/app-data/src/commonMain/kotlin/domain/session/auth/OAuthClient.kt
 

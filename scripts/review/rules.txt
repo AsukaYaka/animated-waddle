@@ -21,8 +21,6 @@ skip **/baseline-prof.txt
 skip app/shared/app-lang/src/androidMain/res/values-*
 # Room 编译时导出的表结构: 审实体与迁移, AniDatabaseMigrationTest 兜底
 skip app/shared/app-data/schemas
-# 由 .github/workflows/src.main.kts 生成 (scripts/gen-workflows.sh), 审 src.main.kts
-skip .github/workflows/*.yml
 # 二进制与图片
 skip **/*.png
 skip **/*.jpg

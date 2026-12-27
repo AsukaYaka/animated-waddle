@@ -13,7 +13,7 @@ import org.gradle.api.Project
 const val REBUILT_ANITORRENT_NATIVE_VERSION = "0.2.0-izuko8"
 
 /** Android 6 (API 23) 兼容构建专用: 在原 izuko8 上补了 `getifaddrs` / `freeifaddrs` / `__pwrite_chk` (见 `libandroid6compat.so`). */
-const val REBUILT_ANITORRENT_NATIVE_LEGACY_VERSION = "0.2.0-izuko8-android6"
+const val REBUILT_ANITORRENT_NATIVE_LEGACY_VERSION = "0.2.0-izuko8-android6.2"
 
 /**
  * 安卓的 anitorrent 原生库与 Java 绑定换成本仓库重编的版本 (上游 0.2.0 加了写盘回调、整季包里单独删一集、断网恢复后重新连 peer 等,

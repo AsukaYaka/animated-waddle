@@ -16,7 +16,7 @@ package me.him188.ani.app.domain.tvremote
  *
  * 第一次连接 (配对码, 见 [TvPairingBook]), 三个接口都不带 token:
  * - [PATH_PAIR] (`client`、`device`, 登着 Bangumi 时带 `account_id`、`account_name`; 带 `cancel=1` 是撤回): 电视上整屏显示配对码,
- *   回 `{"request": 编号}` 或 `{"state": "busy"}`;
+ *   回 `{"request": 编号, "codeLength": 6}` 或 `{"state": "busy"}`;
  * - [PATH_PAIR_CODE] (`request`、`code`): 交手机上输的码, 回 `{"state": …}`: `allowed` 带控制台的 `token`; `wrong` 码不对;
  *   `wait` 刚输错过、[KEY_RETRY_AFTER] 毫秒后再交; 请求已经没了时是它的结局 (`denied` / `expired` / `unknown`);
  * - [PATH_PAIR_RESULT] (`request`): 手机隔一会儿问一次请求还在不在, 回 `{"state": …}` (见 [TvPairingState]), 还在等时带上 `away`
@@ -43,6 +43,9 @@ object TvRemoteDiscoveryProtocol {
     const val PARAM_REQUEST = "request"
     const val PARAM_CODE = "code"
     const val KEY_REQUEST = "request"
+    const val KEY_CODE_LENGTH = "codeLength"
+    const val CODE_LENGTH = 6
+    const val LEGACY_CODE_LENGTH = 4
     const val KEY_STATE = "state"
     const val KEY_TOKEN = "token"
     const val KEY_AWAY = "away"

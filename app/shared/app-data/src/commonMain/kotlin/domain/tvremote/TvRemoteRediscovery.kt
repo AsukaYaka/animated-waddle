@@ -61,6 +61,7 @@ object TvRemoteRediscovery {
      */
     suspend fun find(oldRoot: String, tvId: String?, client: HttpClient, browser: PlatformLanServiceBrowser?): String? {
         val hostPort = SettingsBackupFromDevice.hostOf(oldRoot)
+        if (!TvConsoleAddress.isPrivate(hostPort)) return null
         val oldIp = hostPort.substringBeforeLast(':')
         val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
         val tokenPath = oldRoot.substringAfter("://").substringAfter('/', "")
@@ -75,7 +76,9 @@ object TvRemoteRediscovery {
                 .filter { service -> service.txt[TvRemoteDiscoveryProtocol.KEY_ID]?.let { tvId == null || it == tvId } == true }
                 .flatMap { service ->
                     val servicePort = service.txt[TvRemoteDiscoveryProtocol.KEY_PORT]?.toIntOrNull() ?: service.port.takeIf { it > 0 } ?: port
-                    listOfNotNull(service.txt[TvRemoteDiscoveryProtocol.KEY_IP], service.host).map { rootAt(it, servicePort) }
+                    listOfNotNull(service.txt[TvRemoteDiscoveryProtocol.KEY_IP], service.host)
+                        .filter { TvConsoleAddress.isPrivate("$it:$servicePort") }
+                        .map { rootAt(it, servicePort) }
                 }
                 .distinct()
             logger.info { "LAN advertising: ${services.size} Izuko service(s), ${candidates.size} candidate address(es) for this TV" }

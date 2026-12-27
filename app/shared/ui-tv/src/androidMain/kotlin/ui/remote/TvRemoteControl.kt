@@ -921,6 +921,7 @@ actual object TvRemoteControl {
     }
 
     private fun stopLocked() {
+        RemotePairing.book.reset()
         TvRemoteDiscovery.withdraw()
         server?.close()
         server = null

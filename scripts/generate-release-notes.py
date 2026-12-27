@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-MITNC-1.1
+# Copyright (c) 2026 AsukaYaka
 """为 GitHub Release 生成更新日志正文（Markdown）。
 
 用法（CI 内）:

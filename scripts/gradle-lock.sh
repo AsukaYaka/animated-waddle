@@ -23,58 +23,56 @@
 #
 # 可调 (环境变量):
 #   GRADLE_LOCK_WAIT=1800   最多等多久 (秒); 默认 30 分钟, 一次全量构建的量级
-#   GRADLE_LOCK_STALE=3600  锁多久没动静就当上次构建崩了并接管 (秒); 默认 1 小时
+#   有 flock 的系统由内核持锁。其他平台使用目录锁，异常退出后的遗留目录须确认无人使用后手动处理。
 #
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK="$ROOT/.build.lock"
 WAIT_SECONDS=${GRADLE_LOCK_WAIT:-1800}
-STALE_SECONDS=${GRADLE_LOCK_STALE:-3600}
-
-now() { date +%s; }
+# The flock inode stays in place across runs. Children inherit fd 9, so a
+# cancelled wrapper cannot let a second build in while its pipeline still runs.
+kernel_lock=0
+if command -v flock >/dev/null; then
+    exec 9>>"$LOCK.flock" || exit 1
+    flock -w "$WAIT_SECONDS" 9 || { echo "[gradle-lock] 等锁超时或无法持锁" >&2; exit 1; }
+    kernel_lock=1
+fi
 
 acquire_lock() {
-    local deadline=$(( $(now) + WAIT_SECONDS ))
-    local announced=0
-    while :; do
-        # mkdir 存在即失败, 是原子的 (Windows 上同样), 所以拿它当锁
-        if mkdir "$LOCK" 2>/dev/null; then
-            echo "$$" > "$LOCK/pid"
-            now > "$LOCK/started"
-            return 0
+    local deadline=$((SECONDS + WAIT_SECONDS)) owner
+    until mkdir "$LOCK" 2>/dev/null; do
+        owner=$(cat "$LOCK/pid" 2>/dev/null || true)
+        # Only a holder of the kernel lock can clean up a dead process.
+        # An absent pid can also mean another wrapper is still initializing.
+        if (( kernel_lock )) && [[ $owner =~ ^[1-9][0-9]*$ ]] && ! kill -0 "$owner" 2>/dev/null; then
+            if [[ $(cat "$LOCK/pid" 2>/dev/null) == "$owner" ]]; then
+                rm -f "$LOCK/pid" "$LOCK/started" "$LOCK/output.log" && rmdir "$LOCK" || return 1
+                continue
+            fi
         fi
-
-        local started age
-        started=$(cat "$LOCK/started" 2>/dev/null || echo 0)
-        age=$(( $(now) - started ))
-
-        # 上一次构建崩了 / 被 kill 掉, 锁没人清: 超过阈值就接管, 否则所有 session 一起卡死
-        if [ "$age" -gt "$STALE_SECONDS" ]; then
-            echo "[gradle-lock] 锁已 ${age}s 没动静, 视为上次构建异常退出, 接管" >&2
-            rm -rf "$LOCK"
-            continue
-        fi
-
-        if [ "$(now)" -ge "$deadline" ]; then
-            echo "[gradle-lock] 等锁超时 (${WAIT_SECONDS}s), 持有者 pid=$(cat "$LOCK/pid" 2>/dev/null)." >&2
-            echo "[gradle-lock] 确认没有构建在跑的话手动清: rm -rf '$LOCK'" >&2
+        if (( SECONDS >= deadline )); then
+            echo "[gradle-lock] 等锁超时，持有者 pid=${owner:-unknown}，请检查 $LOCK" >&2
             return 1
         fi
-
-        if [ "$announced" -eq 0 ]; then
-            echo "[gradle-lock] 另一个构建正在跑 (pid=$(cat "$LOCK/pid" 2>/dev/null)), 排队中…" >&2
-            announced=1
-        fi
-        sleep 3
+        sleep 2
     done
+    echo "$$" > "$LOCK/pid"
+}
+
+release_lock() {
+    if [[ $(cat "$LOCK/pid" 2>/dev/null) == "$$" ]]; then
+        rm -f "$LOCK/pid" "$LOCK/output.log"
+        rmdir "$LOCK"
+    fi
 }
 
 run_gradle() { (cd "$ROOT" && ./gradlew "$@"); }
 
 acquire_lock || exit 1
-# 拿到锁之后才装 trap: 装早了会在抢锁失败那条路上删掉**别人**的锁
-trap 'rm -rf "$LOCK"' EXIT INT TERM
+trap release_lock EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 OUT="$LOCK/output.log"
 run_gradle "$@" 2>&1 | tee "$OUT"

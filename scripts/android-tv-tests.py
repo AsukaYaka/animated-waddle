@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-MITNC-1.1
+# Copyright (c) 2026 AsukaYaka
+"""Select Android host regression suites and reject missing or empty reports."""
+import os
+from pathlib import Path
+import subprocess
+from xml.etree import ElementTree
+
+SUITES = {
+    "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest"],
+    "app/shared/app-data": [
+        "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",
+        "DanmakuExtraSourcesTest", "MediaSourceSubscriptionUpdaterTest", "BundledSubscriptionsTest",
+        "ChineseSimplifierTest", "GitHubDownloadMirrorsTest", "TvPairingBookTest",
+        "TvRemoteNearbyTest", "TvRemoteConsoleTest", "SettingsBackupFromDeviceTest",
+    ],
+    "danmaku/dandanplay": ["DandanplaySigningClockTest"],
+    "app/shared/ui-settings": [
+        "CiUpdateCheckerTest", "CiUpdateCheckerNetworkTest", "CiArtifactArchiveTest",
+        "UpdateCheckerLegacyReleaseSelectionTest", "VersionComparisonTest", "UpdateIntegrityTest",
+    ],
+    "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
+    "app/shared/ui-tv": ["RemoteDeviceMigrationTest", "RemoteSettingsBackupTest"],
+}
+
+
+def main():
+    cmd = ["bash", "scripts/gradle-lock.sh"]
+    for module, suites in SUITES.items():
+        cmd.append(f":{module.replace('/', ':')}:testAndroidHostTest")
+        filters = ["Dandanplay*Test"] if module == "danmaku/dandanplay" else suites
+        for name in filters:
+            cmd.extend(["--tests", f"*{name}"])
+    cmd.extend([
+        "-Pani.android.legacy=true", "-Pkotlin.compiler.execution.strategy=in-process",
+        "-Dorg.gradle.jvmargs=-Xmx5g", "--console=plain", "--continue",
+    ])
+    result = subprocess.run(cmd, check=False)
+    missing = []
+    total = 0
+    with open(os.getenv("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8") as summary:
+        for module, required in SUITES.items():
+            passed = {}
+            for report in Path(module, "build/test-results/testAndroidHostTest").glob("TEST-*.xml"):
+                root = ElementTree.parse(report).getroot()
+                name = root.get("name").split(".")[-1]
+                passed[name] = int(root.get("tests")) - sum(int(root.get(k, "0")) for k in ("skipped", "errors", "failures"))
+            missing.extend(f"{module}/{name}" for name in required if not passed.get(name))
+            for name, count in sorted(passed.items()):
+                total += count
+                print(f"{module}/{name}: {count} passed")
+                print(f"- {name} · {count} passed", file=summary)
+        print(f"**{total} tests passed**", file=summary)
+    if missing:
+        raise SystemExit("Missing successful tests in " + ", ".join(missing))
+    result.check_returncode()
+
+
+if __name__ == "__main__":
+    main()

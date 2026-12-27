@@ -51,6 +51,7 @@ import me.him188.ani.app.domain.tvremote.KnownTv
 import me.him188.ani.app.domain.tvremote.NearbyTv
 import me.him188.ani.app.domain.tvremote.TvPairingOutcome
 import me.him188.ani.app.domain.tvremote.TvPairingProgress
+import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.tvremote.TvRemoteNearby
 import me.him188.ani.app.domain.usecase.GlobalKoin
@@ -163,7 +164,7 @@ private fun NearbyTvRow(tv: NearbyTv, onClick: () -> Unit) {
 }
 
 /**
- * 连 [tv] (见 [TvRemoteNearby.pair]): 先转圈等电视显示配对码, 之后是 4 格的配对码输入 (数字键盘, 打开就弹出), 输满 4 位自动交;
+ * 连 [tv] (见 [TvRemoteNearby.pair]): 先转圈等电视显示配对码, 之后按电视要求的位数输入配对码 (数字键盘, 打开就弹出), 输满自动交;
  * 上面一句说输入电视上显示的配对码, 电视上的 Izuko 不在前台时说先打开它; 交的时候转圈, 不对清空重输并写一句「配对码不正确」。「取消」撤回请求。
  * 有结果就关掉: 配上了记下并打开「播放到电视」(同扫码连上, [TvRemoteLink.connect]), 其余提示一句为什么没连上。
  */
@@ -176,6 +177,7 @@ private fun TouchPhoneTvPairingDialog(tv: NearbyTv, link: TvRemoteLink, onDismis
     val deviceName = rememberThisDeviceName()
     val name = tv.name.ifBlank { tv.ip }
     val codes = remember(tv) { Channel<String>(Channel.CONFLATED) }
+    var codeLength by remember(tv) { mutableStateOf(TvRemoteDiscoveryProtocol.CODE_LENGTH) }
     var asking by remember(tv) { mutableStateOf(true) }
     var away by remember(tv) { mutableStateOf(false) }
     var code by remember(tv) { mutableStateOf("") }
@@ -185,6 +187,7 @@ private fun TouchPhoneTvPairingDialog(tv: NearbyTv, link: TvRemoteLink, onDismis
         val outcome = nearby.pair(tv, deviceName, codes) { progress ->
             when (progress) {
                 is TvPairingProgress.Waiting -> {
+                    codeLength = progress.codeLength
                     asking = false
                     away = progress.away
                 }
@@ -222,11 +225,12 @@ private fun TouchPhoneTvPairingDialog(tv: NearbyTv, link: TvRemoteLink, onDismis
                     Text(stringResource(if (away) Lang.touch_phone_tv_pair_away else Lang.touch_phone_tv_pair_enter_code))
                     PairingCodeField(
                         code,
+                        codeLength,
                         enabled = !checking,
                         onCodeChange = { typed ->
                             code = typed
                             wrong = false
-                            if (typed.length == PAIRING_CODE_LENGTH) {
+                            if (typed.length == codeLength) {
                                 checking = true
                                 codes.trySend(typed)
                             }
@@ -250,26 +254,26 @@ private fun TouchPhoneTvPairingDialog(tv: NearbyTv, link: TvRemoteLink, onDismis
     )
 }
 
-/** 4 格的配对码输入: 只收数字, 数字键盘, 出来就拿焦点 (键盘弹出); 下一个要输的那格描主题色。 */
+/** 按电视要求的位数输入配对码: 只收数字, 数字键盘, 出来就拿焦点 (键盘弹出); 下一个要输的那格描主题色。 */
 @Composable
-private fun PairingCodeField(code: String, enabled: Boolean, onCodeChange: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun PairingCodeField(code: String, codeLength: Int, enabled: Boolean, onCodeChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val scheme = MaterialTheme.colorScheme
     BasicTextField(
         code,
-        onValueChange = { typed -> onCodeChange(typed.filter { it in '0'..'9' }.take(PAIRING_CODE_LENGTH)) },
+        onValueChange = { typed -> onCodeChange(typed.filter { it in '0'..'9' }.take(codeLength)) },
         modifier.focusRequester(focus),
         enabled = enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         decorationBox = { innerTextField ->
             Box(contentAlignment = Alignment.Center) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(PAIRING_CODE_LENGTH) { index ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(codeLength) { index ->
                         val next = enabled && index == code.length
                         Box(
-                            Modifier.size(width = 48.dp, height = 58.dp)
+                            Modifier.weight(1f).heightIn(min = 52.dp)
                                 .border(if (next) 2.dp else 1.dp, if (next) scheme.primary else scheme.outline, RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -277,14 +281,12 @@ private fun PairingCodeField(code: String, enabled: Boolean, onCodeChange: (Stri
                         }
                     }
                 }
-                // 输入法与光标挂在真的输入框上, 看不见, 显示的是上面四格
+                // 输入法与光标挂在真的输入框上, 看不见, 显示的是上面的数字格
                 Box(Modifier.matchParentSize().alpha(0f)) { innerTextField() }
             }
         },
     )
 }
-
-private const val PAIRING_CODE_LENGTH = 4
 
 /** 这台设备的名字, 发起连接时报给电视写在弹窗上: 安卓是系统设置里的设备名 (没有就是型号), iPhone 是系统给的名字。 */
 @Composable

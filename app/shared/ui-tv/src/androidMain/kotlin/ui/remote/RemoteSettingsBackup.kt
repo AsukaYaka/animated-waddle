@@ -33,7 +33,7 @@ internal object RemoteSettingsBackup {
     const val IMPORT_PATH = "api/settings/backup/import"
 
     /**
-     * 导入接口的请求体上限. 没改过的设置项不写进备份, 全是默认设置时只有 0.6 KiB, 加上改过的设置、登录凭据与弹幕屏蔽词
+     * 导入接口的请求体上限. 没改过的设置项不写进备份, 全是默认设置时只有 0.6 KiB, 加上改过的设置与弹幕屏蔽词
      * 一般几 KiB; Peer 黑名单或屏蔽词贴了大段列表时会长到几百 KiB, 超过默认的 64 KiB, 这里留足.
      */
     private const val MAX_IMPORT_BYTES = 4L * 1024 * 1024
@@ -42,7 +42,7 @@ internal object RemoteSettingsBackup {
     fun maxBodyBytes(path: String): Long? = if (path == IMPORT_PATH) MAX_IMPORT_BYTES else null
 
     private val codec: SettingsBackupCodec
-        get() = KoinPlatform.getKoin().let { SettingsBackupCodec(it.get(), it.get(), it.get()) }
+        get() = KoinPlatform.getKoin().let { SettingsBackupCodec(it.get(), it.get()) }
 
     /** 处理 `api/settings/backup/` 下的请求; 路径或方法不认识返回 null. */
     fun handle(request: LanHttpRequest): JsonObject? {

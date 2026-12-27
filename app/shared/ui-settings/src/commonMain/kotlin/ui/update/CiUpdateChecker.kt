@@ -9,11 +9,14 @@
 
 package me.him188.ani.app.ui.update
 
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
@@ -22,21 +25,24 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import me.him188.ani.app.data.network.GitHubDownloadMirrors
 import me.him188.ani.app.data.repository.user.SettingsRepository
-import me.him188.ani.app.domain.foundation.HttpClientProvider
-import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.platform.getAniUserAgent
 import me.him188.ani.app.tools.update.PARALLEL_DOWNLOAD_CONNECTIONS
 import me.him188.ani.app.tools.update.DownloadPackage
 import me.him188.ani.app.tools.update.FileDownloader
+import me.him188.ani.app.tools.update.githubSha256
+import me.him188.ani.app.tools.update.isGitHubApi
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.ktor.ScopedHttpClient
+import me.him188.ani.utils.ktor.asScopedHttpClient
+import me.him188.ani.utils.ktor.engineFallbackDns
+import me.him188.ani.utils.ktor.engineLegacyTrust
+import me.him188.ani.utils.ktor.engineMaxRequestsPerHost
+import me.him188.ani.utils.ktor.getPlatformKtorEngine
 import me.him188.ani.utils.platform.Platform
 import me.him188.ani.utils.platform.currentPlatform
 import org.koin.core.component.KoinComponent
-import org.koin.core.component.get
 import org.koin.core.component.inject
 
 internal const val CI_WORKFLOW_FILE_NAME = "android-tv-ci.yml"
@@ -55,8 +61,8 @@ internal fun parseCiArtifact(artifact: GitHubCiArtifact): CiNamedArtifact? {
 /**
  * CI 上传的 artifact 名为 `animated-release-<版本>-legacy-<abi>`（zip 内为同名 `.apk`），每个 artifact 只含对应架构的一个 APK。
  */
-private val CI_ARTIFACT_NAME =
-    Regex("""[0-9A-Za-z._-]+-release-(.+)-legacy-(arm64-v8a|armeabi-v7a|x86_64|universal)(?:\.apk)?""")
+internal val CI_ARTIFACT_NAME =
+    Regex("""animated-release-([0-9]+\.[0-9]+\.[0-9]+-alpha[0-9]{8}\.[0-9]+)-legacy-(arm64-v8a|armeabi-v7a|x86_64|universal)(?:\.apk)?""")
 
 /** 优先已安装设备支持的专包，找不到时才使用 universal。 */
 internal fun selectCiArtifact(
@@ -91,11 +97,10 @@ private fun String.parametersOrNull(name: String): String? = runCatching { Url(t
 
 /**
  * 查询 main 分支最近成功的 Android TV CI，把 artifact 中的 APK 提供给 Alpha 更新通道。
- * 所有查询均依次尝试 GitHub 原地址和下载清单里的镜像。
+ * 工作流、提交和产物摘要只取自 GitHub API。只有下载 ZIP 时允许跳转到临时文件地址。
  */
 class CiUpdateChecker(
     private val client: ScopedHttpClient,
-    private val mirrorSources: suspend (String) -> List<String>,
     private val token: suspend () -> String,
     private val repository: String = currentAniBuildConfig.updateRepository,
     private val supportedAbis: List<String> = (currentPlatform() as? Platform.Android)?.supportedAbis.orEmpty(),
@@ -105,42 +110,41 @@ class CiUpdateChecker(
         onProgress: (UpdateCheckProgress) -> Unit = {},
     ): NewVersion? {
         if (supportedAbis.isEmpty()) return null
-        val sources = apiSources("actions/workflows/$CI_WORKFLOW_FILE_NAME/runs?branch=main&status=success&per_page=1")
-        var lastError: Throwable? = null
-        for ((index, source) in sources.withIndex()) {
-            onProgress(if (index == 0) UpdateCheckProgress.GitHub else UpdateCheckProgress.Mirror(index, sources.size - 1))
-            try {
-                val run = getJson<CiWorkflowRuns>(source).workflowRuns.firstOrNull() ?: return null
-                val artifactPath = "actions/runs/${run.id}/artifacts?per_page=100"
-                val artifacts = getJson<CiArtifacts>(apiSources(artifactPath)[index])
-                val selected = selectCiArtifact(artifacts.artifacts, supportedAbis) ?: return null
-                if (!isCiNewer(selected.version, currentVersion)) return null
-                val commit = runCatching { getJson<CiCommit>(apiSources("commits/${run.headSha}")[index]) }.getOrNull()
-                val runUrl = "https://github.com/$repository/actions/runs/${run.id}"
-                // 带「## 本次更新」标题, 电视通知右栏 (fullChanges) 与应用内详情弹窗都能直接显示正文.
-                val summary = commit?.commit?.message?.lineSequence()?.firstOrNull().orEmpty().ifBlank { "CI 测试构建" }
-                val body = "## 本次更新\n\n" +
-                    "- $summary\n" +
-                    "- 这是每日构建测试包（CI Actions Artifact），安装后与正式版同包名、同签名，可直接覆盖安装\n\n" +
-                    "运行 [#${run.id}]($runUrl) · `${run.headSha.take(8)}`"
-                return NewVersion(
-                    name = selected.version,
-                    changelogs = listOf(Changelog(selected.version, run.createdAt.orEmpty(), body)),
-                    downloadUrlAlternatives = listOf(ciArtifactUrl(selected.artifact, runUrl)),
-                    publishedAt = run.createdAt.orEmpty(),
-                    sha256ByFileName = selected.artifact.digest?.let { mapOf("${selected.artifact.name}.zip" to it) }.orEmpty(),
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                lastError = e
-            }
+        onProgress(UpdateCheckProgress.GitHub)
+        // A manual debug workflow must not hide the latest successful main build.
+        val path = "actions/workflows/$CI_WORKFLOW_FILE_NAME/runs?branch=main&event=push&status=success&per_page=1"
+        val run = getJson<CiWorkflowRuns>(path).workflowRuns.firstOrNull() ?: return null
+        val artifacts = getJson<CiArtifacts>("actions/runs/${run.id}/artifacts?per_page=100")
+        val selected = selectCiArtifact(artifacts.artifacts, supportedAbis) ?: return null
+        if (!isCiNewer(selected.version, currentVersion)) return null
+        val digest = checkNotNull(githubSha256(selected.artifact.digest)) { "GitHub 没有提供可验证的 CI 包 SHA-256" }
+        val archiveUrl = Url(selected.artifact.archiveDownloadUrl)
+        check(archiveUrl.isCiArchive(repository)) { "Unexpected GitHub artifact URL" }
+        val commit = try {
+            getJson<CiCommit>("commits/${run.headSha}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
-        throw lastError ?: IllegalStateException("No CI update source")
+        val runUrl = "https://github.com/$repository/actions/runs/${run.id}"
+        val summary = commit?.commit?.message?.lineSequence()?.firstOrNull().orEmpty().ifBlank { "CI 测试构建" }
+        val body = "## 本次更新\n\n" +
+            "- $summary\n" +
+            "- 这是 GitHub Actions 测试包，安装前请备份重要数据。\n\n" +
+            "运行 [#${run.id}]($runUrl) · `${run.headSha.take(8)}`"
+        return NewVersion(
+            name = selected.version,
+            changelogs = listOf(Changelog(selected.version, run.createdAt.orEmpty(), body)),
+            downloadUrlAlternatives = listOf(ciArtifactUrl(selected.artifact, runUrl)),
+            publishedAt = run.createdAt.orEmpty(),
+            sha256ByFileName = mapOf("${selected.artifact.name}.zip" to digest),
+        )
     }
 
-    private suspend inline fun <reified T> getJson(url: String): T = client.use {
-        get(url) {
+    private suspend inline fun <reified T> getJson(path: String): T = client.use {
+        val response = get("https://api.github.com/repos/$repository/$path") {
+            check(url.build().isGitHubApi())
             expectSuccess = true
             header(HttpHeaders.Accept, "application/vnd.github+json")
             header(HttpHeaders.UserAgent, getAniUserAgent())
@@ -150,11 +154,10 @@ class CiUpdateChecker(
                 connectTimeoutMillis = 5_000
                 requestTimeoutMillis = 20_000
             }
-        }.bodyAsText()
-    }.let { json.decodeFromString<T>(it) }
-
-    private suspend fun apiSources(path: String): List<String> =
-        mirrorSources("https://api.github.com/repos/$repository/$path").distinct()
+        }
+        check(response.request.url.isGitHubApi()) { "Unexpected GitHub API redirect" }
+        json.decodeFromString<T>(response.bodyAsText())
+    }
 
     private companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -189,18 +192,34 @@ internal fun ciArtifactUrl(artifact: GitHubCiArtifact, runUrl: String): String =
     parameters["run"] = runUrl
 }.buildString()
 
+internal fun Url.isCiArchive(repository: String): Boolean {
+    val prefix = "/repos/$repository/actions/artifacts/"
+    if (!isGitHubApi() || !encodedPath.startsWith(prefix)) return false
+    return Regex("""[0-9]+/zip""").matches(encodedPath.removePrefix(prefix))
+}
+
+// Media clients follow redirects. This client lets downloadToFile handle each hop so a
+// temporary storage URL never receives the API request's bearer token or cookies.
+private val ciApiClient by lazy {
+    HttpClient(getPlatformKtorEngine()) {
+        followRedirects = false
+        install(HttpTimeout)
+        engineMaxRequestsPerHost(PARALLEL_DOWNLOAD_CONNECTIONS)
+        engineFallbackDns()
+        engineLegacyTrust()
+    }.asScopedHttpClient()
+}
+
 class AppCiUpdateSupport : KoinComponent {
     private val settingsRepository: SettingsRepository by inject()
-    private val clientProvider: HttpClientProvider by inject()
-    private val mirrors: GitHubDownloadMirrors by inject()
 
     fun checker(): CiUpdateChecker = CiUpdateChecker(
-        clientProvider.get(), mirrors::sourcesOf,
+        ciApiClient,
         token = { settingsRepository.debugSettings.flow.first().devBuildGitHubToken },
     )
 
     fun downloader(): FileDownloader = CiArtifactFileDownloader(
-        clientProvider.get(maxRequestsPerHost = PARALLEL_DOWNLOAD_CONNECTIONS),
+        ciApiClient,
         token = { settingsRepository.debugSettings.flow.first().devBuildGitHubToken },
     )
 
@@ -210,7 +229,8 @@ class AppCiUpdateSupport : KoinComponent {
 
     fun downloadPackage(version: NewVersion, sources: List<String>): DownloadPackage {
         val url = version.downloadUrlAlternatives.single()
-        return DownloadPackage("${Url(url).parameters["name"]}.zip", sources, version.sha256ByFileName.entries.singleOrNull()?.value)
+        val filename = "${Url(url).parameters["name"]}.zip"
+        return DownloadPackage(filename, sources, version.sha256ByFileName[filename])
     }
 
     suspend fun token(): String = settingsRepository.debugSettings.flow.first().devBuildGitHubToken

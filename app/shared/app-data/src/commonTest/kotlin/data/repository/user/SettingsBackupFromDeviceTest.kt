@@ -45,6 +45,9 @@ class SettingsBackupFromDeviceTest {
         assertNull(SettingsBackupFromDevice.consoleRootOf("http://192.168.1.5:8790/"))
         assertNull(SettingsBackupFromDevice.consoleRootOf("http://192.168.1.5:8790/login"))
         assertNull(SettingsBackupFromDevice.consoleRootOf("some text"))
+        for (host in listOf("127.0.0.1:80", "0.0.0.0:8080", "10.0.0.1:0", "192.168.1.1@public.example", "010.0.0.1:8080")) {
+            assertNull(SettingsBackupFromDevice.consoleRootOf("http://$host/abcd2345ef/"))
+        }
     }
 
     @Test

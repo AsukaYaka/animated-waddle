@@ -199,7 +199,7 @@ class TvRemoteLink(
         prefsCache.write(TvRemotePrefs(launchQr = mode))
     }
 
-    private val client: HttpClient by lazy { createDefaultHttpClient(bare = true) }
+    private val client: HttpClient by lazy { createDefaultHttpClient(bare = true, allowRedirects = false) }
 
     init {
         scope.launch {

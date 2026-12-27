@@ -19,7 +19,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import me.him188.ani.app.domain.media.isPublicHttpUrl
+import me.him188.ani.app.domain.tvremote.TvConsoleAddress
 import me.him188.ani.utils.ktor.createDefaultHttpClient
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,8 +51,8 @@ object SettingsBackupFromDevice {
         val match = URL_PATTERN.find(text.trim()) ?: return null
         val (scheme, hostPort, token) = match.destructured
         if (!TOKEN_PATTERN.matches(token)) return null
-        val root = "$scheme://$hostPort/$token/"
-        return root.takeUnless { isPublicHttpUrl(it) }
+        if (!TvConsoleAddress.isPrivate(hostPort)) return null
+        return "$scheme://$hostPort/$token/"
     }
 
     /** 主机部分 (`IP:端口`), 给提示里写「从哪台设备」 */
@@ -60,7 +60,8 @@ object SettingsBackupFromDevice {
 
     /** 从 [root] (见 [consoleRootOf]) 取一份设置备份. */
     suspend fun fetch(root: String): Result {
-        val client = createDefaultHttpClient(bare = true)
+        if (consoleRootOf(root) != root) return Result.Rejected
+        val client = createDefaultHttpClient(bare = true, allowRedirects = false)
         try {
             return fetch(root, client)
         } finally {
@@ -90,7 +91,7 @@ object SettingsBackupFromDevice {
 
     private val FETCH_TIMEOUT = 15.seconds
 
-    /** `http(s)://主机[:端口]/token`, token 后面可以跟别的路径、查询串、`#` 片段 */
+    /** `http(s)://私网 IPv4:端口/token`, token 后面可以跟别的路径、查询串、`#` 片段 */
     private val URL_PATTERN = Regex("""^(https?)://([^/\s?#]+)/([^/\s?#]+)""")
 
     /** 控制台 token 是 10 个小写字母与数字 (见 ui-foundation 的 LanHttpServer.generateToken); 放宽一点, 别的码 (网盘登录、网址) 的路径一般不像它 */

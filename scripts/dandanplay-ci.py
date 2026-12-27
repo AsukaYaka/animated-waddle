@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.1
+# Copyright (c) 2026 AsukaYaka
 """Prepare and check the Android dandanplay configuration on GitHub's Ubuntu runner."""
 
 import argparse

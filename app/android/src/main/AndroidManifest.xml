@@ -58,7 +58,7 @@
             android:supportsRtl="true"
             android:theme="@style/Theme.Izuko"
             android:networkSecurityConfig="@xml/network_security_config"
-            android:usesCleartextTraffic="false">
+            android:usesCleartextTraffic="true">
 
         <!-- 换用户时重启应用的中转站 (独立进程) 与新进程里的落地页, 见 ProfileRestartActivity -->
         <activity

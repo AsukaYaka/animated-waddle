@@ -1,5 +1,5 @@
 {
-  "_comment": "内置 Peer 过滤规则 (设置 → BT → Peer 过滤 → 使用内置过滤规则). 应用每次启动经 jsDelivr 拉一次这个文件 (见 PeerFilterSubscriptionRepository), 拉不到用本机存的上一份; 改规则只改这里, 不用发版. 拦的是只下载不上传的客户端 (迅雷等) 与离线下载服务器的 IP. 初始内容是 Ani 服务器 2026-09-20 下发的那一版. blockedIpPattern 支持单个 IP、CIDR、通配符与范围; blockedIdRegex 匹配 peer id; blockedClientRegex 匹配客户端名.",
+  "_comment": "本文件是参考快照。线上清单来自 GrahamZen/izuko-tv 的 lists 分支 peer-filter-rules.json。",
   "blockedIpPattern": [
     "14.10.120.33",
     "14.101.70.191",

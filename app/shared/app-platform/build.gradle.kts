@@ -18,9 +18,9 @@ plugins {
     id("ani.build-config")
 }
 
-// 弹弹 play 凭据、TMDB token、交流群可能要换: 走加密的应用配置 (仓库 lists 分支的密文, 应用运行时也会取最新的), 见 build-logic 的 appConfig.kt
-val dandanplayAppId = appConfigValue("dandanplay.app.id")
-val dandanplayAppSecret = appConfigValue("dandanplay.app.secret")
+// 弹弹play 只使用本项目的构建凭据。TMDB 和交流群支持可选的加密配置。
+val dandanplayAppId = getPropertyOrNull("ani.dandanplay.app.id").orEmpty()
+val dandanplayAppSecret = getPropertyOrNull("ani.dandanplay.app.secret").orEmpty()
 val tmdbApiToken = appConfigValue("tmdb.api.token")
 
 // 直连 bangumi 的 OAuth 应用 (fork 自己注册的). 回调地址 `http://127.0.0.1:41890/callback`.

@@ -16,17 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import me.him188.ani.app.data.models.danmaku.DanmakuConfigSerializer
 import me.him188.ani.app.data.models.danmaku.DanmakuFilterConfig
-import me.him188.ani.app.data.models.danmaku.DanmakuRegexFilter
-import me.him188.ani.app.data.models.preference.AnalyticsSettings
 import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.app.data.models.preference.PikPakConfig
 import me.him188.ani.app.data.models.preference.DanmakuSettings
@@ -35,14 +29,10 @@ import me.him188.ani.app.data.models.preference.EndpointSelection
 import me.him188.ani.app.data.models.preference.MediaCacheSettings
 import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.preference.MediaSelectorSettings
-import me.him188.ani.app.data.models.preference.OneshotActionConfig
 import me.him188.ani.app.data.models.preference.PlayerKernelConfig
-import me.him188.ani.app.data.models.preference.ProfileSettings
 import me.him188.ani.app.data.models.preference.ProxyMode
 import me.him188.ani.app.data.models.preference.BangumiEndpointSettings
-import me.him188.ani.app.data.models.preference.ProxySettings
 import me.him188.ani.app.data.models.preference.ThemeSettings
-import me.him188.ani.app.data.models.preference.TorrentPeerConfig
 import me.him188.ani.app.data.models.preference.UISettings
 import me.him188.ani.app.data.models.preference.UpdateSettings
 import me.him188.ani.app.data.models.preference.VideoResolverSettings
@@ -53,9 +43,9 @@ import me.him188.ani.app.data.repository.media.MediaSourceInstanceRepository
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
 import me.him188.ani.app.data.repository.user.AccessTokenSession
+import me.him188.ani.app.data.repository.user.SettingsBackupCodec
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.data.repository.user.TokenRepository
-import me.him188.ani.app.data.repository.user.TokenSave
 import me.him188.ani.app.data.repository.user.UserRepository
 import me.him188.ani.app.domain.foundation.BangumiEndpointProvider
 import me.him188.ani.app.domain.foundation.BangumiMirrorListRepository
@@ -75,9 +65,6 @@ import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.ui.foundation.launchInBackground
 import me.him188.ani.app.ui.settings.danmaku.DanmakuRegexFilterState
 import me.him188.ani.app.ui.settings.framework.AbstractSettingsViewModel
-import me.him188.ani.app.ui.settings.framework.ConnectionTestResult
-import me.him188.ani.app.ui.settings.framework.ConnectionTester
-import me.him188.ani.app.ui.settings.framework.DefaultConnectionTesterRunner
 import me.him188.ani.app.ui.settings.framework.SettingsState
 import me.him188.ani.app.ui.settings.tabs.about.AboutTabInfo
 import me.him188.ani.app.ui.settings.tabs.app.SoftwareUpdateGroupState
@@ -100,7 +87,6 @@ import me.him188.ani.app.ui.settings.tabs.network.SystemProxyPresentation
 import me.him188.ani.app.ui.settings.tabs.network.toDataSettings
 import me.him188.ani.app.ui.settings.tabs.network.toUIConfig
 import me.him188.ani.app.ui.user.SelfInfoStateProducer
-import me.him188.ani.danmaku.ui.DanmakuConfig
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.coroutines.SingleTaskExecutor
@@ -218,12 +204,13 @@ open class SettingsViewModel : AbstractSettingsViewModel(), KoinComponent {
         permissionManager,
         onGetBackupData = {
             withContext(Dispatchers.IO_) {
-                serializeSettingsBackup()
+                backupCodec.export()
             }
         },
         onRestoreSettings = {
             withContext(Dispatchers.IO_) {
-                restoreSettingsBackup(it)
+                backupCodec.restore(it)
+                true
             }
         },
     )
@@ -378,76 +365,8 @@ open class SettingsViewModel : AbstractSettingsViewModel(), KoinComponent {
         }
     }
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-    }
-
-    private suspend fun serializeSettingsBackup(): String {
-        val backup = SettingsBackup(
-            danmakuEnabled = settingsRepository.danmakuEnabled.flow.first(),
-            danmakuConfig = settingsRepository.danmakuConfig.flow.first(),
-            danmakuFilterConfig = settingsRepository.danmakuFilterConfig.flow.first(),
-            danmakuRegexFilters = danmakuRegexFilterRepository.flow.first(),
-            mediaSelectorSettings = settingsRepository.mediaSelectorSettings.flow.first(),
-            defaultMediaPreference = settingsRepository.defaultMediaPreference.flow.first(),
-            profileSettings = settingsRepository.profileSettings.flow.first(),
-            proxySettings = settingsRepository.proxySettings.flow.first(),
-            mediaCacheSettings = settingsRepository.mediaCacheSettings.flow.first(),
-            danmakuSettings = settingsRepository.danmakuSettings.flow.first(),
-            uiSettings = settingsRepository.uiSettings.flow.first(),
-            themeSettings = settingsRepository.themeSettings.flow.first(),
-            updateSettings = settingsRepository.updateSettings.flow.first(),
-            videoScaffoldConfig = settingsRepository.videoScaffoldConfig.flow.first(),
-            playerKernelConfig = settingsRepository.playerKernelConfig.flow.first(),
-            videoResolverSettings = settingsRepository.videoResolverSettings.flow.first(),
-            anitorrentConfig = settingsRepository.anitorrentConfig.flow.first(),
-            torrentPeerConfig = settingsRepository.torrentPeerConfig.flow.first(),
-            oneshotActionConfig = settingsRepository.oneshotActionConfig.flow.first(),
-            analyticsSettings = settingsRepository.analyticsSettings.flow.first(),
-            debugSettings = settingsRepository.debugSettings.flow.first(),
-            // Account credentials must not leak into exported settings; keep
-            // the field present so the backup schema stays stable, but write
-            // a credential-free Default. restoreSettingsBackup intentionally
-            // ignores it for the same reason.
-            pikpakConfig = PikPakConfig.Default,
-            tokenStore = tokenRepository.getTokenSaveSnapshot(),
-        )
-
-        return json.encodeToString(SettingsBackup.serializer(), backup)
-    }
-
-    @Suppress("DuplicatedCode")
-    private suspend fun restoreSettingsBackup(content: String): Boolean {
-        val backup = json.decodeFromString(SettingsBackup.serializer(), content)
-
-        backup.danmakuEnabled?.let { settingsRepository.danmakuEnabled.set(it) }
-        backup.danmakuConfig?.let { settingsRepository.danmakuConfig.set(it) }
-        backup.danmakuFilterConfig?.let { settingsRepository.danmakuFilterConfig.set(it) }
-        backup.danmakuRegexFilters?.let { danmakuRegexFilterRepository.replaceAll(it) }
-        backup.mediaSelectorSettings?.let { settingsRepository.mediaSelectorSettings.set(it) }
-        backup.defaultMediaPreference?.let { settingsRepository.defaultMediaPreference.set(it) }
-        backup.profileSettings?.let { settingsRepository.profileSettings.set(it) }
-        backup.proxySettings?.let { settingsRepository.proxySettings.set(it) }
-        backup.mediaCacheSettings?.let { settingsRepository.mediaCacheSettings.set(it) }
-        backup.danmakuSettings?.let { settingsRepository.danmakuSettings.set(it) }
-        backup.uiSettings?.let { settingsRepository.uiSettings.set(it) }
-        backup.themeSettings?.let { settingsRepository.themeSettings.set(it) }
-        backup.updateSettings?.let { settingsRepository.updateSettings.set(it) }
-        backup.videoScaffoldConfig?.let { settingsRepository.videoScaffoldConfig.set(it) }
-        backup.playerKernelConfig?.let { settingsRepository.playerKernelConfig.set(it) }
-        backup.videoResolverSettings?.let { settingsRepository.videoResolverSettings.set(it) }
-        backup.anitorrentConfig?.let { settingsRepository.anitorrentConfig.set(it) }
-        backup.torrentPeerConfig?.let { settingsRepository.torrentPeerConfig.set(it) }
-        backup.oneshotActionConfig?.let { settingsRepository.oneshotActionConfig.set(it) }
-        backup.analyticsSettings?.let { settingsRepository.analyticsSettings.set(it) }
-        backup.debugSettings?.let { settingsRepository.debugSettings.set(it) }
-        // pikpakConfig deliberately not restored: see serializeSettingsBackup.
-        // Older backups produced before that change may still carry real
-        // credentials, and we don't want a restore to silently re-introduce
-        // them on a different device.
-        backup.tokenStore?.let { tokenRepository.restoreFromTokenSave(it) }
-
-        return true
+    private val backupCodec by lazy {
+        SettingsBackupCodec(settingsRepository, danmakuRegexFilterRepository)
     }
 }
 
@@ -472,30 +391,3 @@ private fun Map<String, ServiceConnectionTester.TestState>.toUIState(): List<Pro
         }
     }
 }
-
-@Serializable
-private data class SettingsBackup(
-    val danmakuEnabled: Boolean?,
-    @Serializable(with = DanmakuConfigSerializer::class) val danmakuConfig: DanmakuConfig?,
-    val danmakuFilterConfig: DanmakuFilterConfig?,
-    val danmakuRegexFilters: List<DanmakuRegexFilter>? = null,
-    val mediaSelectorSettings: MediaSelectorSettings?,
-    val defaultMediaPreference: MediaPreference?,
-    val profileSettings: ProfileSettings?,
-    val proxySettings: ProxySettings?,
-    val mediaCacheSettings: MediaCacheSettings?,
-    val danmakuSettings: DanmakuSettings?,
-    val uiSettings: UISettings?,
-    val themeSettings: ThemeSettings?,
-    val updateSettings: UpdateSettings?,
-    val videoScaffoldConfig: VideoScaffoldConfig?,
-    val playerKernelConfig: PlayerKernelConfig? = null,
-    val videoResolverSettings: VideoResolverSettings?,
-    val anitorrentConfig: AnitorrentConfig?,
-    val torrentPeerConfig: TorrentPeerConfig?,
-    val oneshotActionConfig: OneshotActionConfig?,
-    val analyticsSettings: AnalyticsSettings?,
-    val debugSettings: DebugSettings?,
-    val pikpakConfig: PikPakConfig? = null,
-    val tokenStore: TokenSave?
-)

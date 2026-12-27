@@ -18,7 +18,7 @@ internal val SETTINGS_EXTRAS_SCRIPT = """
   var bkBox = document.getElementById('set-backup');
   if (!bkBox) return;
   bkBox.innerHTML = '<div class="card set-card"><div class="set-title">' + T('设置备份') + '</div>' +
-    '<p class="hint">' + T('把应用设置导出成文件存在手机上，重装或换电视后再导入。文件里有 Bangumi 登录凭据，不要发给别人；PikPak 账号不在里面。') + '</p>' +
+    '<p class="hint">' + T('把应用设置导出成文件存在手机上，重装或换电视后再导入。备份不含 Bangumi、GitHub、PikPak 凭据和代理设置，请妥善保管。') + '</p>' +
     '<div class="row"><button type="button" class="ghost" data-bk="export">' + T('导出') + '</button>' +
     '<button type="button" class="ghost" data-bk="import">' + T('导入') + '</button></div></div>';
   function ymd() {

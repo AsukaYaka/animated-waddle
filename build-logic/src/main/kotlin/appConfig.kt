@@ -15,14 +15,11 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /*
- * 加密的应用配置: 交流群、弹弹 play 的应用凭据、TMDB 的 token 这类可能要换的东西, 明文不进仓库, 也不进 CI.
- * - 配置以密文放在本仓库 `lists` 分支的 `app-config.txt` (`scripts/app-config.py` 写), 构建时经属性 `ani.config.sealed` 传进来
- *   (CI 从那个分支取; 本机由脚本写进 local.properties);
- * - 解密钥匙是属性 `ani.config.key` (本机 local.properties, CI 的 secret `APP_CONFIG_KEY`), 也编进应用:
- *   应用运行时再去那个分支取最新的一份 (app-data 的 `RemoteAppConfigRepository`), 换掉不用发版.
+ * 本地构建可通过 local.properties 的 ani.config.sealed 与 ani.config.key 内置 TMDB 和交流群配置。
+ * 只有带钥匙的客户端才会读取应用仓库 lists 分支的 app-config.txt。TV 工作流默认不注入这两项。
  */
 
-/** 配置里的一项 [name] (如 `dandanplay.app.id`): 密文里有就用它, 没有就看属性 `ani.<name>`, 都没有是空串. */
+/** 配置里的一项 [name] (如 `tmdb.api.token`): 密文里有就用它, 没有就看属性 `ani.<name>`, 都没有是空串. */
 fun Project.appConfigValue(name: String): String =
     sealedAppConfig()[name]?.takeIf { it.isNotBlank() } ?: getPropertyOrNull("ani.$name").orEmpty()
 

@@ -44,3 +44,14 @@ kls_database.db
 /app/ios/12.4.0
 /app/ios/xcb2.log
 /app/ios/xcodebuild.log
+
+# Local signing material, developer state and generated Android 6 AARs
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.key
+*private*.pem
+**/signing.properties
+/.build.lock*
+/torrent/anitorrent/native/repo/**/anitorrent-native-android-*-android6*.aar

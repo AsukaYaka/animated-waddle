@@ -71,6 +71,7 @@ fun createDefaultHttpClient(
      * 重试前耗尽调用方的超时预算.
      */
     bare: Boolean = false,
+    allowRedirects: Boolean = true,
     clientConfig: HttpClientConfig<*>.() -> Unit = {},
 ): HttpClient = HttpClient(getPlatformKtorEngine()) {
     if (!bare) {
@@ -106,10 +107,10 @@ fun createDefaultHttpClient(
             register(ContentType.Text.Xml, xmlConverter)
         }
     }
-    followRedirects = true
-    install(HttpRedirect) {
+    followRedirects = allowRedirects
+    if (allowRedirects) install(HttpRedirect) {
         checkHttpMethod = false
-        allowHttpsDowngrade = true
+        allowHttpsDowngrade = false
     }
     expectSuccess = true // All clients actually expect success by default in clientConfig, so we move them here
     engineFallbackDns()
@@ -126,6 +127,8 @@ fun HttpClient.installRawCookieHeader() {
     val phase = PipelinePhase("AniRawCookieHeader")
     sendPipeline.insertPhaseAfter(HttpSendPipeline.State, phase)
     sendPipeline.intercept(phase) {
+        // The Android network security XML applies from API 24. Check each hop on API 23 too.
+        requireSecureServiceTransport(context.url.protocol, context.url.host)
         val raw = context.attributes.getOrNull(RawCookieHeaderAttribute) ?: return@intercept
         if (raw.isEmpty()) context.headers.remove(HttpHeaders.Cookie) else context.headers[HttpHeaders.Cookie] = raw
     }

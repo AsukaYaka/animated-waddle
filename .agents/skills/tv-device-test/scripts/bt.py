@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 SERIAL = os.environ.get("ANDROID_SERIAL", "10.0.0.203:5555")
-PKG = os.environ.get("PKG", "io.github.grahamzen.anime.tv.debug2")
+PKG = os.environ.get("PKG", "io.github.asukayaka.animated.tv.debug2")
 STATE = os.environ.get("CONSOLE_STATE_DIR") or os.path.join(tempfile.gettempdir(), "izuko-console")
 ACTIVITY = "me.him188.ani.android.activity.MainActivity"
 os.makedirs(STATE, exist_ok=True)

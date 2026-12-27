@@ -20,36 +20,38 @@ class TvPairingBookTest {
     private var clock = 1_000L
     private var nextId = 0
 
-    /** 依次出 1111、2222、3333…… */
+    private val phone = "192.168.1.5"
+    private val otherPhone = "192.168.1.6"
     private var nextCode = 0
-    private val book = TvPairingBook(now = { clock }, newCode = { (++nextCode % 10).toString().repeat(4) })
-    private fun ask(client: String, device: String = "Phone"): TvPairingAsk = book.ask(client, device, accountId = 7, accountName = "sai") { "r${++nextId}" }
+    private val book = TvPairingBook(now = { clock }, newCode = { (++nextCode % 10).toString().repeat(6) })
+    private fun ask(client: String, source: String = phone): TvPairingAsk =
+        book.ask(client, "Phone", accountId = 7, accountName = "sai", source = source) { "r${++nextId}" }
 
     @Test
     fun `the right code pairs and the request is no longer pending`() {
         val id = assertIs<TvPairingAsk.Asked>(ask("a")).id
-        assertEquals(TvPairingState.Waiting, book.result(id))
+        assertEquals(TvPairingState.Waiting, book.result(id, phone))
         val shown = book.pending.value!!
         assertEquals("Phone", shown.device)
         assertEquals(7, shown.accountId)
         assertEquals("sai", shown.accountName)
-        assertEquals(TvPairingSubmit.Allowed, book.submit(id, shown.code))
+        assertEquals(TvPairingSubmit.Allowed, book.submit(id, shown.code, phone))
         assertNull(book.pending.value)
-        assertEquals(TvPairingState.Allowed, book.result(id))
+        assertEquals(TvPairingState.Allowed, book.result(id, phone))
     }
 
     @Test
-    fun `a wrong code is refused and the next try waits a moment without limiting tries`() {
+    fun `a wrong code delays further attempts exponentially`() {
         val id = assertIs<TvPairingAsk.Asked>(ask("a")).id
         val code = book.pending.value!!.code
-        assertEquals(TvPairingSubmit.Wrong, book.submit(id, "0000"))
+        assertEquals(TvPairingSubmit.Wrong, book.submit(id, "000000", phone))
         // 刚输错: 这一下不比对, 照对的码也不收
-        assertEquals(TvPairingSubmit.Wait(TvPairingBook.WRONG_COOLDOWN_MILLIS), book.submit(id, code))
+        assertEquals(TvPairingSubmit.Wait(TvPairingBook.WRONG_COOLDOWN_MILLIS), book.submit(id, code, phone))
         clock += TvPairingBook.WRONG_COOLDOWN_MILLIS
-        // 不限次数: 又错了照样能接着输
-        assertEquals(TvPairingSubmit.Wrong, book.submit(id, "0001"))
-        clock += TvPairingBook.WRONG_COOLDOWN_MILLIS
-        assertEquals(TvPairingSubmit.Allowed, book.submit(id, code))
+        assertEquals(TvPairingSubmit.Wrong, book.submit(id, "000001", phone))
+        assertEquals(TvPairingSubmit.Wait(4_000), book.submit(id, code, phone))
+        clock += 4_000
+        assertEquals(TvPairingSubmit.Allowed, book.submit(id, code, phone))
     }
 
     @Test
@@ -62,9 +64,9 @@ class TvPairingBookTest {
         book.tick()
         val second = book.pending.value!!.code
         assertNotEquals(first, second)
-        assertEquals(TvPairingSubmit.Wrong, book.submit(id, first))
+        assertEquals(TvPairingSubmit.Wrong, book.submit(id, first, phone))
         clock += TvPairingBook.WRONG_COOLDOWN_MILLIS
-        assertEquals(TvPairingSubmit.Allowed, book.submit(id, second))
+        assertEquals(TvPairingSubmit.Allowed, book.submit(id, second, phone))
     }
 
     @Test
@@ -75,28 +77,70 @@ class TvPairingBookTest {
     }
 
     @Test
-    fun `the same client asking again replaces its own request`() {
-        val first = assertIs<TvPairingAsk.Asked>(ask("a")).id
-        val second = assertIs<TvPairingAsk.Asked>(ask("a")).id
-        assertEquals(second, book.pending.value?.id)
-        assertEquals(TvPairingState.Unknown, book.result(first))
-        // 给旧的那个交码不算数
-        assertEquals(TvPairingSubmit.Ended(TvPairingState.Unknown), book.submit(first, book.pending.value!!.code))
-        assertEquals(TvPairingState.Waiting, book.result(second))
+    fun `repeat requests do not extend the deadline or change the code`() {
+        val first = assertIs<TvPairingAsk.Asked>(ask("a"))
+        val original = book.pending.value
+        clock += 5_000
+        assertEquals(TvPairingAsk.Asked(first.id, isNew = false), ask("a"))
+        assertEquals(original, book.pending.value)
+        clock += TvPairingBook.TIMEOUT_MILLIS - 5_000
+        assertEquals(TvPairingState.Expired, book.result(first.id, phone))
+        assertEquals(TvPairingAsk.Busy, ask("b"))
+        assertIs<TvPairingAsk.Asked>(ask("b", otherPhone))
+    }
+
+    @Test
+    fun `only the requesting address can cancel submit or read the receipt`() {
+        val id = assertIs<TvPairingAsk.Asked>(ask("a")).id
+        val code = book.pending.value!!.code
+        assertEquals(TvPairingAsk.Busy, ask("a", otherPhone))
+        book.cancel("a", otherPhone)
+        assertEquals(TvPairingSubmit.Ended(TvPairingState.Unknown), book.submit(id, code, otherPhone))
+        assertEquals(TvPairingSubmit.Allowed, book.submit(id, code, phone))
+        assertEquals(TvPairingState.Unknown, book.result(id, otherPhone))
+        assertEquals(TvPairingState.Allowed, book.result(id, phone))
+        book.reset()
+        assertEquals(TvPairingState.Unknown, book.result(id, phone))
+    }
+
+    @Test
+    fun `five wrong codes block only the originating address`() {
+        val id = assertIs<TvPairingAsk.Asked>(ask("a")).id
+        repeat(4) { index ->
+            assertEquals(TvPairingSubmit.Wrong, book.submit(id, "000000", phone))
+            clock += TvPairingBook.WRONG_COOLDOWN_MILLIS shl index
+        }
+        assertEquals(TvPairingSubmit.Ended(TvPairingState.Denied), book.submit(id, "000000", phone))
+        assertEquals(TvPairingAsk.Busy, ask("b"))
+        val other = assertIs<TvPairingAsk.Asked>(ask("b", otherPhone)).id
+        assertEquals(TvPairingSubmit.Allowed, book.submit(other, book.pending.value!!.code, otherPhone))
+        clock += TvPairingBook.TIMEOUT_MILLIS
+        assertIs<TvPairingAsk.Asked>(ask("c"))
+    }
+
+    @Test
+    fun `starts are limited per address within a minute`() {
+        repeat(3) {
+            assertIs<TvPairingAsk.Asked>(ask("a"))
+            book.cancel("a", phone)
+        }
+        assertEquals(TvPairingAsk.Busy, ask("a"))
+        clock += TvPairingBook.CODE_MILLIS
+        assertIs<TvPairingAsk.Asked>(ask("a"))
     }
 
     @Test
     fun `asking again does not skip the wait after a wrong code`() {
         val first = assertIs<TvPairingAsk.Asked>(ask("a")).id
-        assertEquals(TvPairingSubmit.Wrong, book.submit(first, "0000"))
-        // 重新发起 (同一台手机, 或撤回后换个编号) 出了新码, 也照样要等完这 2 秒
+        assertEquals(TvPairingSubmit.Wrong, book.submit(first, "000000", phone))
+        // 重复请求和撤回后换个编号都要等完这 2 秒
         val second = assertIs<TvPairingAsk.Asked>(ask("a")).id
-        assertEquals(TvPairingSubmit.Wait(TvPairingBook.WRONG_COOLDOWN_MILLIS), book.submit(second, book.pending.value!!.code))
-        book.cancel("a")
+        assertEquals(TvPairingSubmit.Wait(TvPairingBook.WRONG_COOLDOWN_MILLIS), book.submit(second, book.pending.value!!.code, phone))
+        book.cancel("a", phone)
         val third = assertIs<TvPairingAsk.Asked>(ask("c")).id
-        assertEquals(TvPairingSubmit.Wait(TvPairingBook.WRONG_COOLDOWN_MILLIS), book.submit(third, book.pending.value!!.code))
+        assertEquals(TvPairingSubmit.Wait(TvPairingBook.WRONG_COOLDOWN_MILLIS), book.submit(third, book.pending.value!!.code, phone))
         clock += TvPairingBook.WRONG_COOLDOWN_MILLIS
-        assertEquals(TvPairingSubmit.Allowed, book.submit(third, book.pending.value!!.code))
+        assertEquals(TvPairingSubmit.Allowed, book.submit(third, book.pending.value!!.code, phone))
     }
 
     @Test
@@ -111,23 +155,23 @@ class TvPairingBookTest {
         clock += 1
         assertNull(book.tick())
         assertNull(book.pending.value)
-        assertEquals(TvPairingState.Expired, book.result(id))
-        assertEquals(TvPairingSubmit.Ended(TvPairingState.Expired), book.submit(id, "1111"))
-        assertIs<TvPairingAsk.Asked>(ask("b"))
+        assertEquals(TvPairingState.Expired, book.result(id, phone))
+        assertEquals(TvPairingSubmit.Ended(TvPairingState.Expired), book.submit(id, "111111", phone))
+        assertIs<TvPairingAsk.Asked>(ask("b", otherPhone))
     }
 
     @Test
     fun `cancelling on either side ends the request and only its own client can withdraw`() {
         val id = assertIs<TvPairingAsk.Asked>(ask("a")).id
-        book.cancel("b")
-        assertEquals(TvPairingState.Waiting, book.result(id))
-        book.cancel("a")
+        book.cancel("b", phone)
+        assertEquals(TvPairingState.Waiting, book.result(id, phone))
+        book.cancel("a", phone)
         assertNull(book.pending.value)
-        assertEquals(TvPairingState.Denied, book.result(id))
+        assertEquals(TvPairingState.Denied, book.result(id, phone))
 
         val other = assertIs<TvPairingAsk.Asked>(ask("c")).id
         book.cancelOnTv(other)
-        assertEquals(TvPairingState.Denied, book.result(other))
+        assertEquals(TvPairingState.Denied, book.result(other, phone))
     }
 
     @Test
@@ -135,13 +179,13 @@ class TvPairingBookTest {
         val id = assertIs<TvPairingAsk.Asked>(ask("a")).id
         book.cancelOnTv(id)
         clock += TvPairingBook.KEEP_MILLIS
-        assertEquals(TvPairingState.Denied, book.result(id))
+        assertEquals(TvPairingState.Denied, book.result(id, phone))
         clock += 1
-        assertEquals(TvPairingState.Unknown, book.result(id))
+        assertEquals(TvPairingState.Unknown, book.result(id, phone))
     }
 
     @Test
-    fun `random codes are four digits`() {
-        repeat(50) { assertTrue(randomPairingCode().matches(Regex("[0-9]{4}"))) }
+    fun `random codes are six digits`() {
+        repeat(50) { assertTrue(randomPairingCode().matches(Regex("[0-9]{6}"))) }
     }
 }

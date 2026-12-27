@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.1
+# Copyright (c) 2026 AsukaYaka
 """lists_branch.py 的单测 (不联网). 运行: python3 scripts/test_lists_branch.py"""
 import os
 import pathlib

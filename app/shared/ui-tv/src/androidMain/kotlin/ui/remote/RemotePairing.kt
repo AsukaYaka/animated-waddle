@@ -64,11 +64,11 @@ import java.net.URLDecoder
 import java.util.UUID
 
 /**
- * 第一次连接 (配对码): 手机在局域网里找到这台设备 (见 [TvRemoteDiscovery]), 不带 token 发起请求, 这里整屏显示一个 4 位配对码
+ * 第一次连接 (配对码): 手机在局域网里找到这台设备 (见 [TvRemoteDiscovery]), 不带 token 发起请求, 这里整屏显示一个 6 位配对码
  * ([TvRemotePairingHost]), 手机上输对了才交出控制台的 token. 记录、换码、过期与输错后的间隔在 [TvPairingBook], 接口的样子见
  * [TvRemoteDiscoveryProtocol], 设计见 docs/contributing/code/tv-rediscovery.md「第一次连接」.
  *
- * 三个接口都是不带 token 的 GET (控制台服务的 publicHandlers 只接 GET), 都不阻塞: 手机每秒问一次请求还在不在, 输满 4 位交一次码.
+ * 三个接口都是不带 token 的 GET (控制台服务的 publicHandlers 只接 GET), 都不阻塞: 手机每秒问一次请求还在不在, 输满 6 位交一次码.
  */
 internal object RemotePairing {
     private val logger = logger("RemotePairing")
@@ -81,23 +81,28 @@ internal object RemotePairing {
         val client = request.param(TvRemoteDiscoveryProtocol.PARAM_CLIENT)?.take(MAX_CLIENT_LENGTH)?.ifBlank { null }
             ?: return LanHttpResponse.status(400, "Bad Request")
         if (request.param(TvRemoteDiscoveryProtocol.PARAM_CANCEL) == "1") {
-            book.cancel(client)
+            book.cancel(client, request.remoteAddress)
             logger.info { "Pairing request withdrawn by the phone" }
             return json(buildJsonObject { put(TvRemoteDiscoveryProtocol.KEY_STATE, TvPairingState.Denied.code) })
         }
-        val device = request.param(TvRemoteDiscoveryProtocol.PARAM_DEVICE)?.trim()?.take(MAX_NAME_LENGTH)?.ifBlank { null } ?: "?"
+        val device = request.param(TvRemoteDiscoveryProtocol.PARAM_DEVICE)?.filterNot { it.isISOControl() }?.trim()?.take(MAX_NAME_LENGTH)?.ifBlank { null } ?: "?"
         val accountId = request.param(TvRemoteDiscoveryProtocol.PARAM_ACCOUNT_ID)?.toIntOrNull()
-        val accountName = request.param(TvRemoteDiscoveryProtocol.PARAM_ACCOUNT_NAME)?.trim()?.take(MAX_NAME_LENGTH)?.ifBlank { null }
-        return when (val asked = book.ask(client, device, accountId, accountName) { UUID.randomUUID().toString() }) {
+        val accountName = request.param(TvRemoteDiscoveryProtocol.PARAM_ACCOUNT_NAME)?.filterNot { it.isISOControl() }?.trim()?.take(MAX_NAME_LENGTH)?.ifBlank { null }
+        return when (val asked = book.ask(client, device, accountId, accountName, request.remoteAddress) { UUID.randomUUID().toString() }) {
             is TvPairingAsk.Asked -> {
-                logger.info { "Pairing requested by \"$device\"" }
-                // 不在前台时能切就切过来 (授了「显示在其他应用的上层」), 只在新发起时切一次
-                TvRemoteControl.bringToFrontForPairing()
-                json(buildJsonObject { put(TvRemoteDiscoveryProtocol.KEY_REQUEST, asked.id) })
+                if (asked.isNew) {
+                    logger.info { "New pairing request" }
+                    TvRemoteControl.bringToFrontForPairing()
+                }
+                json(
+                    buildJsonObject {
+                        put(TvRemoteDiscoveryProtocol.KEY_REQUEST, asked.id)
+                        put(TvRemoteDiscoveryProtocol.KEY_CODE_LENGTH, TvRemoteDiscoveryProtocol.CODE_LENGTH)
+                    },
+                )
             }
 
             TvPairingAsk.Busy -> {
-                logger.info { "Pairing request from \"$device\" refused: another device is pairing" }
                 json(buildJsonObject { put(TvRemoteDiscoveryProtocol.KEY_STATE, TvRemoteDiscoveryProtocol.STATE_BUSY) })
             }
         }
@@ -109,7 +114,7 @@ internal object RemotePairing {
         val code = request.param(TvRemoteDiscoveryProtocol.PARAM_CODE)?.take(MAX_CODE_LENGTH) ?: return LanHttpResponse.status(400, "Bad Request")
         return json(
             buildJsonObject {
-                when (val submitted = book.submit(id, code)) {
+                when (val submitted = book.submit(id, code, request.remoteAddress)) {
                     TvPairingSubmit.Allowed -> {
                         logger.info { "Pairing code accepted" }
                         put(TvRemoteDiscoveryProtocol.KEY_STATE, TvPairingState.Allowed.code)
@@ -141,13 +146,16 @@ internal object RemotePairing {
     /** [TvRemoteDiscoveryProtocol.PATH_PAIR_RESULT]: 请求还在不在; 还在等时说电视上的 Izuko 在不在前台 (配对码看不看得到). */
     fun result(request: LanHttpRequest): LanHttpResponse {
         val id = request.param(TvRemoteDiscoveryProtocol.PARAM_REQUEST) ?: return LanHttpResponse.status(400, "Bad Request")
-        val state = book.result(id)
+        val state = book.result(id, request.remoteAddress)
         return json(
             buildJsonObject {
                 put(TvRemoteDiscoveryProtocol.KEY_STATE, state.code)
                 when (state) {
                     TvPairingState.Allowed -> TvRemoteControl.consolePath()?.trim('/')?.let { put(TvRemoteDiscoveryProtocol.KEY_TOKEN, it) }
-                    TvPairingState.Waiting -> put(TvRemoteDiscoveryProtocol.KEY_AWAY, !TvRemoteControl.isTvForeground())
+                    TvPairingState.Waiting -> {
+                        put(TvRemoteDiscoveryProtocol.KEY_AWAY, !TvRemoteControl.isTvForeground())
+                        put(TvRemoteDiscoveryProtocol.KEY_CODE_LENGTH, TvRemoteDiscoveryProtocol.CODE_LENGTH)
+                    }
                     else -> {}
                 }
             },
@@ -174,7 +182,7 @@ internal object RemotePairing {
 }
 
 /**
- * 有设备请求第一次连接时 (见 [RemotePairing]) 整屏 ([AniFullScreenDialog]) 显示配对码, 同 AirPlay: 上面是谁在请求连接, 中间是大号的 4 位码 (每分钟换一个, 换的时候淡入),
+ * 有设备请求第一次连接时 (见 [RemotePairing]) 整屏 ([AniFullScreenDialog]) 显示配对码, 同 AirPlay: 上面是谁在请求连接, 中间是大号的 6 位码 (每分钟换一个, 换的时候淡入),
  * 手机报了 Bangumi 账号时写一行是不是跟这台设备同一个账号 (只是提示), 下面说连上后它能做什么, 只有「取消」(焦点在它上面, 按返回也算取消).
  * 手机上输对了、撤回了、5 分钟没配上, 这一屏自己收起. 挂在 TV 根组合上.
  */
@@ -208,15 +216,16 @@ fun TvRemotePairingHost() {
                 style = MaterialTheme.typography.headlineMedium,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(36.dp))
+            Text(current.source, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(24.dp))
             Crossfade(current.code, label = "pairing code") { code ->
-                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     for (digit in code) {
                         Text(
                             digit.toString(),
                             style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = 112.sp,
-                                lineHeight = 120.sp,
+                                fontSize = 92.sp,
+                                lineHeight = 100.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = FontFamily.Monospace,
                             ),

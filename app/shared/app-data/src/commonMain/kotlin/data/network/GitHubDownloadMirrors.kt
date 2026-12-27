@@ -36,18 +36,32 @@ class GitHubDownloadMirrors(
 
     /** GitHub 上的 [url] 的全部来源: 原地址在前, 然后按清单顺序各个镜像. */
     suspend fun sourcesOf(url: String): List<String> =
-        listOf(url) + list.entries.first().map { resolve(it, url) }
+        if (url.startsWith("https://github.com/")) {
+            // Cached entries from older builds must pass the current policy too.
+            listOf(url) + list.entries.first().mapNotNull(::normalize).distinct().map { resolve(it, url) }
+        } else {
+            listOf(url)
+        }
 
     companion object {
         const val URL_PLACEHOLDER = "{url}"
 
-        /** 归一化清单条目, 规则同 [EndpointUrls.normalizeBaseUrl]; 认不出返回 `null`. */
+        private val allowedMirrors = listOf(
+            "https://gh-proxy.org",
+            "https://gh-proxy.com",
+            "https://gh.xxooo.cf",
+            "https://ghfast.top",
+        )
+
+        /** 清单可以选择和排序已审核的 HTTPS 镜像。 */
         fun normalize(input: String): String? =
-            if (URL_PLACEHOLDER in input) {
+            (if (URL_PLACEHOLDER in input) {
                 EndpointUrls.normalizeBaseUrl(input.replace(URL_PLACEHOLDER, EndpointUrls.PATH_PLACEHOLDER))
                     ?.replace(EndpointUrls.PATH_PLACEHOLDER, URL_PLACEHOLDER)
             } else {
                 EndpointUrls.normalizeBaseUrl(input)
+            })?.takeIf { url ->
+                allowedMirrors.any { url == it || url.startsWith("$it/") || url.startsWith("$it?") }
             }
 
         /** 原地址 [url] 经镜像 [entry] (已归一化) 的下载地址. */
@@ -57,14 +71,7 @@ class GitHubDownloadMirrors(
         private val SPEC = RepoHostedList.Spec(
             name = "github-download-mirrors",
             field = "mirrors",
-            // 2026-12-19 电视实测 gh-proxy.org / gh-proxy.com 可用, gh.xxooo.cf 与 ghfast.top 不通;
-            // 清单文件由应用每天远程刷新, 这里只是没拉到清单时的兜底.
-            bundled = listOf(
-                "https://gh-proxy.org",
-                "https://gh-proxy.com",
-                "https://gh.xxooo.cf",
-                "https://ghfast.top",
-            ),
+            bundled = allowedMirrors,
             normalize = ::normalize,
         )
     }

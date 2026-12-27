@@ -68,8 +68,7 @@ import kotlin.time.TimeSource
  * 要下载的一个文件.
  *
  * @param sources 同一份内容的几个来源 (如 GitHub 原地址与各个加速镜像), 下载器挑最快的用, 失败换下一个
- * @param sha256 可信的 SHA-256 (十六进制小写, 如 GitHub 接口给的资源摘要). 有它就按它校验, 不看来源旁边的 `.sha1`
- *   —— 那份是从同一个来源取的, 第三方镜像改了包也能把它一起改掉. `null` = 没有, 退回 `.sha1`
+ * @param sha256 可信的 SHA-256 (十六进制小写)。Android 更新在发请求前要求它存在。
  */
 class DownloadPackage(
     val fileName: String,
@@ -81,7 +80,7 @@ class DownloadPackage(
  * 文件下载器.
  *
  * - 按顺序尝试几个文件 (如本机架构的专包在前、universal 兜底), 每个文件在它的几个来源里挑最快的下
- * - 为下载好的文件做校验 (可信的 SHA-256, 或来源旁边的 `.sha1`)
+ * - 为下载好的文件做校验 (APK 必须有可信 SHA-256，桌面旧资源支持 .sha1)
  * - 提供下载进度 [progress]、下载状态 [state] 与进行到哪一步 [stage]
  */
 interface FileDownloader {
@@ -268,6 +267,7 @@ private const val GIB = 1024L * MIB
 
 class DefaultFileDownloader(
     private val client: ScopedHttpClient,
+    private val requireSha256: Boolean = false,
 ) : FileDownloader {
     private companion object {
         private val logger = logger<DefaultFileDownloader>()
@@ -337,10 +337,14 @@ class DefaultFileDownloader(
             withExceptionCollector {
                 try {
                     for (pkg in packages) {
+                        if ((requireSha256 || pkg.fileName.endsWith(".apk", ignoreCase = true)) && !isSha256(pkg.sha256)) {
+                            collect(ChecksumMismatchException("缺少可信的 SHA-256，已停止下载安装包。"))
+                            continue
+                        }
                         val targetFile = saveDir.resolve(pkg.fileName)
                         if (pkg.sha256 != null && targetFile.exists()) {
                             _stage.value = FileDownloadStage.Verifying
-                            if (computeLocalChecksum(targetFile, DigestAlgorithm.SHA256) == pkg.sha256) {
+                            if (computeLocalChecksum(targetFile, DigestAlgorithm.SHA256).equals(pkg.sha256, ignoreCase = true)) {
                                 logger.info { "File ${pkg.fileName} already exists and SHA-256 matches. Skipping download." }
                                 state.value = FileDownloaderState.Succeed(pkg.sources.first(), targetFile, checked = true)
                                 return targetFile
@@ -389,7 +393,7 @@ class DefaultFileDownloader(
      * 从 [url] (第 [line] 条线路, 共 [lines] 条) 下载 [pkg] 到 [targetFile] 并校验, 成功时置 [FileDownloaderState.Succeed]. 失败抛出.
      */
     private suspend fun downloadFrom(url: String, pkg: DownloadPackage, targetFile: SystemPath, line: Int, lines: Int): SystemPath {
-        // 没有可信的 SHA-256 才看来源旁边的 .sha1
+        // 只有非 APK 的旧桌面资源会经过 .sha1 分支。
         val remoteSha1 = if (pkg.sha256 == null) fetchRemoteChecksum(client, url) else null
         if (pkg.sha256 == null) {
             if (remoteSha1 == null) {
@@ -416,7 +420,7 @@ class DefaultFileDownloader(
             val (algorithm, value) = expected
             // 几十 MB 的安装包在电视上要算一两秒, 这段时间进度已经满了
             _stage.value = FileDownloadStage.Verifying
-            if (computeLocalChecksum(targetFile, algorithm) != value) {
+            if (!computeLocalChecksum(targetFile, algorithm).equals(value, ignoreCase = true)) {
                 logger.info { "File ${pkg.fileName} $algorithm mismatch after downloading from $url. Deleting file..." }
                 withContext(Dispatchers.IO_) { targetFile.delete() }
                 throw ChecksumMismatchException("Downloaded file ${pkg.fileName} $algorithm mismatch (from $url).")

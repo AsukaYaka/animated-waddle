@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 AsukaYaka and contributors.
+
 package me.him188.ani.app.ui.update
 
 import io.ktor.http.Url
@@ -41,6 +44,8 @@ class CiUpdateCheckerTest {
 
     @Test
     fun `expired and wrong form factor artifacts are ignored`() {
+        val debug = artifact("armeabi-v7a").let { it.copy(name = it.name.replace("-release-", "-debug-")) }
+        assertNull(parseCiArtifact(debug))
         assertNull(selectCiArtifact(listOf(artifact("armeabi-v7a").copy(expired = true)), listOf("armeabi-v7a")))
         assertNull(selectCiArtifact(listOf(artifact("armeabi-v7a", "ani-android-armeabi-v7a-release.apk")), listOf("armeabi-v7a")))
     }

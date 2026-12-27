@@ -1,152 +1,182 @@
-/*
- * Android 6 (API 23) bionic compatibility shims (freestanding, links ONLY against bionic libc.so).
- * Provides symbols absent from bionic before API 24/26:
- *   - getifaddrs / freeifaddrs  (API 24+)
- *   - __pwrite_chk              (API 24+ FORTIFY_SOURCE)
- */
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 AsukaYaka and contributors.
+// Android 6 (API 23) compatibility for the API 24 anitorrent binaries.
 
-typedef unsigned int size_t;
-typedef int ssize_t;
-typedef long long off_t; /* 64-bit file offset on bionic (NDK off_t is 64-bit with _FILE_OFFSET_BITS=64 in libtorrent) */
-#define NULL ((void *)0)
-#define AF_INET 2
-#define AF_INET6 10
-#define SOCK_DGRAM 2
-#define IFNAMSIZ 16
-#define IFF_LOOPBACK 0x8
-#define SIOCGIFCONF 0x8912
-#define SIOCGIFFLAGS 0x8913
-#define SIOCGIFADDR 0x8915
-#define SIOCGIFNETMASK 0x891b
-#define EINVAL 22
+#include <arpa/inet.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <ifaddrs.h>
+#include <limits.h>
+#include <net/if.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
-struct in_addr { unsigned int s_addr; };
-struct sockaddr { unsigned short sa_family; char sa_data[14]; };
-struct sockaddr_in { unsigned short sin_family; unsigned short sin_port; struct in_addr sin_addr; unsigned char sin_zero[8]; };
-struct ifreq { char ifr_name[IFNAMSIZ]; union { struct sockaddr ifru_addr; int ifru_flags; char ifru_pad[16]; } ifr_ifru; };
-#define ifr_addr ifr_ifru.ifru_addr
-#define ifr_flags ifr_ifru.ifru_flags
-struct ifconf { int ifc_len; union { char *ifcu_buf; struct ifreq *ifcu_req; } ifc_ifcu; };
-#define ifc_buf ifc_ifcu.ifcu_buf
-#define ifc_req ifc_ifcu.ifcu_req
+// Only use the fallback on Marshmallow. Newer Android releases can restrict
+// /proc/net access and must use the platform's interface enumeration.
+static pthread_once_t init_once = PTHREAD_ONCE_INIT;
+static int (*platform_get)(struct ifaddrs **);
+static void (*platform_free)(struct ifaddrs *);
 
-extern void *calloc(size_t, size_t);
-extern void free(void *);
-extern void *memcpy(void *, const void *, size_t);
-extern void *memset(void *, int, size_t);
-extern size_t strlen(const char *);
-extern void abort(void) __attribute__((noreturn));
-_Static_assert(sizeof(struct sockaddr) == 16, "sockaddr must be 16 bytes");
-_Static_assert(sizeof(struct ifreq) == 32, "ifreq must be 32 bytes on Linux");
-_Static_assert(sizeof(off_t) == 8, "off_t must be 64-bit");
+static void find_platform_functions(void) {
+    void *libc = dlopen("libc.so", RTLD_NOW | RTLD_LOCAL);
+    if (!libc) return;
+    platform_get = dlsym(libc, "getifaddrs");
+    platform_free = dlsym(libc, "freeifaddrs");
+    if (!platform_get || !platform_free) {
+        platform_get = NULL;
+        platform_free = NULL;
+    }
+}
 
-struct ifaddrs_entry {
-    struct ifaddrs_entry *ifa_next;
-    char *ifa_name;
-    unsigned int ifa_flags;
-    struct sockaddr *ifa_addr;
-    struct sockaddr *ifa_netmask;
-    struct sockaddr *ifa_dstaddr;
-    void *ifa_data;
+// Keep addresses naturally aligned on both 32-bit and 64-bit targets.
+struct interface_entry {
+    struct ifaddrs link;
+    char name[IFNAMSIZ];
+    struct sockaddr_storage address;
+    struct sockaddr_storage mask;
 };
 
-static struct ifaddrs_entry *append_entry(struct ifaddrs_entry **head, struct ifaddrs_entry **tail,
-                                          const char *name, unsigned int flags, int family,
-                                          const void *addr_bytes, const void *mask_bytes) {
-    size_t namelen = strlen(name) + 1;
-    size_t sa_len = sizeof(struct sockaddr);
-    struct ifaddrs_entry *entry = (struct ifaddrs_entry *)calloc(1, sizeof(struct ifaddrs_entry) + namelen + sa_len * 2);
-    if (!entry) return NULL;
-    entry->ifa_name = (char *)(entry + 1);
-    memcpy(entry->ifa_name, name, namelen);
-    entry->ifa_flags = flags;
-    entry->ifa_addr = (struct sockaddr *)(entry->ifa_name + namelen);
-    entry->ifa_addr->sa_family = family;
-    entry->ifa_netmask = (struct sockaddr *)((char *)entry->ifa_addr + sa_len);
-    entry->ifa_netmask->sa_family = family;
-    if (family == AF_INET) {
-        struct sockaddr_in *a = (struct sockaddr_in *)entry->ifa_addr;
-        a->sin_family = AF_INET;
-        if (addr_bytes) memcpy(&a->sin_addr, addr_bytes, sizeof(struct in_addr));
-        struct sockaddr_in *m = (struct sockaddr_in *)entry->ifa_netmask;
-        m->sin_family = AF_INET;
-        if (mask_bytes) memcpy(&m->sin_addr, mask_bytes, sizeof(struct in_addr));
+static void release_entries(struct ifaddrs *head) {
+    while (head) {
+        struct ifaddrs *next = head->ifa_next;
+        free(head);
+        head = next;
     }
-    entry->ifa_next = NULL;
-    if (*tail) (*tail)->ifa_next = entry;
-    else *head = entry;
-    *tail = entry;
+}
+
+static struct interface_entry *add_entry(struct ifaddrs **list, const char *name,
+                                         unsigned int flags, int family) {
+    struct interface_entry *entry = calloc(1, sizeof(*entry));
+    if (!entry) return NULL;
+    strlcpy(entry->name, name, sizeof(entry->name));
+    entry->link.ifa_name = entry->name;
+    entry->link.ifa_flags = flags;
+    entry->link.ifa_addr = (struct sockaddr *)&entry->address;
+    entry->link.ifa_netmask = (struct sockaddr *)&entry->mask;
+    entry->address.ss_family = entry->mask.ss_family = family;
+    entry->link.ifa_next = *list;
+    *list = &entry->link;
     return entry;
 }
 
-/* Direct ARM EABI syscalls (no libc wrappers needed) */
-static inline long arm_syscall3(long n, long a, long b, long c) {
-    register long r0 __asm__("r0") = a;
-    register long r1 __asm__("r1") = b;
-    register long r2 __asm__("r2") = c;
-    register long r7 __asm__("r7") = n;
-    __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r7) : "memory");
-    return r0;
-}
-#define NR_socket 281
-#define NR_ioctl 54
-#define NR_close 6
-#define NR_read 3
-#define NR_openat 322
-#define AT_FDCWD -100
-
-int getifaddrs(struct ifaddrs_entry **ifap) {
-    if (!ifap) return -1;
-    *ifap = NULL;
-    struct ifaddrs_entry *head = NULL, *tail = NULL;
-    long fd = arm_syscall3(NR_socket, AF_INET, SOCK_DGRAM, 0);
-    if (fd < 0) return -1;
-
-    struct ifconf ifc;
-    char buf[8192];
-    memset(&ifc, 0, sizeof(ifc));
-    memset(buf, 0, sizeof(buf));
-    ifc.ifc_len = sizeof(buf);
-    ifc.ifc_buf = buf;
-    if (arm_syscall3(NR_ioctl, fd, SIOCGIFCONF, (long)&ifc) < 0) {
-        arm_syscall3(NR_close, fd, 0, 0);
-        return -1;
-    }
-    int count = ifc.ifc_len / (int)sizeof(struct ifreq);
-    struct ifreq *reqs = ifc.ifc_req;
-    for (int i = 0; i < count; i++) {
-        struct ifreq ifr;
-        memset(&ifr, 0, sizeof(ifr));
-        int k = 0;
-        while (k < IFNAMSIZ - 1 && reqs[i].ifr_name[k]) { ifr.ifr_name[k] = reqs[i].ifr_name[k]; k++; }
-        if (arm_syscall3(NR_ioctl, fd, SIOCGIFFLAGS, (long)&ifr) < 0) continue;
-        unsigned int flags = (unsigned int)ifr.ifr_flags;
-
-        if (arm_syscall3(NR_ioctl, fd, SIOCGIFADDR, (long)&ifr) == 0 && ifr.ifr_addr.sa_family == AF_INET) {
-            struct in_addr ip = ((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr;
-            struct in_addr mask;
-            mask.s_addr = 0;
-            if (arm_syscall3(NR_ioctl, fd, SIOCGIFNETMASK, (long)&ifr) == 0)
-                mask = ((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr;
-            append_entry(&head, &tail, ifr.ifr_name, flags, AF_INET, &ip, &mask);
+static int get_ipv4(int fd, struct ifaddrs **list) {
+    struct ifconf conf = {0};
+    if (ioctl(fd, SIOCGIFCONF, &conf) < 0) return -1;
+    // The list can grow between the sizing and data calls. Leave at least
+    // one spare slot so silent kernel truncation can be detected.
+    for (;;) {
+        if (conf.ifc_len < 0 || conf.ifc_len > INT_MAX - 8 * (int)sizeof(struct ifreq)) {
+            errno = EOVERFLOW;
+            return -1;
         }
+        const int capacity = conf.ifc_len + 8 * (int)sizeof(struct ifreq);
+        struct ifreq *rows = malloc(capacity);
+        if (!rows) return -1;
+        conf.ifc_req = rows;
+        conf.ifc_len = capacity;
+        if (ioctl(fd, SIOCGIFCONF, &conf) < 0) {
+            free(rows);
+            return -1;
+        }
+        if (capacity - conf.ifc_len < (int)sizeof(struct ifreq)) {
+            free(rows);
+            continue;
+        }
+        for (size_t i = 0; i < (size_t)conf.ifc_len / sizeof(*rows); ++i) {
+            struct ifreq req = rows[i];
+            if (req.ifr_addr.sa_family != AF_INET || ioctl(fd, SIOCGIFFLAGS, &req) < 0) continue;
+            struct interface_entry *entry = add_entry(list, req.ifr_name, (unsigned short)req.ifr_flags, AF_INET);
+            if (!entry) {
+                free(rows);
+                return -1;
+            }
+            memcpy(&entry->address, &rows[i].ifr_addr, sizeof(struct sockaddr_in));
+            req = rows[i];
+            if (ioctl(fd, SIOCGIFNETMASK, &req) == 0) {
+                memcpy(&entry->mask, &req.ifr_netmask, sizeof(struct sockaddr_in));
+            }
+        }
+        free(rows);
+        return 0;
     }
-    arm_syscall3(NR_close, fd, 0, 0);
-    *ifap = head;
+}
+
+// SIOCGIFCONF only returns IPv4. The Android 6 kernel also lists per-interface
+// IPv6 addresses with their prefix lengths and interface indices.
+static int get_ipv6(int fd, struct ifaddrs **list) {
+    FILE *file = fopen("/proc/net/if_inet6", "r");
+    if (!file) return 0; // IPv6 absent or inaccessible on this device.
+    char line[256];
+    while (fgets(line, sizeof(line), file)) {
+        char hex[33], name[IFNAMSIZ];
+        unsigned int index, prefix;
+        _Static_assert(IFNAMSIZ == 16, "check interface name field width");
+        if (sscanf(line, "%32[0-9a-fA-F] %x %x %*x %*x %15s", hex, &index, &prefix, name) != 4 ||
+            strlen(hex) != 32 || prefix > 128) continue;
+        struct ifreq req = {0};
+        strlcpy(req.ifr_name, name, sizeof(req.ifr_name));
+        if (ioctl(fd, SIOCGIFFLAGS, &req) < 0) continue;
+        struct interface_entry *entry = add_entry(list, name, (unsigned short)req.ifr_flags, AF_INET6);
+        if (!entry) {
+            fclose(file);
+            return -1;
+        }
+        struct sockaddr_in6 *ip = (struct sockaddr_in6 *)&entry->address;
+        struct sockaddr_in6 *mask = (struct sockaddr_in6 *)&entry->mask;
+        for (unsigned i = 0; i < 16; ++i) {
+            char byte[] = {hex[i * 2], hex[i * 2 + 1], 0};
+            ip->sin6_addr.s6_addr[i] = (uint8_t)strtoul(byte, NULL, 16);
+            const unsigned bits = prefix > 8 ? 8 : prefix;
+            mask->sin6_addr.s6_addr[i] = (uint8_t)(0xffu << (8 - bits));
+            prefix -= bits;
+        }
+        if (IN6_IS_ADDR_LINKLOCAL(&ip->sin6_addr)) ip->sin6_scope_id = index;
+    }
+    fclose(file);
     return 0;
 }
 
-void freeifaddrs(struct ifaddrs_entry *ifa) {
-    while (ifa) {
-        struct ifaddrs_entry *next = ifa->ifa_next;
-        free(ifa);
-        ifa = next;
+// Export the bionic ABI names without referencing NDK declarations gated on API 24.
+int compat_getifaddrs(struct ifaddrs **out) __asm__("getifaddrs");
+void compat_freeifaddrs(struct ifaddrs *head) __asm__("freeifaddrs");
+ssize_t compat_pwrite(int fd, const void *buf, size_t count, off_t offset, size_t size) __asm__("__pwrite_chk");
+
+int compat_getifaddrs(struct ifaddrs **out) {
+    if (!out) {
+        errno = EINVAL;
+        return -1;
     }
+    pthread_once(&init_once, find_platform_functions);
+    if (platform_get) return platform_get(out);
+    *out = NULL;
+    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    int result = get_ipv4(fd, out);
+    if (result == 0) result = get_ipv6(fd, out);
+    int saved_errno = errno;
+    close(fd);
+    if (result != 0) {
+        release_entries(*out);
+        *out = NULL;
+        errno = saved_errno;
+    }
+    return result;
 }
 
-extern ssize_t pwrite64(int fd, const void *buf, size_t count, off_t offset);
+void compat_freeifaddrs(struct ifaddrs *head) {
+    pthread_once(&init_once, find_platform_functions);
+    if (platform_free) platform_free(head);
+    else release_entries(head);
+}
 
-ssize_t __pwrite_chk(int fd, const void *buf, size_t count, off_t offset, size_t bufsize) {
-    if (count > bufsize) abort();
-    return pwrite64(fd, buf, count, offset);
+// __pwrite_chk uses off_t, including the 32-bit ABI (distinct from __pwrite64_chk).
+ssize_t compat_pwrite(int fd, const void *buf, size_t count, off_t offset, size_t size) {
+    if (count > size || count > SSIZE_MAX) abort();
+    return pwrite(fd, buf, count, offset);
 }

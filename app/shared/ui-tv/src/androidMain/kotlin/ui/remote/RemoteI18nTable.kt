@@ -1703,7 +1703,7 @@ private fun part17() = listOf(
     RemoteText("用户名", "Username", "用戶名", "使用者名稱"),
     RemoteText("密码", "Password", "密碼", "密碼"),
     RemoteText("设置备份", "Settings backup", "設置備份", "設定備份"),
-    RemoteText("把应用设置导出成文件存在手机上，重装或换电视后再导入。文件里有 Bangumi 登录凭据，不要发给别人；PikPak 账号不在里面。", "Export the app settings to a file on your phone, then import it after reinstalling or on a new TV. The file contains your Bangumi sign-in credentials, so do not share it. The PikPak account is not included.", "把應用設置導出成文件存在手機上，重裝或換電視後再導入。文件裡有 Bangumi 登錄憑據，不要發給別人；PikPak 帳號不在裡面。", "把應用設定匯出成檔案存在手機上，重裝或換電視後再匯入。檔案裡有 Bangumi 登入憑證，不要傳給別人；PikPak 帳號不在裡面。"),
+    RemoteText("把应用设置导出成文件存在手机上，重装或换电视后再导入。备份不含 Bangumi、GitHub、PikPak 凭据和代理设置，请妥善保管。", "Export the app settings to a file on your phone, then import it after reinstalling or on a new TV. Keep the file private. It excludes Bangumi, GitHub and PikPak credentials and proxy settings.", "把應用設置導出成文件存在手機上，重裝或換電視後再導入。備份不含 Bangumi、GitHub、PikPak 憑據和代理設置，請妥善保管。", "把應用設定匯出成檔案存在手機上，重裝或換電視後再匯入。備份不含 Bangumi、GitHub、PikPak 憑證與代理設定，請妥善保管。"),
     RemoteText("已导出设置备份", "Settings backup exported", "已導出設置備份", "已匯出設定備份"),
     RemoteText("这会覆盖当前应用的所有设置，且无法撤销，确认导入吗？", "This overwrites all current app settings and cannot be undone. Import anyway?", "這會覆蓋當前應用的所有設置，且無法撤銷，確認導入嗎？", "這會覆蓋目前應用的所有設定，且無法復原，確認匯入嗎？"),
     RemoteText("文件太大，不像设置备份", "The file is too large to be a settings backup", "文件太大，不像設置備份", "檔案太大，不像設定備份"),

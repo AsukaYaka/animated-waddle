@@ -9,7 +9,12 @@
 
 package me.him188.ani.app.ui.remote
 
+import kotlinx.coroutines.test.runTest
+import java.io.ByteArrayOutputStream
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TestTimeSource
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -44,5 +49,38 @@ class RemoteDeviceMigrationTest {
         assertNull(RemoteDeviceMigration.parseSource("http://10.0.0.5:41892/"))
         assertNull(RemoteDeviceMigration.parseSource("10.0.0.5:41892"))
         assertNull(RemoteDeviceMigration.parseSource(""))
+    }
+
+    @Test
+    fun `accepts only canonical private IPv4 console addresses with a port`() {
+        for (host in listOf("0.0.0.0:1", "127.0.0.1:123", "169.254.0.1:80", "10.1.2.3", "172.32.1.1:80",
+                            "192.168.1.1:65536", "10.1.2.3:0", "10.256.1.1:80", "192.168.01.1:22", "public.example:80")) {
+            assertNull(RemoteDeviceMigration.parseSource("http://$host/token/"), host)
+        }
+        assertNull(RemoteDeviceMigration.parseSource("https://10.1.2.3:8080/token/"))
+        assertNull(RemoteDeviceMigration.parseSource("http://10.1.2.3:8080/token%2Fwrong/"))
+        assertEquals("http://172.31.1.5:8080/abc/", RemoteDeviceMigration.parseSource("http://172.31.1.5:8080/abc/"))
+    }
+
+    @Test
+    fun `limits apply before writes with or without a content length and across downloads`() = runTest {
+        val budget = MigrationTransfer(4)
+        val output = ByteArrayOutputStream()
+        for (declared in listOf(5L, -1L)) {
+            assertFailsWith<MigrationTransfer.LimitExceeded> { budget.copy(ByteArray(5).inputStream(), output, declared) }
+        }
+        assertEquals(0, output.size())
+        assertEquals(3L, budget.copy(ByteArray(3).inputStream(), output, -1))
+        assertFailsWith<MigrationTransfer.LimitExceeded> { budget.copy(ByteArray(2).inputStream(), output, -1) }
+        assertEquals(3, output.size())
+        assertFailsWith<MigrationTransfer.Truncated> { budget.copy(ByteArray(0).inputStream(), output, 1) }
+    }
+
+    @Test
+    fun `a long transfer stops before consuming more data`() = runTest {
+        val clock = TestTimeSource()
+        val budget = MigrationTransfer(4, clock)
+        clock += 30.minutes
+        assertFailsWith<MigrationTransfer.LimitExceeded> { budget.copy(ByteArray(1).inputStream(), ByteArrayOutputStream(), -1) }
     }
 }

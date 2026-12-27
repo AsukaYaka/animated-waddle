@@ -72,7 +72,8 @@ class DeviceMigrationExporter(
 
     suspend fun shared(): DeviceMigrationShared = withContext(Dispatchers.IO_) {
         DeviceMigrationShared(
-            preferences = PreferenceEntries.of(stores.preferences.data.first()),
+            preferences = PreferenceEntries.of(stores.preferences.data.first())
+                .filterNot { it.key in DeviceMigrationMerge.DEVICE_PREFERENCE_KEYS },
             subjectPreferences = PreferenceEntries.of(stores.subjectPreferences.data.first()) +
                     playedLineages().map { (key, value) -> PreferenceEntry(key, PreferenceEntry.Type.STRING, value) },
             mediaSources = stores.mediaSources.data.first(),

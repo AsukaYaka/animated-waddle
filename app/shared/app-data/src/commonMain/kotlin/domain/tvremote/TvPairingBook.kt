@@ -14,7 +14,7 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlin.random.Random
+import me.him188.ani.app.domain.together.platformSecureRandomBytes
 
 /** 一次配对请求走到哪了; [code] 是控制台回包里 `state` 的值 (见 [TvRemoteDiscoveryProtocol]). */
 enum class TvPairingState(val code: String) {
@@ -42,7 +42,7 @@ enum class TvPairingState(val code: String) {
 /** [TvPairingBook.ask] 的结果. */
 sealed interface TvPairingAsk {
     /** 记下了, 电视上开始显示配对码; 手机拿 [id] 来交码、问结果 */
-    data class Asked(val id: String) : TvPairingAsk
+    data class Asked(val id: String, val isNew: Boolean = true) : TvPairingAsk
 
     /** 电视上正在跟另一台设备配对 */
     data object Busy : TvPairingAsk
@@ -64,14 +64,8 @@ sealed interface TvPairingSubmit {
 }
 
 /**
- * 电视这一头的配对记录: 手机在局域网里找到这台电视、第一次连上时 (设计见 docs/contributing/code/tv-rediscovery.md「第一次连接」),
- * 手机不带 token 发起请求 ([ask]), 电视上显示一个 4 位配对码, 手机上输进来 ([submit]), 码对了控制台才把 token 交给它.
- * 纯逻辑, 钟与出码由调用方给.
- *
- * - 同一时刻只配一台: 有一个在配的时, 别的设备发起回 [TvPairingAsk.Busy]; 同一个 [Request.client] (同一台手机这次打开应用) 再发起算重来, 替掉原来那个.
- * - 码每 [CODE_MILLIS] 换一个 ([tick]); 输错不限次数, 但错一次之后 [WRONG_COOLDOWN_MILLIS] 内谁交都不收 (重新发起也一样), 一分钟最多试三十个.
- * - 发起后 [TIMEOUT_MILLIS] 还没配上就收起 (算过期); 电视上按取消 ([cancelOnTv]) 或手机撤回 ([cancel]) 算取消.
- * - 结局留 [KEEP_MILLIS] 给手机来问, 过了回 [TvPairingState.Unknown].
+ * 一次只配一台。请求、撤回、交码和结果都绑定 TCP 来源地址，同一请求重试沿用原来的码和截止时间。
+ * 配对码每分钟更新，五分钟后请求过期。输错后的等待和请求次数按来源分别计算。
  */
 class TvPairingBook(
     private val now: () -> Long,
@@ -84,6 +78,7 @@ class TvPairingBook(
     data class Request(
         val id: String,
         val client: String,
+        val source: String,
         val device: String,
         val accountId: Int?,
         val accountName: String?,
@@ -98,67 +93,96 @@ class TvPairingBook(
     /** 电视上正在显示配对码的那一个; null = 没有 */
     val pending: StateFlow<Request?> = _pending.asStateFlow()
 
-    /** 上一次输错后, 到这个时刻之前不收. 不跟着请求走: 换一个请求 (同一台手机重新发起、撤回后换个编号再发起) 也照样要等, 不然重新发起一次就绕过了 */
-    private var wrongUntil = 0L
-
-    /** 有结局的 (含过期): 编号 → (结局, 那一刻) */
-    private val ended = LinkedHashMap<String, Pair<TvPairingState, Long>>()
-
-    /** [client] (名字 [device], 报的账号 [accountId] / [accountName]) 发起一次; [newId] 生成请求编号. */
-    fun ask(client: String, device: String, accountId: Int?, accountName: String?, newId: () -> String): TvPairingAsk {
-        synchronized(lock) {
-            tickLocked()
-            val current = _pending.value
-            if (current != null && current.client != client) return TvPairingAsk.Busy
-            val at = now()
-            val request = Request(newId(), client, device, accountId, accountName, askedAt = at, code = newCode(), codeIssuedAt = at)
-            _pending.value = request
-            return TvPairingAsk.Asked(request.id)
-        }
+    private class Attempts {
+        val starts = ArrayDeque<Long>()
+        var wrongUntil = 0L
+        var blockedUntil = 0L
+        var failures = 0
     }
 
-    /** [client] 撤回它正在配的那一个 (手机上点了取消); 不是它的不动. */
-    fun cancel(client: String) {
+    private class Ended(val state: TvPairingState, val source: String, val at: Long)
+
+    private val attempts = mutableMapOf<String, Attempts>()
+    private val ended = mutableMapOf<String, Ended>()
+
+    fun ask(
+        client: String,
+        device: String,
+        accountId: Int?,
+        accountName: String?,
+        source: String,
+        newId: () -> String,
+    ): TvPairingAsk = synchronized(lock) {
+        tickLocked()
+        val current = _pending.value
+        if (current != null) {
+            if (current.source == source && current.client == client) return TvPairingAsk.Asked(current.id, isNew = false)
+            return TvPairingAsk.Busy
+        }
+        val at = now()
+        if (source.isBlank() || (source !in attempts && attempts.size >= MAX_SOURCES)) return TvPairingAsk.Busy
+        val recent = attempts.getOrPut(source) { Attempts() }
+        if (at < recent.blockedUntil || recent.starts.size >= MAX_STARTS) return TvPairingAsk.Busy
+        val request = Request(newId(), client, source, device, accountId, accountName, at, newCode(), at)
+        recent.starts.addLast(at)
+        _pending.value = request
+        TvPairingAsk.Asked(request.id)
+    }
+
+    fun cancel(client: String, source: String) {
         synchronized(lock) {
             val current = _pending.value ?: return
-            if (current.client != client) return
+            if (current.client != client || current.source != source) return
             endLocked(current, TvPairingState.Denied)
         }
     }
 
-    /** 电视上取消了 [id] 那一个 (按了取消或返回); 已经不是正在配的那个时不算数. */
     fun cancelOnTv(id: String) {
         synchronized(lock) {
             val current = _pending.value ?: return
             if (current.id != id) return
+            attempts.getValue(current.source).blockedUntil = now() + CODE_MILLIS
             endLocked(current, TvPairingState.Denied)
         }
     }
 
-    /** 手机为 [id] 那一个交了配对码 [code]. */
-    fun submit(id: String, code: String): TvPairingSubmit {
-        synchronized(lock) {
-            tickLocked()
-            val current = _pending.value?.takeIf { it.id == id }
-                ?: return TvPairingSubmit.Ended(ended[id]?.first ?: TvPairingState.Unknown)
-            val wait = wrongUntil - now()
-            if (wait > 0) return TvPairingSubmit.Wait(wait)
-            if (code.trim() != current.code) {
-                wrongUntil = now() + WRONG_COOLDOWN_MILLIS
-                return TvPairingSubmit.Wrong
+    fun submit(id: String, code: String, source: String): TvPairingSubmit = synchronized(lock) {
+        tickLocked()
+        val current = _pending.value?.takeIf { it.id == id && it.source == source }
+            ?: return TvPairingSubmit.Ended(endedState(id, source))
+        val recent = attempts.getValue(source)
+        val wait = recent.wrongUntil - now()
+        if (wait > 0) return TvPairingSubmit.Wait(wait)
+        if (code != current.code) {
+            recent.failures++
+            recent.wrongUntil = now() + WRONG_COOLDOWN_MILLIS * (1L shl (recent.failures - 1))
+            if (recent.failures >= MAX_FAILURES) {
+                recent.blockedUntil = now() + TIMEOUT_MILLIS
+                recent.failures = 0
+                endLocked(current, TvPairingState.Denied)
+                return TvPairingSubmit.Ended(TvPairingState.Denied)
             }
-            endLocked(current, TvPairingState.Allowed)
-            return TvPairingSubmit.Allowed
+            return TvPairingSubmit.Wrong
         }
+        recent.failures = 0
+        endLocked(current, TvPairingState.Allowed)
+        TvPairingSubmit.Allowed
     }
 
-    /** [id] 那一个此刻怎样. */
-    fun result(id: String): TvPairingState {
-        synchronized(lock) {
-            tickLocked()
-            if (_pending.value?.id == id) return TvPairingState.Waiting
-            return ended[id]?.first ?: TvPairingState.Unknown
-        }
+    private fun endedState(id: String, source: String): TvPairingState =
+        ended[id]?.takeIf { it.source == source }?.state ?: TvPairingState.Unknown
+
+    fun result(id: String, source: String): TvPairingState = synchronized(lock) {
+        tickLocked()
+        if (_pending.value?.let { it.id == id && it.source == source } == true) return TvPairingState.Waiting
+        endedState(id, source)
+    }
+
+    /** A new console token invalidates all prior pairing receipts. */
+    fun reset() = synchronized(lock) {
+        _pending.value = null
+        ended.clear()
+        attempts.clear()
     }
 
     /**
@@ -174,6 +198,7 @@ class TvPairingBook(
         val current = _pending.value
         if (current != null) {
             if (now() - current.askedAt >= TIMEOUT_MILLIS) {
+                attempts.getValue(current.source).blockedUntil = now() + CODE_MILLIS
                 endLocked(current, TvPairingState.Expired)
             } else if (now() - current.codeIssuedAt >= CODE_MILLIS) {
                 var code = newCode()
@@ -182,16 +207,24 @@ class TvPairingBook(
                 _pending.value = current.copy(code = code, codeIssuedAt = now())
             }
         }
-        val cutoff = now() - KEEP_MILLIS
-        ended.entries.removeAll { it.value.second < cutoff }
+        val at = now()
+        ended.entries.removeAll { it.value.at < at - KEEP_MILLIS }
+        attempts.entries.removeAll { (source, recent) ->
+            while (recent.starts.isNotEmpty() && recent.starts.first() <= at - CODE_MILLIS) recent.starts.removeFirst()
+            source != _pending.value?.source && recent.starts.isEmpty() && recent.blockedUntil <= at && recent.wrongUntil <= at
+        }
     }
 
     private fun endLocked(request: Request, state: TvPairingState) {
         _pending.value = null
-        ended[request.id] = state to now()
+        ended[request.id] = Ended(state, request.source, now())
     }
 
     companion object {
+        private const val MAX_SOURCES = 128
+        private const val MAX_STARTS = 3
+        private const val MAX_FAILURES = 5
+
         /** 发起后多久还没配上就收起 */
         const val TIMEOUT_MILLIS: Long = 5 * 60_000
 
@@ -206,5 +239,13 @@ class TvPairingBook(
     }
 }
 
-/** 4 位数字的配对码 (前面补 0) */
-fun randomPairingCode(): String = Random.nextInt(10_000).toString().padStart(4, '0')
+/** 取均匀分布的六位数字，保留前导零。 */
+fun randomPairingCode(): String = buildString {
+    while (length < TvRemoteDiscoveryProtocol.CODE_LENGTH) {
+        for (byte in platformSecureRandomBytes(8)) {
+            val value = byte.toInt() and 0xff
+            if (value < 250) append(value % 10)
+            if (length == TvRemoteDiscoveryProtocol.CODE_LENGTH) break
+        }
+    }
+}

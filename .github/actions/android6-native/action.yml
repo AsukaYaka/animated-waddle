@@ -1,0 +1,17 @@
+name: Prepare Android 6 native libraries
+description: Build and verify the API 23 anitorrent AAR for all four ABIs
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        ndk=27.2.12479018
+        if [[ ! -x "$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]; then
+          sdkmanager "ndk;$ndk"
+        fi
+        if ! command -v patchelf >/dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends patchelf
+        fi
+        python3 torrent/anitorrent/native/android6compat/build.py --ndk "$ANDROID_HOME/ndk/$ndk"

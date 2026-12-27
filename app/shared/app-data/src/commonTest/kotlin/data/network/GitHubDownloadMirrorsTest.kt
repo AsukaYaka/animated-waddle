@@ -27,16 +27,20 @@ class GitHubDownloadMirrorsTest {
 
     @Test
     fun `template entries get the original url substituted`() {
-        val entry = normalize("https://Example.com/dl?url={url}")!!
-        assertEquals("https://example.com/dl?url={url}", entry)
-        assertEquals("https://example.com/dl?url=$origin", resolve(entry, origin))
+        val entry = normalize("https://GhFast.Top/dl?url={url}")!!
+        assertEquals("https://ghfast.top/dl?url={url}", entry)
+        assertEquals("https://ghfast.top/dl?url=$origin", resolve(entry, origin))
     }
 
     @Test
     fun `unusable entries are dropped`() {
+        assertNull(normalize("http://gh-proxy.com"))
+        assertNull(normalize("https://gh-proxy.com.example.org"))
+        assertNull(normalize("https://example.org/dl?url={url}"))
+        assertNull(normalize("https://gh-proxy.com:8080"))
         assertNull(normalize("ftp://gh-proxy.com"))
-        assertNull(normalize("https://example.com/?a={url}&b={url}"))
-        assertNull(normalize("https://example.com/?url=x"))
+        assertNull(normalize("https://ghfast.top/?a={url}&b={url}"))
+        assertNull(normalize("https://ghfast.top/?url=x"))
         assertNull(normalize("not a url"))
     }
 }
