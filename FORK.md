@@ -196,6 +196,7 @@ ambiguous),CI 与文档都必须写全变体名。
 常规包 minSdk 27。请先按[兼容库文档](torrent/anitorrent/native/android6compat/README.md)生成 API 23 原生库。`bash scripts/gradle-lock.sh assembleDefaultTvRelease -Pani.android.legacy=true` 单独构建的
 兼容包 minSdk 23 (Android 6.0), 不会改变正式包的字节码 (core library desugaring 只在兼容包开启)。
 
+- **选源状态**：`MediaFetcher` 在打开数据源和收集分页结果时统一处理错误，保留验证提示与限流重试状态。
 - **文件替换**：`SystemPath.moveTo` 在 JVM 缺少 NIO 原子移动时使用 `File.renameTo`。跨盘迁移由调用方先在目标卷准备临时文件，重命名失败保留原文件。
 - **TLS 根证书**: Android 7.1.1 起系统信任 ISRG Root X1, Let's Encrypt 站点才能直连; Android 6 的系统
   信任库没有它, 且 API 24 才支持 `network_security_config`. 兼容包在 API 23 上用 `LegacyTrust`

@@ -220,6 +220,28 @@ class MediaFetcherTest {
     }
 
     @Test
+    fun `rate limit while collecting a page keeps the retry state`() = runTest {
+        val request = SolveRequest(
+            mediaSourceId = "test-source",
+            pageUrl = "https://example.com/search",
+            kind = WebCaptchaKind.Cloudflare,
+            expectation = PageExpectation.AnyContent,
+        )
+        val session = createFetcher(
+            createTestMediaSourceInstance(
+                TestHttpMediaSource(fetch = {
+                    SinglePagePagedSource {
+                        flow<MediaMatch> { throw BlockedException(BlockReason.RateLimited(null), request) }
+                    }
+                }),
+            ),
+        ).newSession(request1)
+
+        assertEquals(emptyList(), session.awaitCompletedResults())
+        assertIs<MediaSourceFetchState.RateLimited>(session.mediaSourceResults.single().state.value)
+    }
+
+    @Test
     fun `captcha required source can restart and succeed later`() = runTest {
         val fetchCalled = AtomicInteger(0)
         val captchaRequest = SolveRequest(

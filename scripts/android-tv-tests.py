@@ -11,7 +11,7 @@ SUITES = {
     "utils/io": ["AtomicMoveTest", "PathMoveTest"],
     "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest"],
     "app/shared/app-data": [
-        "RepoHostedListTest", "PlaybackFailureRecoveryTest", "JsonUserDataFileTest",
+        "RepoHostedListTest", "MediaFetcherTest", "PlaybackFailureRecoveryTest", "JsonUserDataFileTest",
         "UpdateChannelsTest", "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",
         "DanmakuExtraSourcesTest", "MediaSourceSubscriptionUpdaterTest", "BundledSubscriptionsTest",
         "ChineseSimplifierTest", "GitHubDownloadMirrorsTest", "TvPairingBookTest",

@@ -268,20 +268,33 @@ class MediaSourceMediaFetcher(
                 }
 
                 var terminalState: MediaSourceFetchState.Completed? = null
+                // 打开数据源、收集分页结果和排队时的异常共用同一套终态映射。
+                fun recordFailure(exception: Throwable) {
+                    if (exception is CancellationException) throw exception
+                    terminalState = when {
+                        exception is BlockedException -> when (val reason = exception.reason) {
+                            is BlockReason.Captcha -> MediaSourceFetchState.CaptchaRequired(
+                                exception.request,
+                                restartCount,
+                            )
+
+                            is BlockReason.RateLimited -> MediaSourceFetchState.RateLimited(
+                                retryAt = currentTimeMillis() +
+                                        (reason.retryAfter ?: DEFAULT_RATE_LIMIT_RETRY_DELAY).inWholeMilliseconds,
+                                id = restartCount,
+                            )
+
+                            else -> MediaSourceFetchState.Failed(exception, restartCount)
+                        }
+
+                        else -> MediaSourceFetchState.Failed(exception, restartCount)
+                    }
+                    logUpstreamException(exception)
+                }
+
                 pagedSources
                     .flatMapMerge { sources ->
-                        // 在子流内就地兜住非取消的 Throwable (含 NoClassDefFoundError / UnsatisfiedLinkError):
-                        // flatMapMerge 的子协程异常若逃到会绕过下游 .catch 直接取消整条流, 导致该源永远停在 Working 而卡死自动选源.
-                        sources.mediaBatches().catch { t ->
-                            if (t is CancellationException) throw t
-                            terminalState = MediaSourceFetchState.Failed(t, restartCount)
-                            logUpstreamException(t)
-                        }
-                    }
-                    .catch { t ->
-                        if (t is CancellationException) throw t
-                        terminalState = MediaSourceFetchState.Failed(t, restartCount)
-                        logUpstreamException(t)
+                        sources.mediaBatches().catch { recordFailure(it) }
                     }
                     .run { searchLimiter?.let { withSearchPermit(it, kind, searchTier, sourceInfo.displayName, mediaSourceId) } ?: this }
                     // 只有搜索本身换到这个源的通道上: 起步交的空结果、状态与结果的发布留在原处, 排在后面的源也不会连这一步都轮不到
@@ -295,27 +308,7 @@ class MediaSourceMediaFetcher(
                             }
                         }
                     }
-                    .catch { exception ->
-                        terminalState = when {
-                            exception is BlockedException -> when (val reason = exception.reason) {
-                                is BlockReason.Captcha -> MediaSourceFetchState.CaptchaRequired(
-                                    exception.request,
-                                    restartCount,
-                                )
-
-                                is BlockReason.RateLimited -> MediaSourceFetchState.RateLimited(
-                                    retryAt = currentTimeMillis() +
-                                            (reason.retryAfter ?: DEFAULT_RATE_LIMIT_RETRY_DELAY).inWholeMilliseconds,
-                                    id = restartCount,
-                                )
-
-                                else -> MediaSourceFetchState.Failed(exception, restartCount)
-                            }
-
-                            else -> MediaSourceFetchState.Failed(exception, restartCount)
-                        }
-                        logUpstreamException(exception)
-                    }
+                    .catch { recordFailure(it) }
                     .runningFold(emptyList<Media>()) { acc, list ->
                         acc + list
                     }
