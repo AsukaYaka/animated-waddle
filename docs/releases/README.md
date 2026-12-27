@@ -1,6 +1,6 @@
 # Release 更新日志说明
 
-正式 Release 由 `vMAJOR.MINOR.PATCH` 标签触发 `.github/workflows/release.yml` 构建并发布。
+在 Actions 中从 `main` 手动运行 [Animated Release](../../.github/workflows/release.yml)。预发布选择 `prerelease` 并填写 `X.Y.Z-beta.N`，正式发布选择 `stable` 并填写 `X.Y.Z`。工作流校验版本、运行回归测试并构建八个 APK，全部通过后创建标签和 Release。预发布保留现有 Latest。
 
 发布时，`scripts/generate-release-notes.py` 自动生成 Release 更新日志（正文）：
 
@@ -9,11 +9,4 @@
 3. **下载区**：自动附上对应版本 `animated-<版本>-*.apk` 与 `animated-<版本>-legacy-*.apk` 的 GitHub 下载链接表，方便浏览器直接下载。
 4. **应用内显示**：正文包含 `## 本次更新` 小节，应用内「设置 → 软件更新」的更新详情会从该标题开始展示更新内容。
 
-发布命令示例：
-
-```bash
-git tag v1.0.3
-git push origin v1.0.3
-```
-
-如果 Release 因重跑或手动编辑已存在，工作流也会用最新生成的 `release-notes.md` 更新其标题与正文后再上传 APK。
+已有同名 Release 或草稿时，工作流会停止。只有指向本次提交的同名标签可复用。签名和安装迁移见[打包说明](../contributing/building.md#android-tv-构建与签名)。

@@ -210,26 +210,17 @@ private fun GitHubAsset.isForAbi(abi: String) = "-$abi." in name
  * GitHub 按文件名返回, `-legacy-universal` 排在 `-universal` 前面.
  */
 internal fun List<GitHubAsset>.pickInstallableApks(abis: List<String>, legacy: Boolean = false): List<GitHubAsset> {
-    if (abis.isEmpty()) return this
-    val (legacyApks, normalApks) = partition { LEGACY_APK_MARKER in it.name }
-    // 老设备: 只在兼容包里挑; 一个都没有 (旧 release 不出兼容包) 就是没有可装的, 交空列表让调用方不提示,
-    // 绝不能退回正式包 —— 那只会换来 INSTALL_FAILED_OLDER_SDK.
-    if (legacy) return legacyApks.pickByAbi(abis) ?: emptyList()
-    // 普通 release 没有兼容包时允许 universal；只有 legacy 包的测试构建不提供给普通设备。
-    return normalApks.pickByAbi(abis) ?: when {
-        normalApks.isNotEmpty() -> normalApks.filter { it.isForAbi(UNIVERSAL_APK_MARKER) }
-        legacyApks.isEmpty() -> this
-        else -> emptyList()
-    }
+    val family = filter { (LEGACY_APK_MARKER in it.name) == legacy }
+    return family.pickByAbi(abis)
 }
 
-/** 本机架构的专包在前, universal 兜底在后; 两个都没有返回 `null`. */
-private fun List<GitHubAsset>.pickByAbi(abis: List<String>): List<GitHubAsset>? {
+/** 本机架构的专包在前；架构未知时只接受对应系统版本的 universal。 */
+private fun List<GitHubAsset>.pickByAbi(abis: List<String>): List<GitHubAsset> {
     // 按设备自己的偏好顺序取第一个"有对应包"的 ABI, 而不是只看首选 ABI —— 首选的那个不一定出包:
     // x86 电视模拟器首选 x86 (本项目不出), 但它支持 armeabi-v7a, 该装 v7 包
     val exact = abis.firstNotNullOfOrNull { abi -> firstOrNull { it.isForAbi(abi) } }
     val universal = firstOrNull { it.isForAbi(UNIVERSAL_APK_MARKER) }
-    return listOfNotNull(exact, universal).ifEmpty { null }
+    return listOfNotNull(exact, universal)
 }
 
 /**
@@ -587,15 +578,15 @@ class UpdateChecker(
      *
      * 用设备的**完整** ABI 列表而不是只用首选 ABI ([me.him188.ani.utils.platform.Arch]):
      * 见 [Platform.Android.supportedAbis] —— 只看首选 ABI 时 x86 的电视模拟器会被当成 arm64 设备.
-     * 非 Android 平台拿不到列表 (空), 此时不筛, 保持原有行为.
+     * 非 Android 平台不筛；Android 架构列表为空时只用 universal。
      *
      * 低于正式包 minSdk 的设备 (Android 6.0–8.0) 只能装 `-legacy-` 兼容包, 见 [LEGACY_APK_MARKER].
      */
     private fun List<GitHubAsset>.pickInstallableApks(): List<GitHubAsset> {
-        val android = currentPlatform() as? Platform.Android
+        val android = currentPlatform() as? Platform.Android ?: return this
         return pickInstallableApks(
-            abis = android?.supportedAbis ?: emptyList(),
-            legacy = android?.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false,
+            abis = android.supportedAbis,
+            legacy = android.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false,
         )
     }
 

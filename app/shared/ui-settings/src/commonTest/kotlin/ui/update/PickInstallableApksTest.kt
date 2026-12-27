@@ -89,9 +89,13 @@ class PickInstallableApksTest {
     }
 
     @Test
-    fun `unknown abi list keeps the original list`() {
-        // 非 Android 平台拿不到 ABI 列表: 不筛, 保持旧行为
-        assertEquals(releaseAssets.names(), releaseAssets.pickInstallableApks(emptyList()).names())
+    fun `unknown Android ABI uses only the matching universal package`() {
+        assertEquals(listOf("ani-6.0.6-universal.apk"), releaseWithLegacy.pickInstallableApks(emptyList()).names())
+        assertEquals(
+            listOf("ani-6.0.6-legacy-universal.apk"),
+            releaseWithLegacy.pickInstallableApks(emptyList(), legacy = true).names(),
+        )
+        assertEquals(emptyList(), releaseAssets.pickInstallableApks(emptyList(), legacy = true).names())
     }
 
     @Test
@@ -104,10 +108,9 @@ class PickInstallableApksTest {
     }
 
     @Test
-    fun `unrecognized naming falls back to the original list`() {
-        // 命名规则变了 (没有架构后缀也没有 universal): 宁可退回旧行为, 也不要交出空列表
+    fun `unrecognized naming does not imply compatibility`() {
         val renamed = listOf(asset("ani-6.0.1.apk"))
-        assertEquals(renamed.names(), renamed.pickInstallableApks(listOf("arm64-v8a")).names())
+        assertEquals(emptyList(), renamed.pickInstallableApks(listOf("arm64-v8a")).names())
     }
 
     // 带 Android 7.1 兼容包的 release, 仍按 GitHub 的文件名序: 注意 legacy-universal 排在 universal 前面

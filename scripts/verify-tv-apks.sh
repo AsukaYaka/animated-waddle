@@ -18,6 +18,8 @@ case "$variant" in
     ;;
   *) exit 1 ;;
 esac
+: "${ANDROID_TV_VERSION_NAME:?missing expected TV version}"
+: "${ANDROID_TV_VERSION_CODE:?missing expected Android version code}"
 apks=("$out"/*.apk)
 [[ ${#apks[@]} == 4 ]] || { echo "::error::Expected exactly four APKs"; exit 1; }
 for abi in arm64-v8a armeabi-v7a x86_64 universal; do
@@ -31,6 +33,19 @@ for abi in arm64-v8a armeabi-v7a x86_64 universal; do
   info="$("$tools/aapt" dump badging "$apk")"
   grep -Fq "package: name='$package' " <<< "$info"
   grep -Fxq "sdkVersion:'$min_sdk'" <<< "$info"
-  echo "Verified $apk ($package, API $min_sdk, SHA-256 signer $signer)"
+  manifest=${info%%$'\n'*}
+  if [[ "$manifest" != *" versionCode='$ANDROID_TV_VERSION_CODE'"* ||
+        "$manifest" != *" versionName='${ANDROID_TV_VERSION_NAME}-tv'"* ]]; then
+    echo "::error::Unexpected version in $apk ($manifest)"
+    exit 1
+  fi
+  expected_abis="$abi"
+  if [[ "$abi" == universal ]]; then expected_abis="arm64-v8a armeabi-v7a x86_64"; fi
+  actual_abis="$(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^/]+\/[^/]+\.so$/ {print $2}' | sort -u | paste -sd ' ' -)"
+  if [[ "$actual_abis" != "$expected_abis" ]]; then
+    echo "::error::Expected $expected_abis in $apk, found $actual_abis"
+    exit 1
+  fi
+  echo "Verified $apk ($manifest, API $min_sdk, ABI $actual_abis, SHA-256 signer $signer)"
   sha256sum "$apk"
 done

@@ -159,6 +159,8 @@ jobs:
         run: /usr/bin/python3 scripts/dandanplay-ci.py verify app/android/build/outputs/apk/defaultTv/release
       - name: Verify release APKs
         env:
+          ANDROID_TV_VERSION_NAME: ${{ needs.version.outputs.version }}
+          ANDROID_TV_VERSION_CODE: ${{ needs.version.outputs.code }}
           EXPECTED_CERT_SHA256: ${{ vars.SIGNING_RELEASE_CERT_SHA256 }}
         run: |
           set -euo pipefail

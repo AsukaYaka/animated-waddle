@@ -196,6 +196,7 @@ ambiguous),CI 与文档都必须写全变体名。
 常规包 minSdk 27。请先按[兼容库文档](torrent/anitorrent/native/android6compat/README.md)生成 API 23 原生库。`bash scripts/gradle-lock.sh assembleDefaultTvRelease -Pani.android.legacy=true` 单独构建的
 兼容包 minSdk 23 (Android 6.0), 不会改变正式包的字节码 (core library desugaring 只在兼容包开启)。
 
+- **文件替换**：`SystemPath.moveTo` 在 JVM 缺少 NIO 原子移动时使用 `File.renameTo`。跨盘迁移由调用方先在目标卷准备临时文件，重命名失败保留原文件。
 - **TLS 根证书**: Android 7.1.1 起系统信任 ISRG Root X1, Let's Encrypt 站点才能直连; Android 6 的系统
   信任库没有它, 且 API 24 才支持 `network_security_config`. 兼容包在 API 23 上用 `LegacyTrust`
   (utils/ktor-client) 在系统根之外补 ISRG Root X1/X2 与 SSL.com 2022 根, 覆盖 Ktor、直接创建的
@@ -301,7 +302,7 @@ ambiguous),CI 与文档都必须写全变体名。
 | `ci-helper/build.gradle.kts` / `buildSrc .../ciHelperTasks.kt` | 上传目录改 `defaultTv`; 剥掉文件名里的 `tv-` 段以保持 release 资产名不变 |
 | `ci-helper/release-template.md` / `README.md` | fork 下载链接与 TV 说明 |
 
-`.github/workflows/release.yml` 由本 fork 维护：仅接受 `vX.Y.Z` 正式标签（拒绝带预发布后缀的标签），构建常规与 `legacy` 两组 TV APK，运行 `scripts/generate-release-notes.py` 生成带下载表与「## 本次更新」的更新日志并发布到 GitHub Release。测试构建统一走 `.github/workflows/android-tv-ci.yml`（不发布 GitHub Release）。
+`.github/workflows/release.yml` 从 main 手动发布 `vX.Y.Z-beta.N` 预发布或 `vX.Y.Z` 正式版，检查每个 APK 的版本、签名、包名、最低 SDK 与实际架构。Android 设备架构列表为空时，更新器只选择对应系统版本的 universal 包。测试构建走 `.github/workflows/android-tv-ci.yml`。详见[发布说明](docs/releases/README.md)。
 
 ### 主壳 / 导航 / 主题
 

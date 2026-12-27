@@ -99,7 +99,13 @@ def build_download_section(tag: str, repo: str) -> str:
     ver = tag.removeprefix("v")
     base = f"https://github.com/{repo}/releases/download/{tag}/animated-{ver}"
     channel = "预发布版" if "-beta." in ver else "正式版"
-    return f"""## 下载
+    migration = ""
+    if parse_version(tag) >= (1, 0, 4):
+        migration = """> [!WARNING]
+> **从 1.0.3 或使用旧签名的同包名测试版迁移**　签名不同，无法直接覆盖安装。卸载会清除应用数据，请先导出设置并另存需要保留的数据，确认备份可用后再卸载旧版、安装新版并重新登录。普通设置备份不含登录凭据、代理、播放记录和下载文件。独立包名的 Animated CI 可与新版共存。
+
+"""
+    return f"""{migration}## 下载
 
 Android TV {channel}安装包（应用 ID `io.github.asukayaka.animated.tv`，Android 6.0 及以上）：
 

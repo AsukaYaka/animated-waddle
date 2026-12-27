@@ -14,7 +14,7 @@
 
 ## Android 6 更新成功后数据源仍缺项怎么办？
 
-1.0.3 在 Android 6 上读取较大的订阅存档时可能误判文件损坏并重置列表。安装包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的同签名 [CI 包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)，在「数据源 → 订阅」点「立即更新」，等更新结束再看「数据源 → 列表」。无需清空数据。
+1.0.3 在 Android 6 上读取较大的订阅存档时可能误判文件损坏并重置列表。先按[签名迁移说明](install.md#从旧签名迁移)备份数据，安装包含修复的新版。恢复或添加订阅后，在「数据源 → 订阅」点「立即更新」，等更新结束再看「数据源 → 列表」。当前 CI 测试包有独立的应用数据，无法修复 1.0.3 中的订阅。
 
 ## 如何安全使用手机遥控和换机？
 

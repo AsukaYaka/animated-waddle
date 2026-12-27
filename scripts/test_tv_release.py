@@ -35,6 +35,13 @@ class TvReleaseTest(unittest.TestCase):
             with self.subTest(channel=channel, version=version), self.assertRaises(ValueError):
                 validate(channel, version, [published("1.0.3"), published("1.0.4-beta.10")])
 
+    def test_signing_transition_warning_precedes_downloads(self):
+        self.assertNotIn("无法直接覆盖安装", downloads("v1.0.3", "owner/repo"))
+        for tag in ("v1.0.4-beta.1", "v1.0.4"):
+            text = downloads(tag, "owner/repo")
+            self.assertLess(text.index("无法直接覆盖安装"), text.index("## 下载"))
+            self.assertIn("播放记录和下载文件", text)
+
     def test_downloads(self):
         for version, label in [("1.0.4", "正式版"), ("1.0.4-beta.1", "预发布版")]:
             text = downloads(f"v{version}", "owner/repo")

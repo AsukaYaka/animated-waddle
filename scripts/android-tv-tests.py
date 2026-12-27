@@ -8,8 +8,10 @@ import subprocess
 from xml.etree import ElementTree
 
 SUITES = {
+    "utils/io": ["AtomicMoveTest", "PathMoveTest"],
     "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest"],
     "app/shared/app-data": [
+        "RepoHostedListTest", "PlaybackFailureRecoveryTest", "JsonUserDataFileTest",
         "UpdateChannelsTest", "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",
         "DanmakuExtraSourcesTest", "MediaSourceSubscriptionUpdaterTest", "BundledSubscriptionsTest",
         "ChineseSimplifierTest", "GitHubDownloadMirrorsTest", "TvPairingBookTest",
@@ -17,6 +19,7 @@ SUITES = {
     ],
     "danmaku/dandanplay": ["DandanplaySigningClockTest"],
     "app/shared/ui-settings": [
+        "PickInstallableApksTest", "SelectUsableReleaseTest", "TestPackageApksTest", "UpdatePackagesTest",
         "ParallelDownloadTest", "CiUpdateCheckerTest", "CiUpdateCheckerNetworkTest", "CiArtifactArchiveTest",
         "UpdateCheckerLegacyReleaseSelectionTest", "VersionComparisonTest", "UpdateIntegrityTest",
     ],

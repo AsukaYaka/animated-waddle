@@ -37,6 +37,9 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 
 ## 安装
 
+> [!WARNING]
+> 1.0.3 和旧版同包名 CI 使用历史签名，无法直接覆盖安装 1.0.4 Beta。卸载会清除本地数据，请先阅读[迁移说明](docs/guide/install.md#从旧签名迁移)，确认备份可用。
+
 在[最新版本的 Assets](https://github.com/AsukaYaka/animated-waddle/releases/latest) 中，先按 Android 版本选一行，再按**系统架构**选一列。下表列出 APK 文件名的末尾部分。
 
 | Android 版本 | 32 位 ARM（ARMv7） | 64 位 ARM（ARMv8） | 不确定架构 |
@@ -61,7 +64,7 @@ Animated 重点适配仍在使用 Android 6.0 的电视和盒子。兼容包支�
 在 Web 控制台里，「数据源 → 订阅」显示订阅文件里的条目总数，「数据源 → 列表」显示电视保存的源。播放器只显示当前剧集搜到的候选。
 
 - **想添加更多 CSS 源**　在「数据源 → 订阅」粘贴你信任的订阅地址，点「添加」。例如 [ani-subs](https://github.com/creamycake-anime/ani-subs) 的 `https://sub.creamycake.org/v1/css1.json`。这份订阅需要手动添加，升级会保留已有订阅。
-- **Android 6 上更新成功，列表却缺项**　1.0.3 读取较大的订阅存档时可能误判文件损坏并重置列表。安装包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的 [CI 包](https://github.com/AsukaYaka/animated-waddle/actions/workflows/android-tv-ci.yml)后，在「数据源 → 订阅」点「立即更新」，等更新结束再查列表。无需卸载或清空数据。
+- **Android 6 上更新成功，列表却缺项**　1.0.3 读取较大的订阅存档时可能误判文件损坏并重置列表。使用包含[存档修复](https://github.com/AsukaYaka/animated-waddle/commit/574ec81070d896d1765082d539987d62e714bf86)的新版，恢复或添加订阅后点「立即更新」。独立的 Animated CI 无法读取 1.0.3 的数据。
 - **播放中刚更新过订阅**　在 Web 控制台的播放器里点「重新搜索（含新数据源）」，或退出播放页重新进入。
 
 关于手机配对和换机，请看[常见问题](docs/guide/faq.md)。
