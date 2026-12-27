@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
@@ -36,6 +37,8 @@ import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveQrLoginState
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveService
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
+import me.him188.ani.app.domain.mediasource.rule.CycaniLogin
+import me.him188.ani.app.domain.mediasource.rule.SiteLoginState
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.lang.Lang
@@ -112,6 +115,12 @@ import me.him188.ani.app.ui.lang.settings_media_wait_time_none
 import me.him188.ani.app.ui.lang.settings_media_web_search_cache_ttl
 import me.him188.ani.app.ui.lang.settings_media_web_search_cache_ttl_description
 import me.him188.ani.app.ui.lang.settings_tab_media_source
+import me.him188.ani.app.ui.lang.settings_update_checking
+import me.him188.ani.app.ui.lang.tv_cycani_hint
+import me.him188.ani.app.ui.lang.tv_cycani_login
+import me.him188.ani.app.ui.lang.tv_cycani_paused
+import me.him188.ani.app.ui.lang.tv_cycani_signed_in
+import me.him188.ani.app.ui.lang.tv_cycani_unavailable
 import me.him188.ani.app.ui.lang.tv_settings_delete
 import me.him188.ani.app.ui.lang.tv_settings_drive_login_hint
 import me.him188.ani.app.ui.lang.tv_settings_drive_login_hint_shares
@@ -181,6 +190,15 @@ internal object TvSourceSettingKeys {
         manager.allInstances.map { list -> list.filter { !manager.isLocal(it.factoryId) } }
     }
 
+    val login = TvSettingKey.Live("cycaniLogin") {
+        CycaniLogin.state.onStart {
+            if (CycaniLogin.state.value == SiteLoginState.Unchecked) {
+                emit(SiteLoginState.Unchecked)
+                CycaniLogin.verify()
+            }
+        }
+    }
+
     val sourceTests = TvSettingKey.Live("sourceTests") { deps ->
         combine(deps.sourceTests.results, deps.sourceTests.running) { results, running -> TvSourceTestsState(results, running) }
     }
@@ -234,6 +252,27 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
         visible = { it[touchPage] != true },
         qr = { consoleQr(it, "#sources") },
     ) { emptyList() }
+    run(
+        Lang.tv_cycani_login, Lang.tv_cycani_hint,
+        keys = listOf(TvSettingKeys.platform, keys.sources, keys.login),
+        visible = { v ->
+            v[TvSettingKeys.platform]?.cycaniLogin != null &&
+                    v[keys.sources].orEmpty().any { CycaniLogin.required(it.source) }
+        },
+        value = { v ->
+            tvText(
+                when (v[keys.login]) {
+                    SiteLoginState.Ready -> Lang.tv_cycani_signed_in
+                    SiteLoginState.SignedOut -> Lang.tv_settings_drive_not_logged_in
+                    SiteLoginState.Unavailable -> Lang.tv_cycani_unavailable
+                    else -> Lang.settings_update_checking
+                },
+            )
+        },
+    ) { env ->
+        val page = env.deps.platform.cycaniLogin ?: return@run
+        env.show(TvSettingsOverlay.Dialog { dismiss -> page(dismiss) })
+    }
     action(
         Lang.tv_settings_sources_test_all, Lang.tv_settings_sources_test_all_description,
         keys = listOf(keys.sources, keys.sourceTests, touchPage),
@@ -245,13 +284,14 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     }
     // 逐个开关、长按挪顺序
     entries(
-        listOf(keys.sources, keys.sourceTests, touchPage),
+        listOf(keys.sources, keys.sourceTests, touchPage, keys.login),
         entries = { if (it[touchPage] == true) emptyList() else it[keys.sources].orEmpty() },
         key = { it.instanceId },
         title = { tvText(it.source.info.displayName) },
         value = { v, source ->
             val test = v[keys.sourceTests]?.results?.get(source.instanceId)
-            val onOff = tvOnOff(source.isEnabled)
+            val paused = source.isEnabled && CycaniLogin.required(source.source) && v[keys.login] != SiteLoginState.Ready
+            val onOff = if (paused) tvText(Lang.tv_cycani_paused) else tvOnOff(source.isEnabled)
             if (test == null) onOff else tvText(Lang.tv_settings_value_pair, testLabel(test), onOff)
         },
         description = { _, source ->

@@ -5543,9 +5543,10 @@ private val SOURCES_SCRIPT = """
       '" data-i="' + i + '" data-id="' + esc(s.id) + '">' +
       '<div class="src-top">' +
       (picking ? '<label class="src-pickbox"><input type="checkbox" data-act="pick"' + (picked[s.id] ? ' checked' : '') + '></label>' : '') +
-      '<label class="src-sw"><input type="checkbox" data-act="enable"' + (s.enabled ? ' checked' : '') + '></label>' +
+      '<label class="src-sw"><input type="checkbox" data-act="enable"' + (s.enabled ? ' checked' : '') + (s.loginRequired ? ' disabled' : '') + '></label>' +
       window.srcIcon(s.id, s.name) +
       '<div class="src-name"><span class="t">' + esc(s.name) + '</span><small>' + tier + tags + '</small></div>' + ord + '</div>' +
+      (s.loginRequired ? '<div class="src-desc">' + T('请在电视的「设置 → 数据源管理」登录次元城') + '</div>' : '') +
       (s.description ? '<div class="src-desc">' + esc(s.description) + '</div>' : '') +
       channelTiersHtml(s) +
       (window.srcProfileHtml ? window.srcProfileHtml(s) : '') +
@@ -5610,6 +5611,8 @@ private val SOURCES_SCRIPT = """
       // 本来就是这个状态的跳过; 其余一次请求发完 —— 服务端一次改完, 数据源列表只重建一次
       // (逐个发的话每改一个, 电视上所有数据源实例都要重建一遍)
       var on = action === 'enable';
+      xs = xs.filter(function (x) { return !x.loginRequired; });
+      if (!xs.length) { toast(T('请在电视的「设置 → 数据源管理」登录次元城')); return; }
       var todo = xs.filter(function (x) { return !!x.enabled !== on; });
       var already = xs.length - todo.length;
       if (!todo.length) { toast(on ? T('选中的都已经启用了') : T('选中的都已经停用了')); return; }
@@ -5798,7 +5801,7 @@ private val SOURCES_SCRIPT = """
       // 整组开关: 勾上 = 整组启用 (一部分开着时也是), 去勾 = 整组停用; 本来就是这个状态的不发
       var grp = findGroup(gt);
       var turnOn = e.target.checked;
-      var todo = grp ? grp.items.filter(function (x) { return !!x.enabled !== turnOn; }) : [];
+      var todo = grp ? grp.items.filter(function (x) { return !x.loginRequired && !!x.enabled !== turnOn; }) : [];
       if (!todo.length) { renderList(); return; }
       e.target.disabled = true;
       post('api/sources/enable', { ids: todo.map(function (x) { return x.id; }).join('\n'), enabled: turnOn ? '1' : '0' })

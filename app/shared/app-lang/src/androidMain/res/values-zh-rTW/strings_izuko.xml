@@ -2996,4 +2996,11 @@
     <string name="ci_token_auto_resume">儲存後本視窗自動關閉並繼續下載</string>
     <string name="ci_token_manual_on_tv">在電視上輸入</string>
     <string name="ci_token_back_to_qr">返回掃碼填寫</string>
+    <string name="tv_cycani_login">次元城登入</string>
+    <string name="tv_cycani_hint">請在 www.cycani.org 勾選「保持登录」。這台電視的各個使用者共用網站登入狀態。</string>
+    <string name="tv_cycani_paused">暫停，等待登入</string>
+    <string name="tv_cycani_signed_in">已登入</string>
+    <string name="tv_cycani_unavailable">無法確認</string>
+    <string name="tv_cycani_error">無法確認登入狀態。請檢查網路與系統 WebView 後重試。</string>
+    <string name="tv_cycani_temporary">登入未保留。請重試並勾選「保持登录」，以供播放時使用。</string>
 </resources>

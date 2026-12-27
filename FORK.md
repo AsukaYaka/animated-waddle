@@ -3,6 +3,12 @@
 本仓库 Animated 基于 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，源自 [open-ani/animeko](https://github.com/open-ani/animeko)。应用及上游衍生部分按 AGPL-3.0 发布。独立辅助脚本中的 MITNC-1.1 标识见[许可范围](docs/contributing/license-map.md)。
 本文档记录 fork 与上游的全部差异及其原因,供 rebase 上游时逐条核对。**每次 rebase 或新增改动后请更新本文档。**
 
+### Animated 1.0.4-beta.3
+
+- 次元城独立订阅的规则源使用 `CycaniLogin`。在电视端的「数据源管理」打开固定的 HTTPS 官网，勾选「保持登录」。`AndroidCycaniLogin` 使用与播放相同的 WebView 存储，另开窗口检查受保护的个人主页和标题。官网路由或标题变化时需复核 `classify`。
+- 登录状态与手动开关分开。仅保存曾通过验证的布尔值，冷启动后需要重新验证。登录失效会停止搜索、浏览和播放解析，网络失败时下次使用再试。电视 WebView 的网站会话由同一应用内的各个用户共享，手机控制台只显示状态。
+- Android TV Actions 覆盖登录判断、登录过期、网络错误、取消、未登录时拦截搜索和已保存的剧集，以及原有的播放登录错误处理。
+
 ### Animated 1.0.4-beta.2
 
 - `BundledSubscriptions` 增加 Animated-subs 的 `dist/v1/animated.json`，沿用逐地址的一次性升级标记。独立的次元城订阅使用与 AniBaka 导入相同的 RuleEngine，`JsonEpisodes.urlTemplate` 新增 `{episodeIndex}` 表示原始线路内从 1 开始的序号，保留官网登录流程。

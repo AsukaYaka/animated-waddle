@@ -216,6 +216,9 @@ class RuleMediaSource(
         ?: RuleMediaSourceArguments.Default
     private val rule = arguments.rule
 
+    private suspend fun available(): Boolean =
+        !CycaniLogin.required(this) || CycaniLogin.verify() == SiteLoginState.Ready
+
     override val kind: MediaSourceKind get() = MediaSourceKind.WEB
     override val location: MediaSourceLocation get() = MediaSourceLocation.Online
 
@@ -255,7 +258,7 @@ class RuleMediaSource(
     )
 
     override suspend fun checkConnection(): ConnectionStatus {
-        if (rule.baseUrl.isBlank()) return ConnectionStatus.FAILED
+        if (rule.baseUrl.isBlank() || !available()) return ConnectionStatus.FAILED
         return try {
             request(RuleHttpRequest("GET", rule.baseUrl, rule.headers, null, null))
             ConnectionStatus.SUCCESS
@@ -350,7 +353,7 @@ class RuleMediaSource(
     }
 
     override suspend fun fetch(query: MediaFetchRequest): SizedSource<MediaMatch> {
-        if (!rule.autoMatch.enabled || rule.search.isEmpty()) return emptySizedSource()
+        if (!rule.autoMatch.enabled || rule.search.isEmpty() || !available()) return emptySizedSource()
         PlayTimeline.mark("t_rule_fetch", info.displayName)
 
         val subjectId = query.subjectId.toIntOrNull()
@@ -589,7 +592,7 @@ class RuleMediaSource(
     }
 
     override suspend fun mediaOnSubjectPage(subjectUrl: String, subjectName: String, request: MediaFetchRequest): List<Media> {
-        if (!rule.autoMatch.enabled) return emptyList()
+        if (!rule.autoMatch.enabled || !available()) return emptyList()
         val episodes = episodesOf(subjectUrl)
         if (episodes.isEmpty()) return emptyList()
         return selectorEngine.selectFilteredMedia(episodes, matchConfig, request.selectorSearchQuery(subjectName), mediaSourceId, subjectName)
@@ -656,15 +659,19 @@ class RuleMediaSource(
 
     // region 浏览
 
-    override val supportsBrowsing: Boolean get() = rule.search.isNotEmpty()
+    override val supportsBrowsing: Boolean
+        get() = rule.search.isNotEmpty() &&
+                (!CycaniLogin.required(this) || CycaniLogin.state.value != SiteLoginState.SignedOut)
 
     override suspend fun searchSubjects(keyword: String): List<BrowseSubject> {
+        if (!available()) return emptyList()
         delayUntilNextAllowedSearch()
         return engine.search(keyword).map { BrowseSubject(name = it.name, url = it.url) }
     }
 
-    override suspend fun browseSubject(subject: BrowseSubject): List<BrowseChannel> =
-        engine.detail(subject.url).map { channel ->
+    override suspend fun browseSubject(subject: BrowseSubject): List<BrowseChannel> {
+        if (!available()) return emptyList()
+        return engine.detail(subject.url).map { channel ->
             BrowseChannel(
                 name = channel.name,
                 label = channel.name,
@@ -673,6 +680,7 @@ class RuleMediaSource(
                 },
             )
         }
+    }
 
     override fun createMedia(
         subject: BrowseSubject,
@@ -702,6 +710,7 @@ class RuleMediaSource(
                 selectorEngine.matchWebVideo(url, rule.matchVideo, userAgent = null)
 
             override suspend fun resolveDirectly(pageUrl: String, context: WebVideoMatcherContext): WebVideo? {
+                if (!available()) throw MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE)
                 val result = try {
                     engine.play(pageUrl)
                 } catch (e: CancellationException) {

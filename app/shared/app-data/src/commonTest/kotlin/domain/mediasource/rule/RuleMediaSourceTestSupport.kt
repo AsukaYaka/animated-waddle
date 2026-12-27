@@ -34,6 +34,7 @@ internal fun createTestRuleMediaSource(
     mediaSourceId: String = "test-source",
     play: List<RuleStep> = emptyList(),
     search: List<RuleStep> = listOf(RuleStep.Fetch(url = "/search/{keyword}/"), RuleStep.Subjects(list = listOf(".result a"))),
+    baseUrl: String = "https://example.com",
 ): RuleMediaSource {
     val client = HttpClient(engine).asScopedHttpClient()
     return RuleMediaSource(
@@ -44,7 +45,7 @@ internal fun createTestRuleMediaSource(
                 RuleMediaSourceArguments(
                     name = "test",
                     rule = RuleConfig(
-                        baseUrl = "https://example.com",
+                        baseUrl = baseUrl,
                         search = search,
                         detail = listOf(RuleStep.Fetch(), RuleStep.Episodes(lists = listOf(".list"))),
                         play = play,

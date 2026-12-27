@@ -3055,4 +3055,11 @@
     <string name="ci_token_auto_resume">The dialog closes and download resumes once saved</string>
     <string name="ci_token_manual_on_tv">Enter on this TV</string>
     <string name="ci_token_back_to_qr">Back to QR code</string>
+    <string name="tv_cycani_login">Cycani sign-in</string>
+    <string name="tv_cycani_hint">Sign in on www.cycani.org and select Stay signed in. This TV shares the session across profiles.</string>
+    <string name="tv_cycani_paused">Paused until sign-in</string>
+    <string name="tv_cycani_signed_in">Signed in</string>
+    <string name="tv_cycani_unavailable">Cannot verify</string>
+    <string name="tv_cycani_error">Unable to verify sign-in. Check your connection and system WebView, then retry.</string>
+    <string name="tv_cycani_temporary">Retry and select Stay signed in so playback can use your login.</string>
 </resources>
