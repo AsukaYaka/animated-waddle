@@ -216,6 +216,7 @@ ambiguous),CI 与文档都必须写全变体名。
 - 同步点使用上游已发布标签。若上游 `main` 仍停留在旧版本，先比对最新发布标签，避免回退已导入的快照。
 - 局域网配对由 `TvPairingResponder` 统一处理，保留六位码、来源地址校验、限次和冷却。数据源配置可能含登录信息，首次选择同步内容时，数据源和网盘登录均需主动勾选。后台更新检查沿用安装包对应的更新通道。
 - 两台设备间的 Bangumi 登录由用户主动选择，和数据源网站登录分开。Android 6 旋转屏幕时通过单语言接口保留应用语言，Android 12 及以上的触屏启动页使用 Animated 启动图标。
+- Android 6 主进程的 `LegacyWebViewTrust` 为 WebView 默认信任库补充随包根证书，保留系统校验。常规 TV 包通过 `scripts/build-tv-variant.sh` 限制 Gradle 并发，CI 同时验证常规包和兼容包。
 - 后续再同步上游时：浅拉上游最新提交 `NEW` 后，以 `.upstream-base` 里的 `OLD` 为三方合并基线执行 `git merge-tree --write-tree --merge-base=OLD HEAD NEW`，解冲突后作为普通新提交提交，并把 `.upstream-base` 更新为 `NEW`（无需 force push）。
 - 同步时保留的本 fork 要点：Android 6（API 23）legacy 兼容（`LegacyTrust`、`TorrentCacheMover` 回退、镜像 `agm.lat` 优先、ECH 并发 DoH）、Animated 品牌与图标、`io.github.asukayaka.animated.tv` 包名、`.github/actions/android6-native`、`android-tv-ci.yml`、`android-tv-tests.yml` 与 `release.yml`（不构建安装助手 `app/installer` 与旧上游工作流）、CI 测试包应用内更新（`CiUpdateChecker` / Token 弹窗 / 手动文件管理器安装入口）、自动选源失败重试（移植在新版 `SourceSelectionExtension` 中）。
 
@@ -276,7 +277,7 @@ ambiguous),CI 与文档都必须写全变体名。
 | `app-data .../mediasource/profile/SourceProfiles.kt` + `player/extension/SourceProfileExtension.kt` | 数据源画像: 播放时记开播用时、分辨率、码率、插播广告、规则源走没走 WebView、失败, 给出建议层级; 规则源大多要 WebView 时选源降一级。钩子: `ChainedMediaResolver` 记地址一行、`RuleMediaSource` 记 WebView 一行、`MediaSourceManager.mediaSourceTiersFlow` 一行、`EpisodeViewModel` 扩展列表一行、`CommonKoinModule` 启动加载一行、`SettingsRepository` 的 `readText` / `writeText`; 控制台显示与深度测试在 ui-tv `RemoteSourceProfiles` (`RemoteSources` 列表两行 + 路由一行, `RemoteControlPage` 拼接与 rowHtml / 点击各一行) |
 | `app-data .../mediasource/subscription/SubscriptionRenames.kt` | 订阅更新保留用户的修改: 认出改了名的源原地更新; 顺序只在设置「订阅更新时恢复订阅里的顺序」(`MediaSelectorSettings.restoreSubscriptionOrder`) 打开时恢复。钩子: `MediaSourceSubscriptionUpdater` 的对比一行与 `restoreOrder` 参数 (`CommonKoinModule` 传设置), 电视设置页「订阅」一项, 控制台订阅卡片 (`RemoteSubscriptions` `api/sources/subs/restore-order`) |
 | `app-data .../mediasource/subscription/BundledSubscriptions.kt` | 自带订阅 (网盘协议、挑过的在线源与需网站登录的规则源订阅) 与不再默认给的上游订阅 (Animeko 在线源): 新装的默认订阅、已装的启动时对齐一次，每个地址只补一次且用户删除后不加回 (钩子: `MediaSourceSubscriptionsSaveData.Default` 一行、`CommonKoinModule` 启动处一行) |
-| `app-data .../mediasource/rule/SiteLogin.kt` + `AndroidSiteLogins.kt` + ui-tv `SiteLoginDialog.kt` | 规则源网站登录: `SiteLogins` 按 HTTPS 域名登记可信站点，登录状态按站点隔离并与手动开关分开；`AndroidSiteLogins` 用与播放相同的 WebView 存储另开窗口核对个人页与标题，验证记录只存布尔值、冷启动后重新验证；未验证通过时暂停该站搜索、浏览与播放解析 (`RuleMediaSource`、`MediaFetcher`、tv 设置 `TvSettingsEntriesSources` 与 Web 控制台 `RemoteSources`/`RemoteControlPage` 各几行钩子)；`JsonEpisodes.urlTemplate` 支持 `{episodeIndex}` (线路内从 1 开始的集号) |
+| `app-data .../mediasource/rule/SiteLogin.kt` + `AndroidSiteLogins.kt` + ui-tv `SiteLoginDialog.kt` | 规则源网站登录: `SiteLogins` 按 HTTPS 域名登记可信站点，登录状态按站点隔离并与手动开关分开，指定站点在登录、复核与播放时共用 Windows Chrome UA；`AndroidSiteLogins` 用与播放相同的 WebView 存储另开窗口核对个人页与标题，验证记录只存布尔值、冷启动后重新验证；未验证通过时暂停该站搜索、浏览与播放解析 (`RuleMediaSource`、`MediaFetcher`、tv 设置 `TvSettingsEntriesSources` 与 Web 控制台 `RemoteSources`/`RemoteControlPage` 各几行钩子)；`JsonEpisodes.urlTemplate` 支持 `{episodeIndex}` (线路内从 1 开始的集号) |
 | `app-data schemas/.../22.json` | 数据库迁移 (种子按集存文件选择) |
 
 ### CI

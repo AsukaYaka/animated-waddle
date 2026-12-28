@@ -132,6 +132,12 @@ internal fun deviceMigrationTexts() = listOf(
         "無法讀取舊電視的數據，請把兩部電視都更新到最新版後重試",
         "無法讀取舊電視的資料，請把兩台電視都更新到最新版後重試",
     ),
+    RemoteText(
+        "旧电视返回的数据过大或传输超时",
+        "The old TV sent too much data or the transfer timed out.",
+        "舊電視傳回的數據過大或傳輸逾時",
+        "舊電視傳回的資料過大或傳輸逾時",
+    ),
     RemoteText("传输中断，数据不完整，请重试", "The download was cut short by a network hiccup. Try again.", "傳輸中斷，數據不完整，請重試", "傳輸中斷，資料不完整，請重試"),
     RemoteText(
         "无法打开此地址，旧电视控制台的地址可能已改变。请在旧电视的控制台中重新复制",

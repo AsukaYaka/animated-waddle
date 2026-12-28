@@ -284,7 +284,7 @@ internal object RemoteDeviceMigration {
                 state = State.Running(label)
                 val payload = fetch(source + EXPORT_PREFIX + "profile?id=${summary.id}", DeviceMigrationProfile.serializer())
                 if (payload.profile.id != summary.id) {
-                    throw MigrationException(tr("旧电视给的数据读不懂，两台电视都更新到最新版再试"))
+                    throw MigrationException(tr("无法读取旧电视的数据，请把两台电视都更新到最新版后重试"))
                 }
                 val database = File(dir, "user-${summary.id}.db")
                 download(source + EXPORT_PREFIX + "database?id=${summary.id}", database, databases) { done, total ->
@@ -330,7 +330,7 @@ internal object RemoteDeviceMigration {
         if (manifest.profiles.size > 64 || manifest.profiles.any { it.id <= 0 } ||
             manifest.profiles.distinctBy { it.id }.size != manifest.profiles.size
         ) {
-            throw MigrationException(tr("旧电视给的数据读不懂，两台电视都更新到最新版再试"))
+            throw MigrationException(tr("无法读取旧电视的数据，请把两台电视都更新到最新版后重试"))
         }
         return manifest to importer.canTakeOverPrimary()
     }
