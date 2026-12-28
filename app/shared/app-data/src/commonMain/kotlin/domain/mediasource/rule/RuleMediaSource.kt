@@ -711,7 +711,7 @@ class RuleMediaSource(
             override val sniffTimeoutMillis: Long? = videoSniffTimeoutMillis(rule.play)
 
             override fun match(url: String, context: WebVideoMatcherContext): WebVideoMatcher.MatchResult =
-                selectorEngine.matchWebVideo(url, rule.matchVideo, userAgent = null)
+                selectorEngine.matchWebVideo(url, rule.matchVideo, userAgent = siteLogin?.userAgent)
 
             override suspend fun resolveDirectly(pageUrl: String, context: WebVideoMatcherContext): WebVideo? {
                 if (!available()) throw MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE)
@@ -737,7 +737,11 @@ class RuleMediaSource(
 
             override fun patchConfig(config: WebViewConfig): WebViewConfig {
                 val captchaCookies = sessionManager.cookieJar.getCookieHeaderValues(rule.baseUrl)
-                return SelectorMediaSource.patchWebViewConfig(config, rule.matchVideo, userAgent = null, captchaCookies)
+                return SelectorMediaSource.patchWebViewConfig(
+                    config, rule.matchVideo,
+                    userAgent = siteLogin?.userAgent,
+                    captchaCookies,
+                )
             }
         }
     }

@@ -19,6 +19,7 @@ import me.him188.ani.app.domain.media.resolver.MediaResolutionException
 import me.him188.ani.app.domain.mediasource.web.InMemoryWebSearchSessionCacheDao
 import me.him188.ani.datasources.api.matcher.WebVideoDirectResolver
 import me.him188.ani.datasources.api.matcher.WebVideoMatcherContext
+import me.him188.ani.datasources.api.matcher.WebViewConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -55,6 +56,15 @@ class SiteLoginTest {
         for (url in listOf("https://www.cycani.org.example", "https://www.cycani.org@other.example", "https://example.com", "http://www.cycani.org")) {
             assertEquals(null, SiteLogins.forBaseUrl(url))
         }
+    }
+
+    @Test
+    fun siteRequestsWindowsChrome() {
+        val userAgent = requireNotNull(site.userAgent)
+        assertTrue(userAgent.contains("Windows NT 10.0; Win64; x64"))
+        assertTrue(userAgent.contains("Chrome/"))
+        assertFalse("Android" in userAgent || "Mobile" in userAgent)
+        assertEquals(null, SiteLogin("a", "a.example", "/signin", "/profile", "Account").userAgent)
     }
 
     @Test
@@ -119,6 +129,7 @@ class SiteLoginTest {
         )
         try {
             assertTrue(SiteLogins.forSource(source) === site)
+            assertEquals(site.userAgent, source.matcher.patchConfig(WebViewConfig.Empty).userAgent)
             assertFalse(source.supportsBrowsing)
             assertTrue(source.searchSubjects("example").isEmpty())
             assertFailsWith<MediaResolutionException> {

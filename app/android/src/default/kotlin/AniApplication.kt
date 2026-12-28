@@ -151,6 +151,7 @@ class AniApplication : Application() {
         }
         AndroidSearchDispatcher.install()
         AndroidSearchConcurrency.install(this)
+        LegacyTrust.installWebViewRoots()
         AndroidSiteLogins.install(this)
         // 开播诊断 (调试开关): 共用客户端的请求各段耗时、主线程卡顿时的栈
         HttpPhaseLog.enabled = { DevSwitches.playDiagnostics.value }

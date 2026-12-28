@@ -17,6 +17,9 @@ import kotlinx.coroutines.sync.withLock
 import me.him188.ani.datasources.api.source.MediaSource
 import org.jetbrains.compose.resources.StringResource
 
+private const val WINDOWS_CHROME =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+
 enum class SiteLoginState { Unchecked, SignedOut, Ready, Unavailable }
 
 /** A registered site owns its own state. Subscription data can only select a known site. */
@@ -28,6 +31,7 @@ class SiteLogin internal constructor(
     private val profileTitle: String,
     val title: StringResource? = null,
     val hint: StringResource? = null,
+    val userAgent: String? = null,
 ) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9_-]*")))
@@ -74,6 +78,7 @@ object SiteLogins {
             loginPath = "/login",
             profilePath = "/user",
             profileTitle = "\u4e2a\u4eba\u4e3b\u9875 - \u6b21\u5143\u57ce\u52a8\u753b",
+            userAgent = WINDOWS_CHROME,
         ),
     ).also { sites ->
         require(sites.distinctBy { it.id }.size == sites.size)

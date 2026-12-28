@@ -20,6 +20,11 @@ SiteLogin(
 - `host` 填小写域名。规则源的 `baseUrl` 填 `https://video.example`，允许末尾斜杠。登录地址由应用内的注册表决定。
 - `profilePath` 填登录后可访问的页面路径，`profileTitle` 填该页的准确标题。未登录时，网站应跳转到 `loginPath`。判断路径时忽略查询参数、片段和末尾斜杠。跨域认证或登录后没有固定标题的网站需要单独适配。
 - 默认用域名显示登录入口，提示在对应网站勾选「保持登录」（如有）。需要专用标题和提示时，在四套 `strings_izuko.xml` 中增加文案，并填写 `title` 和 `hint` 两个资源参数。
+- 网站对移动浏览器显示 App 下载页时，可在注册项指定 `userAgent`。登录、后台复验、播放页和匹配到的视频请求共用这个值。未指定的站点沿用原有配置。
+
+## Android 6 证书
+
+API 23 的 WebView 从主进程默认的 `TrustManagerFactory` 获取系统信任管理器。应用在首次创建 WebView 前为默认信任库补齐随包的 ISRG 和 SSL.com 根证书。显式传入的证书库保持独立，证书错误由 WebView 默认拒绝。API 24 起使用 `network_security_config.xml`。
 
 ## 状态与验证
 

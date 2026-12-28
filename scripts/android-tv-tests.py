@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 
 SUITES = {
     "utils/io": ["AtomicMoveTest", "PathMoveTest"],
-    "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest"],
+    "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest", "LegacyWebViewTrustTest"],
     "app/shared/app-data": [
         "RepoHostedListTest", "MediaFetcherTest", "PlaybackFailureRecoveryTest", "JsonUserDataFileTest",
         "UpdateChannelsTest", "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",

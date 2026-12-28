@@ -24,7 +24,7 @@ import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 
 /**
- * Android 6 (API 23) 上补齐 TLS 根证书.
+ * Android 6 (API 23) 上补齐 TLS 和系统 WebView 所需的根证书.
  *
  * Android 7.0 起 [android.security.NetworkSecurityPolicy] 的 network_security_config 可以在系统根之外补证书;
  * Android 6 不认这份配置, 所以兼容包在 API 23 上用自定义 TrustManager, 在系统根之外再信任
@@ -58,6 +58,11 @@ object LegacyTrust {
     fun installGlobalDefaults() {
         if (!needsBundledRoots) return
         HttpsURLConnection.setDefaultSSLSocketFactory(socketFactory)
+    }
+
+    /** Android 6 的 WebView 从默认工厂取信任管理器，须在主进程首次创建 WebView 前配置。 */
+    fun installWebViewRoots() {
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.M) LegacyWebViewTrust.install(bundledRoots)
     }
 
     private fun trustManager(certs: List<X509Certificate>?): X509TrustManager {

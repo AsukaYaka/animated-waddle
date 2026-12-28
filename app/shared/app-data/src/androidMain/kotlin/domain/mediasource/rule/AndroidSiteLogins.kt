@@ -77,6 +77,11 @@ class SiteLoginBrowser internal constructor(context: Context, private val site: 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configure() {
         with(view.settings) {
+            site.userAgent?.let {
+                userAgentString = it
+                useWideViewPort = true
+                loadWithOverviewMode = true
+            }
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = false
