@@ -34,6 +34,9 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.MeteredNetworkDetector
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.lang.login_paired_device_qr
+import me.him188.ani.app.ui.lang.login_paired_device_title
+import me.him188.ani.app.ui.lang.login_paired_device_tv
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed_content
@@ -365,6 +368,12 @@ private fun TvSettingsItemsBuilder.loginItems() {
         manager.resetIfFinished()
         manager.startInAppBrowser()
     }
+    // 在手机或平板上操作, 这一行给出连接这台电视的码与怎么做; 触屏的在登录页里 (见 PairedDeviceLogin)
+    action(
+        Lang.login_paired_device_title, Lang.login_paired_device_tv, keys = keys + TvSettingKeys.consoleUrl,
+        visible = { it.needsLogin() && it[touchPage] != true && it[path] != BangumiLoginPath.PERSONAL_TOKEN },
+        qr = { v -> consoleQr(v, "")?.copy(caption = tvText(Lang.login_paired_device_qr)) },
+    ) { emptyList() }
 }
 
 /** 注册与登录的常见问题 (没登录时, 在账号页最下面). */
@@ -773,6 +782,7 @@ internal fun TvSettingsItemsBuilder.debugItems() {
             ),
         )
     }
+    eraseAllDataItem()
     // 抛在主线程的下一轮, 不被写设置的出错处理接住
     run(Lang.tv_settings_debug_crash) { crashOnMainThread(TvManualCrashException()) }
 }

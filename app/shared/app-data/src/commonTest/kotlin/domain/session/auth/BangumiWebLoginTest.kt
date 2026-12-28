@@ -69,7 +69,7 @@ class BangumiWebLoginTest {
         private var captchaNo = 0
         private var currentCaptcha: String? = null
 
-        val client = HttpClient(MockEngine) {
+        val client get() = HttpClient(MockEngine) {
             followRedirects = false
             install(HttpTimeout)
             engine { addHandler { handle(it) } }
@@ -318,26 +318,50 @@ class BangumiWebLoginTest {
     @Test
     fun `重新登录 — 先撤掉这台电视以前的令牌，别的不动`() = runTest {
         val site = FakeBangumi().apply {
-            tokens[1] = "Izuko TV · SHIELD ab12"
-            tokens[2] = "Izuko TV · BRAVIA cd34"
+            tokens[1] = "Animated · SHIELD ab12"
+            tokens[2] = "Animated · BRAVIA cd34"
             tokens[3] = "我自己的脚本"
-            tokens[4] = "Izuko TV · SHIELD ab12"
+            tokens[4] = "Animated · SHIELD ab12"
         }
-        val login = login(site, BangumiRoute.Origin, tokenName = "Izuko TV · SHIELD ab12")
+        val login = login(site, BangumiRoute.Origin, tokenName = "Animated · SHIELD ab12")
         login.start()
         assertEquals(token, login.submit("a@b.c", "pw", "c1"))
-        assertEquals(mapOf(2L to "Izuko TV · BRAVIA cd34", 3L to "我自己的脚本", 100L to "Izuko TV · SHIELD ab12"), site.tokens)
+        assertEquals(mapOf(2L to "Animated · BRAVIA cd34", 3L to "我自己的脚本", 100L to "Animated · SHIELD ab12"), site.tokens)
     }
 
     @Test
     fun `退出登录 — 用当前令牌撤掉这台电视的令牌`() = runTest {
         val site = FakeBangumi().apply {
-            tokens[100] = "Izuko TV · SHIELD ab12"
-            tokens[2] = "Izuko TV · BRAVIA cd34"
+            tokens[100] = "Animated · SHIELD ab12"
+            tokens[2] = "Animated · BRAVIA cd34"
         }
-        val login = login(site, BangumiRoute.Origin, tokenName = "Izuko TV · SHIELD ab12", currentToken = "tok100", scope = this)
+        val login = login(site, BangumiRoute.Origin, tokenName = "Animated · SHIELD ab12", currentToken = "tok100", scope = this)
         login.revokeOnLogout()!!.join()
-        assertEquals(mapOf(2L to "Izuko TV · BRAVIA cd34"), site.tokens)
+        assertEquals(mapOf(2L to "Animated · BRAVIA cd34"), site.tokens)
+    }
+
+    @Test
+    fun `a signed in device makes a token for another one with its own token`() = runTest {
+        val site = FakeBangumi().apply {
+            tokens[1] = "Animated · iPhone ab12"
+            tokens[2] = "Animated · SHIELD cd34"
+        }
+        val login = login(site, BangumiRoute.Origin, tokenName = "Animated · iPhone ab12", currentToken = "tok1")
+        assertEquals(token, login.issueToken("Animated · SHIELD cd34"))
+        // 对方以前的撤掉, 自己的不动
+        assertEquals(mapOf(1L to "Animated · iPhone ab12", 100L to "Animated · SHIELD cd34"), site.tokens)
+        // 两台报了同一个名字: 不能把自己的撤了
+        login.issueToken("Animated · iPhone ab12")
+        assertTrue(1L in site.tokens)
+    }
+
+    @Test
+    fun `making a token for another device tries the next route and needs a login`() = runTest {
+        val site = FakeBangumi().apply { tokens[1] = "Animated · A"; unreachable = { it.endsWith("bgm.tv") } }
+        val custom = BangumiRoute.Custom("mirror.example")
+        assertEquals(token, login(site, BangumiRoute.Origin, custom, currentToken = "tok1").issueToken("Animated · B"))
+        assertFailsWith<IOException> { login(site, BangumiRoute.Origin, currentToken = "tok1").issueToken("Animated · B") }
+        assertEquals(BangumiWebLogin.Result.TokenFailed(null), login(site, custom).issueToken("Animated · B"))
     }
 
     @Test
@@ -347,9 +371,9 @@ class BangumiWebLoginTest {
 
     @Test
     fun `令牌列表页`() {
-        val html = "<li class='list-group-item' id='token-14217163'><div class='fw-bold'>Izuko TV · A&amp;B</div>" +
+        val html = "<li class='list-group-item' id='token-14217163'><div class='fw-bold'>Animated · A&amp;B</div>" +
             "<button onclick=\"revoke('14217163')\">delete</button></li><li id='token-9'><div class=\"fw-bold\">x</div></li>"
-        assertEquals(listOf(14217163L to "Izuko TV · A&B", 9L to "x"), BangumiWebLogin.parseTokenList(html))
+        assertEquals(listOf(14217163L to "Animated · A&B", 9L to "x"), BangumiWebLogin.parseTokenList(html))
     }
 
     @Test

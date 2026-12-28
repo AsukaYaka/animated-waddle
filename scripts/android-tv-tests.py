@@ -17,6 +17,7 @@ SUITES = {
         "SiteLoginTest", "RuleMediaSourceLoginRequiredTest",
         "RuleEngineTest", "AniBakaRuleImporterTest", "AniBakaSubscriptionTest", "JsonApiMediaSourceEngineTest",
         "ChineseSimplifierTest", "GitHubDownloadMirrorsTest", "TvPairingBookTest",
+        "TvSyncLoginTest", "BangumiWebLoginTest", "WakeupGuardTest",
         "TvPairingResponderTest", "TvPeersTest", "TvRemoteAppUpdateTest",
         "TvRemoteNearbyTest", "TvRemoteConsoleTest", "SettingsBackupFromDeviceTest",
     ],
@@ -28,6 +29,7 @@ SUITES = {
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
     "app/shared/ui-tv": [
+        "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest",
         "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
         "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest",
     ],

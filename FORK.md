@@ -212,9 +212,10 @@ ambiguous),CI 与文档都必须写全变体名。
 
 ### 同步上游基线说明
 
-- 本仓库采用快照导入方式跟踪上游（不把上游全量历史并入本仓库 git 图，避免仓库膨胀数 GB）。仓库根目录的 `.upstream-base` 记录上次同步到的上游提交 SHA：本次为 `359760a`（`1.1.0-alpha04`）。
+- 本仓库采用快照导入方式跟踪上游（不把上游全量历史并入本仓库 git 图，避免仓库膨胀数 GB）。仓库根目录的 `.upstream-base` 记录上次同步到的上游提交 SHA：本次为 `9519f8a`（`1.1.0-alpha05`）。
 - 同步点使用上游已发布标签。若上游 `main` 仍停留在旧版本，先比对最新发布标签，避免回退已导入的快照。
 - 局域网配对由 `TvPairingResponder` 统一处理，保留六位码、来源地址校验、限次和冷却。数据源配置可能含登录信息，首次选择同步内容时，数据源和网盘登录均需主动勾选。后台更新检查沿用安装包对应的更新通道。
+- 两台设备间的 Bangumi 登录由用户主动选择，和数据源网站登录分开。Android 6 旋转屏幕时通过单语言接口保留应用语言，Android 12 及以上的触屏启动页使用 Animated 启动图标。
 - 后续再同步上游时：浅拉上游最新提交 `NEW` 后，以 `.upstream-base` 里的 `OLD` 为三方合并基线执行 `git merge-tree --write-tree --merge-base=OLD HEAD NEW`，解冲突后作为普通新提交提交，并把 `.upstream-base` 更新为 `NEW`（无需 force push）。
 - 同步时保留的本 fork 要点：Android 6（API 23）legacy 兼容（`LegacyTrust`、`TorrentCacheMover` 回退、镜像 `agm.lat` 优先、ECH 并发 DoH）、Animated 品牌与图标、`io.github.asukayaka.animated.tv` 包名、`.github/actions/android6-native`、`android-tv-ci.yml`、`android-tv-tests.yml` 与 `release.yml`（不构建安装助手 `app/installer` 与旧上游工作流）、CI 测试包应用内更新（`CiUpdateChecker` / Token 弹窗 / 手动文件管理器安装入口）、自动选源失败重试（移植在新版 `SourceSelectionExtension` 中）。
 

@@ -1,11 +1,11 @@
 ---
 name: web-console-api
-description: 用 HTTP 操作 Izuko TV (安卓电视上的追番应用) 的 Web 控制台。拿到控制台地址 (http://IP:端口/<token>/) 就能用 curl 调接口，不需要源码或 adb：看电视在播什么、播放控制、换源换集、弹幕、搜番开播、播放记录、收藏、缓存、数据源与网盘、设置、账号、多用户、应用更新、日志与诊断；debug 包另有调试接口 (查改数据库、拦截或统计请求、调试开关)。
+description: 用 HTTP 操作 Animated (安卓电视上的追番应用) 的 Web 控制台。拿到控制台地址 (http://IP:端口/<token>/) 就能用 curl 调接口，不需要源码或 adb：看电视在播什么、播放控制、换源换集、弹幕、搜番开播、播放记录、收藏、缓存、数据源与网盘、设置、账号、多用户、应用更新、日志与诊断；debug 包另有调试接口 (查改数据库、拦截或统计请求、调试开关)。
 ---
 
-# Izuko TV Web 控制台接口说明书
+# Animated Web 控制台接口说明书
 
-Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户在手机或电脑浏览器里打开的控制台网页，背后调的就是下面这些接口；网页能做的事，用 curl 都能做。
+Animated 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户在手机或电脑浏览器里打开的控制台网页，背后调的就是下面这些接口；网页能做的事，用 curl 都能做。
 
 这份说明书写给只拿到控制台地址的程序或 AI agent。各接口的方法、参数和返回字段都按应用代码整理。电视上的应用版本比说明书新时，可能有接口对不上：遇到 405，或返回里有说明书没写的字段，以实际返回为准。
 
@@ -40,7 +40,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 
 ## 电视界面与前后台
 
-- 会让电视换页面的操作 (搜索、开播、打开详情、从播放记录或缓存开播、回到播放器) 会同时收起电视上的面板和二维码弹窗。应用界面已经退出但进程还在时，如果用户开启并授权了「从手机打开 Izuko」(`POST api/settings/front`)，会先拉起应用 (最多等 10 秒)；否则返回 `ok:false` 和一段说明。
+- 会让电视换页面的操作 (搜索、开播、打开详情、从播放记录或缓存开播、回到播放器) 会同时收起电视上的面板和二维码弹窗。应用界面已经退出但进程还在时，如果用户开启并授权了「从手机打开 Animated」(`POST api/settings/front`)，会先拉起应用 (最多等 10 秒)；否则返回 `ok:false` 和一段说明。
 - 播放器上的操作 (播放控制、换源、换集、改搜索条件、音轨、弹幕) 在应用不在前台时，会先把它叫回前台，最多等约 5 秒。电视息屏、在屏保里或切到了别的应用，都可以从 `GET api/notice` 的 `away` 看出来；`POST api/tv/front` 能把应用切回前台。
 - 后台保留的播放会话 (用户退出播放页后还留着的那一集) 能换源、换集，但不接受播放控制。
 
@@ -96,7 +96,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 
 ## 页面与通用
 
-控制台根地址本身 (`GET`, 路径为空) 返回给人用的控制台网页 (HTML)。网页里的搜索表单已按电视当前的查询填好, 表单里 `name="tag"`、`name="year"` 的选项就是 `api/search` 可用的标签和年份。本章其余接口是各标签页通用的: 电视状态提示、启动弹窗、把 Izuko 切回前台、图片转发、数据源图标、诊断日志回传。
+控制台根地址本身 (`GET`, 路径为空) 返回给人用的控制台网页 (HTML)。网页里的搜索表单已按电视当前的查询填好, 表单里 `name="tag"`、`name="year"` 的选项就是 `api/search` 可用的标签和年份。本章其余接口是各标签页通用的: 电视状态提示、启动弹窗、把 Animated 切回前台、图片转发、数据源图标、诊断日志回传。
 
 ### GET api/notice
 读电视的状态提示, 网页大约每 2 秒轮询一次。
@@ -104,7 +104,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 - 返回:
   - `seq`: 提示序号, 只增不减。
   - `text`: 后台保留的播放会话的最新提示 (如准备好了、出问题), 只在 `after` 小于 `seq` 时出现。期间有多条提示时只返回最新一条。
-  - `away`: Izuko 不在电视前台 (屏保、切到别的应用、息屏)。
+  - `away`: Animated 不在电视前台 (屏保、切到别的应用、息屏)。
   - `cachePending`: 只在 `away=true`、有没下完的 BT 缓存、BT 服务没连上而后台也不会去连时出现。`bgRestricted`: 在此基础上, 系统还限制了后台运行时出现。
   - `launchDialog`: 电视上启动时弹出的二维码弹窗还开着。
   - `frontOn` / `frontGranted`: 「切到电视前台」开没开 (`POST api/settings/front`); 「显示在其他应用的上层」授没授权 (Android 9 及以下恒为 true)。
@@ -120,10 +120,10 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 - 返回: `closed`, 布尔。弹窗本来就没开时为 false, 这时什么都不做。不返回 ok/message。
 
 ### POST api/tv/front
-把 Izuko 切到电视前台; 电视休眠或在屏保中时会先点亮屏幕。
+把 Animated 切到电视前台; 电视休眠或在屏保中时会先点亮屏幕。
 - 参数: 无。
 - 返回 ok/message。
-- 注意: 已经在前台时返回 ok=true「Izuko 已在电视上显示」。不要求开着「切到电视前台」开关, 但 Android 10 起需要「显示在其他应用的上层」授权, 没授权时返回 ok=false「尚未授权…」。拉起失败时返回 ok=false「无法打开 Izuko，请在电视上手动打开。」。
+- 注意: 已经在前台时返回 ok=true「Animated 已在电视上显示」。不要求开着「切到电视前台」开关, 但 Android 10 起需要「显示在其他应用的上层」授权, 没授权时返回 ok=false「尚未授权…」。拉起失败时返回 ok=false「无法打开 Animated，请在电视上手动打开。」。
 
 ### GET api/img
 由电视用自己的网络 (跟随应用的代理与 Bangumi 线路设置) 拉取一张图并原样返回, 供手机连不上图床时使用。
@@ -151,7 +151,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 
 读写电视上正在播的那一集: 看状态与候选资源、换源、换集、改搜索条件、播放控制、音轨字幕、弹幕、收藏评分。典型顺序: 先 `GET api/player` 看 `available` / `background`, 用 `groups[].items[].id` 调 `select`、用 `episodes[].id` 调 `episode`, 播起来后用 `control`; 播放页不在前台时用 `open` 回到保留的会话, 什么都没在播时用 `upnext` 开播。
 操作对象: 前台播放页优先, 没有时是后台保留的播放会话 (`background: true`: 能换源、换集、改搜索条件, 不能播放控制)。两者都没有时, 依赖播放页的接口回 `ok:false`「电视当前不在播放页」。
-叫回前台: POST `api/player/control`、`select`、`episode`、`request`、`track` 与 `api/player/danmaku/*` 时, 若 Izuko 不在电视前台且网页设置开了「从手机打开 Izuko」并已授权, 先把应用切到前台再执行, 请求最多多等约 5 秒。`open`、`upnext`、`details` 要电视界面: 界面已退出时按同一设置尝试拉起 (最多等 10 秒), 拉不起来回 `ok:false` 和一段说明。
+叫回前台: POST `api/player/control`、`select`、`episode`、`request`、`track` 与 `api/player/danmaku/*` 时, 若 Animated 不在电视前台且网页设置开了「从手机打开 Animated」并已授权, 先把应用切到前台再执行, 请求最多多等约 5 秒。`open`、`upnext`、`details` 要电视界面: 界面已退出时按同一设置尝试拉起 (最多等 10 秒), 拉不起来回 `ok:false` 和一段说明。
 
 ### GET api/player
 播放器状态, 网页每秒轮询一次。
@@ -165,13 +165,13 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 换用某个候选资源, 与电视上在选源面板点选同一条路。
 - 参数: `id` 候选的 `id` (`groups[].items[].id`), 必填; 被排除的也能选。
 - 返回 ok/message。
-- 注意: 会像电视上点选一样记住分辨率、字幕组、数据源等偏好, 影响以后的自动选源。失败: 「列表中未找到此数据源，请刷新后重试」(候选已变, 重新 GET)、「这个资源现在不能播放（缓存还没下完）」(`blocked:true`)。后台会话也能换, 回到播放器后接着播。
+- 注意: 会像电视上点选一样记住分辨率、字幕组、数据源等偏好, 影响以后的自动选源。失败: 「列表中未找到此数据源，请刷新后重试」(候选已变, 重新 GET)、「此资源还没下载完，暂时无法播放」(`blocked:true`)。后台会话也能换, 回到播放器后接着播。
 
 ### POST api/player/cache
 用某个候选缓存电视当前在播的这一集。
 - 参数: `id` 候选的 `id`, 必填。
 - 返回 ok/message。
-- 注意: 不叫应用回前台; 电视不在前台时 BT 资源在后台照样下, 后台起不来 BT 服务 (安卓 12 起没开「退出后保留」、用户在通知里停了) 时要等 Izuko 回到电视前台才开始下 (message 会说明)。失败: 「这一条已经是缓存了」「这一集已经在下载了」「这一集已经缓存好了」「这个资源不支持缓存，换一个试试」「列表中未找到此数据源，请刷新后重试」。
+- 注意: 不叫应用回前台; 电视不在前台时 BT 资源在后台照样下, 后台起不来 BT 服务 (安卓 12 起没开「退出后保留」、用户在通知里停了) 时要等 Animated 回到电视前台才开始下 (message 会说明)。失败: 「这一条已经是缓存了」「这一集已经在下载了」「这一集已经缓存好了」「此资源不支持缓存，请换一个」「列表中未找到此数据源，请刷新后重试」。
 
 ### POST api/player/open
 把电视切回正在播放的那一集 (保留的播放会话)。
@@ -207,7 +207,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 播放控制。
 - 参数: `action` 必填, 取值: `toggle` (切换播放 / 暂停)、`play`、`pause`、`back` (后退 10 秒)、`forward` (前进 10 秒)、`mute` (切换静音)、`seek` (另带 `ms` 目标位置毫秒, 夹在 0 到片长之间)、`speed` (另带 `v` 倍速, 大于 0, 量化到 `playback` 的 `speedStep` 档位并夹在 `speedMin`~`speedMax`)、`volume` (另带 `v` 0~1, 按系统音量档位取整, 大于 0 时顺带取消静音)。
 - 返回 ok/message; 成功时 message 为空, 结果看下一次 `GET api/player` 的 `playback`。
-- 注意: 后台会话回「电视未在播放页，播放控制不可用」; 叫不回前台时回「电视当前没有显示 Izuko，播放控制不可用…」。按明确状态发 `play` / `pause` 比 `toggle` 稳 (刚唤醒的电视可能自己续播)。音量调的是电视系统的媒体音量, 会一直保持; 倍速按应用的「记住播放倍速」设置决定是否记住。其他失败: 「无效的时间」「无效的倍速」「这个播放器不支持倍速」「无效的音量」「这个播放器不支持调音量」「未知操作」。
+- 注意: 后台会话回「电视未在播放页，播放控制不可用」; 叫不回前台时回「电视当前没有显示 Animated，播放控制不可用…」。按明确状态发 `play` / `pause` 比 `toggle` 稳 (刚唤醒的电视可能自己续播)。音量调的是电视系统的媒体音量, 会一直保持; 倍速按应用的「记住播放倍速」设置决定是否记住。其他失败: 「无效的时间」「无效的倍速」「这个播放器不支持倍速」「无效的音量」「这个播放器不支持调音量」「未知操作」。
 
 ### POST api/player/episode
 在当前播放页里换集 (同电视上的选集侧栏)。
@@ -225,7 +225,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 选音轨或字幕轨。
 - 参数: `kind` = `audio` 或 `sub`; `id` 轨道 id (`tracks.audio.items[].id` / `tracks.subs.items[].id`), 空 = 音轨自动 / 关闭字幕。
 - 返回 ok/message。
-- 注意: `GET api/player` 的 `tracks{audio{sel,items[{id,name,off?}]}, subs{sel,items[{id,name}]}}` 给出候选与当前选中 (`sel` 为 null = 自动 / 关闭), 播放器不支持时对应项缺失。`off:true` 的音轨电视放不了, 选它回「这台电视放不了这条音轨的格式，请选别的音轨」; 轨道已变或 `kind` 不认识回「这条轨道已经不在了」。电视上明确选过字幕轨时, 播放器可能把这里的选择改回去。
+- 注意: `GET api/player` 的 `tracks{audio{sel,items[{id,name,off?}]}, subs{sel,items[{id,name}]}}` 给出候选与当前选中 (`sel` 为 null = 自动 / 关闭), 播放器不支持时对应项缺失。`off:true` 的音轨电视放不了, 选它回「这台电视不支持此音轨的格式，请选择其他音轨」; 轨道已变或 `kind` 不认识回「这条轨道已经不在了」。电视上明确选过字幕轨时, 播放器可能把这里的选择改回去。
 
 ### POST api/player/danmaku/enable
 弹幕总开关。
@@ -267,7 +267,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 在电视当前播放位置发一条弹幕 (白色、普通滚动)。
 - 参数: `text` 弹幕内容, 必填, 去掉首尾空白后最多 100 字。
 - 返回 ok/message。
-- 注意: 发到弹弹play, 成功后电视上立刻显示 (后台会话不显示)。最多等 20 秒。失败: 「这一集还没匹配到弹幕库，等电视上的弹幕加载出来再发」「弹弹play 拒绝了这次发送，稍后再试」「弹弹play 发弹幕的额度暂时用完了，过一阵再试」「发送超时，请重试」。
+- 注意: 发到弹弹play, 成功后电视上立刻显示 (后台会话不显示)。最多等 20 秒。失败: 「这一集还没有匹配到弹幕库，请等电视上的弹幕加载后再发送」「弹弹play 拒绝了这次发送，稍后再试」「弹弹play 发弹幕的额度暂时用完了，过一阵再试」「发送超时，请重试」。
 
 ### GET api/player/review
 当前这部番的收藏状态与我的评分短评。
@@ -310,7 +310,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 截下电视此刻的画面, 分成视频、字幕、弹幕三层, 返回各层的取图地址与水印用的信息。
 - 参数: 无
 - 返回: `ok`; `id` 本次截图 id; `width` / `height` 视频层像素尺寸 (三层同尺寸, 都裁到视频区域); `layers` 对象, 键为 `frame` (总有)、`subtitles` (此刻有字幕才有)、`danmaku` (弹幕开着且屏上有才有), 值为取图的相对地址; `subjectId`; `title` 番名 (可能为 null); `episode` 如「第 12 话」与 `episodeName` 本集标题 (有剧集信息时才有); `position` 截图时的播放位置 (毫秒); `logo` 番剧标题 logo 的相对地址 (拉得到才有); `icon` 应用图标的相对地址。
-- 注意: 需要播放页在前台且画面在屏幕上。后台会话回「电视上没有打开播放器，无法截图」; 电视休眠或切到别的应用回「电视当前没有显示播放画面…」; 设备读不到硬解画面时回 `ok=false`、`unreadable=true`、message「这台设备截不到视频画面」。电视只留最近一张, 再截一张或过 10 分钟后旧 id 的图取不到。截图时最多等 3 秒拉 logo。
+- 注意: 需要播放页在前台且画面在屏幕上。后台会话回「电视上没有打开播放器，无法截图」; 电视休眠或切到别的应用回「电视当前没有显示播放画面…」; 设备读不到硬解画面时回 `ok=false`、`unreadable=true`、message「这台设备无法截取视频画面」。电视只留最近一张, 再截一张或过 10 分钟后旧 id 的图取不到。截图时最多等 3 秒拉 logo。
 
 ### GET api/player/screenshot/{id}/{layer}.png
 取某次截图的某一层图片。
@@ -322,7 +322,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 列这部番在 TMDB 上各种语言的全部标题 logo, 供水印挑选。
 - 参数: 无
 - 返回: `ok`; `logos` 数组, 每项 `path` (TMDB 文件路径)、`lang` (语言, 可能没有)、`aspect` (宽高比)、`thumb` (w500 缩略图的相对地址)、`src` (依次为原图、w500 两个相对地址, 都是 `api/img?u=...` 经电视转发)。
-- 注意: 本进程没查过这部番的 TMDB 条目时要先搜, 最多等 15 秒; 拿不到回 `ok=false`、message「没能从 TMDB 拿到这部番的 logo」。
+- 注意: 本进程没查过这部番的 TMDB 条目时要先搜, 最多等 15 秒; 拿不到回 `ok=false`、message「无法从 TMDB 获取这部作品的 logo」。
 
 ### GET api/player/screenshot/icon.png
 应用图标 (水印选应用名时用)。
@@ -396,7 +396,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 删除这部番名下添加的一个分享。
 - 参数: `drive` (必填) 网盘 id; `id` (必填) 分享 id (来自 `GET api/player/shares` 的 `shares[]`)
 - 返回: 返回 ok/message
-- 注意: 删除后让该网盘的「我添加的分享」数据源重查。网盘 id 不认识回「没有这个网盘，请刷新」。
+- 注意: 删除后让该网盘的「我添加的分享」数据源重查。网盘 id 不认识回「找不到这个网盘，请刷新」。
 
 ### POST api/player/shares/play
 把最近打开过的分享里的某个视频当作当前这一集在电视上播放。
@@ -408,7 +408,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 某个网盘里给这部番已指定的文件夹、文件与字幕, 以及搜索用的名字。
 - 参数: `drive` (必填) 网盘 id (来自 `GET api/player` 的 `drives[].id`, `pick` 为 true 的才能搜或列目录)
 - 返回: `ok`、`message`; `name` 网盘名; `loggedIn`; `canSearch` (false 时只能用 `api/player/drive/list` 一层层列); `local` (是否本地文件夹而非网盘); `keyword` 建议的搜索词; `names` 这部番的搜索名数组; `folders` 已指定的文件夹 (`fid`、`name`); `files` 已指定的文件 (`fid`、`name`、`meta` 如「当作第 3 集」); `canAttach` 电视正在播的是不是这个网盘的视频 (是才能挂字幕); `subtitles` 已给正在播的视频挂上的字幕 (`fid`、`name`)。
-- 注意: 本组接口 `drive` 不认识或为空时一律回「没有这个网盘，请刷新」; 网盘未登录或登录失效时 (需要登录的操作) 回「X没登录或登录已失效，请在「数据源」页登录」。没登录时本接口仍回 ok, 列表为空。
+- 注意: 本组接口 `drive` 不认识或为空时一律回「找不到这个网盘，请刷新」; 网盘未登录或登录失效时 (需要登录的操作) 回「X未登录或登录已失效，请在「数据源」页登录」。没登录时本接口仍回 ok, 列表为空。
 
 ### GET api/player/drive/search
 在网盘里按名字搜文件夹、视频与字幕文件。
@@ -455,7 +455,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 ## 搜索、播放记录、收藏与时间表
 
 这一章用来在电视上找番、开播: 搜番 (结果就是电视搜索页上那份列表)、按播放记录接着看、读在看 / 想看收藏和本周新番时间表。典型顺序: `POST api/search` 提交 → 每秒轮询一次 `GET api/search/results` (带上次的 `v`), 等到 `pending=false`、`refreshing=false` → 拿 `items[].id` 调 `POST api/search/play` 开播, 或 `POST api/search/open` 打开详情页。播放记录、收藏、时间表返回的 `id` 也是 Bangumi 条目 id, 同样可以传给这两个接口。
-标了「会让电视换页面」的接口会让电视跳转, 同时收起电视上的动作面板和二维码弹窗。如果 Izuko 不在前台, 而且已开启并授权「切到电视前台」(`POST api/settings/front`), 会顺带切到前台。`api/search`、`api/search/play`、`api/search/open`、`api/history/open`、`api/history/play` 在 Izuko 界面已退出但进程还在时: 已开启并授权就先拉起界面 (最多等 10 秒), 否则返回 ok=false, message 为「Izuko 已退出，无法从手机打开…」。
+标了「会让电视换页面」的接口会让电视跳转, 同时收起电视上的动作面板和二维码弹窗。如果 Animated 不在前台, 而且已开启并授权「切到电视前台」(`POST api/settings/front`), 会顺带切到前台。`api/search`、`api/search/play`、`api/search/open`、`api/history/open`、`api/history/play` 在 Animated 界面已退出但进程还在时: 已开启并授权就先拉起界面 (最多等 10 秒), 否则返回 ok=false, message 为「Animated 已退出，无法从手机打开…」。
 列表项里的 `cover` / `imgs` 是封面候选地址数组, 按顺序尝试: 第一项是相对控制台根地址的 `api/img?u=…` (经电视转发, 见「页面与通用」), 后面是直连地址。`blur=true` 表示电视的 NSFW 设置要求模糊显示; NSFW 设为隐藏的条目不会出现在列表里。
 
 ### POST api/search
@@ -500,7 +500,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 让电视回到搜索页 (会让电视换页面)。
 - 参数: 无。
 - 返回 ok/message。
-- 注意: 已经在搜索页时直接返回 ok=true「电视已经在搜索页了」。原来的搜索页还在返回栈里时, 电视退回到它, 等于替用户按返回; 上面叠着的页面会退出, 播放器转入后台。结果和翻到的位置都还在, message 为「电视已回到刚才的搜索页」。搜索页已经关了时, 用最后一份结果的查询从第一页重新搜。都没有时返回 ok=false「没有可以恢复的搜索，重新搜一次吧」。
+- 注意: 已经在搜索页时直接返回 ok=true「电视已经在搜索页了」。原来的搜索页还在返回栈里时, 电视退回到它, 等于替用户按返回; 上面叠着的页面会退出, 播放器转入后台。结果和翻到的位置都还在, message 为「电视已回到刚才的搜索页」。搜索页已经关了时, 用最后一份结果的查询从第一页重新搜。都没有时返回 ok=false「没有可以恢复的搜索，请重新搜索」。
 
 ### POST api/search/play
 让电视直接播放某部番 (会让电视换页面)。
@@ -530,7 +530,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 按播放记录接着看某部番 (会让电视换页面)。
 - 参数: `id`, 必填, 条目 id (要在 `api/history` 的列表里)。
 - 返回: `ok`、`message`; 开始播放时多一个 `player: true`。
-- 注意: 那一集没看完就从上次的位置接着播; 看完了就播下一集。没有能接着播的下一集时改为打开详情页 (ok=true, 不带 `player`)。电视正在播这部番时就在当前播放器里换集。不在列表里时返回 ok=false「播放记录里找不到这部番，刷新一下再试」; 其他失败: 「无效的条目」、「电视还没准备好」。
+- 注意: 那一集没看完就从上次的位置接着播; 看完了就播下一集。没有能接着播的下一集时改为打开详情页 (ok=true, 不带 `player`)。电视正在播这部番时就在当前播放器里换集。不在列表里时返回 ok=false「没有找到这部作品的播放记录，请刷新后重试」; 其他失败: 「无效的条目」、「电视还没准备好」。
 
 ### POST api/history/delete
 删除一部或几部番的播放记录。
@@ -555,12 +555,12 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 给某部番挑几集缓存到电视上，以及查看、暂停、继续、删除、播放电视上已有的缓存。`subject` 是 Bangumi 条目 id，可取自其它章节返回的条目 id 或本章 `api/caches` 的 `groups[].id`；`episode` 是剧集 id，取自 `GET api/cache` 的 `episodes[].id`。
 手动缓存：`GET api/cache?subject=` 取剧集 → `GET api/cache/candidates?subject=&episode=` 反复调用，直到 `loading` 为 false → `POST api/cache/pick` 提交 `groups[].items[].id` → 再轮询 `GET api/cache` 看这一集的 `status` / `progress` / `error`。
 自动缓存：`POST api/cache/auto` 提交若干集 id，用 `GET api/cache` 的 `batch` 看进度。已有缓存用 `api/caches` 返回的 `cid` 定位：它是这一份缓存完整身份（资源 + 条目 + 剧集）编成的令牌，以 `~` 开头，原样回传即可（含 `-` `_` 等符号，提交前按 UTF-8 做 URL 编码）。
-BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btStarting` / `tvBackground` 会说明原因。下文引用的 message 是中文界面的原文，文案跟随应用语言。
+BT 资源只在电视上 Animated 在前台时才开始下载，返回里的 `btStarting` / `tvBackground` 会说明原因。下文引用的 message 是中文界面的原文，文案跟随应用语言。
 
 ### GET api/cache
 读取一部番的剧集列表、每集的缓存状态，以及正在进行的自动缓存批次的进度。
 - 参数: `subject` 条目 id（必填，整数）。
-- 返回: `title` 番名；`episodes[]`：`id` 剧集 id，`label` 集号加集名，`sp` 为 true 表示特别篇，`watched` 表示已标记看过，`status` 取值为 `cached` / `caching` / `none`，`size` 是大小文字（如 "1.2 GB"），缓存中时还有 `progress`（0~100 的整数）和 `progressText`（不足 1% 时带一位小数），`pack` 为 true 表示已缓存的合集覆盖这一集（可用 `api/cache/pack`），`error` 是这一集最近一次失败的原因。 `packTitle` 是合集资源标题；`btStarting` 表示 BT 服务正在启动，`tvBackground` 表示电视上没打开 Izuko；`autoHint` 说明自动缓存会沿用哪个来源；`free` / `freeLabel` 是新缓存所在盘的剩余空间。 `batch` 只在最近一批自动缓存属于这个条目时出现，包含 `running`、`done`、`total`、`created`（这一批已建好的缓存数）、`current`（正在处理的集）、`failures[]`（"集标签：原因" 文字）。正在挑资源时还有 `sourcesDone` / `sourcesTotal`、`waited`（这一集已等的毫秒数）和 `waitLimit`（上限 120000 毫秒）。批次结束后，`batch` 仍保留，`running` 为 false。
+- 返回: `title` 番名；`episodes[]`：`id` 剧集 id，`label` 集号加集名，`sp` 为 true 表示特别篇，`watched` 表示已标记看过，`status` 取值为 `cached` / `caching` / `none`，`size` 是大小文字（如 "1.2 GB"），缓存中时还有 `progress`（0~100 的整数）和 `progressText`（不足 1% 时带一位小数），`pack` 为 true 表示已缓存的合集覆盖这一集（可用 `api/cache/pack`），`error` 是这一集最近一次失败的原因。 `packTitle` 是合集资源标题；`btStarting` 表示 BT 服务正在启动，`tvBackground` 表示电视上没打开 Animated；`autoHint` 说明自动缓存会沿用哪个来源；`free` / `freeLabel` 是新缓存所在盘的剩余空间。 `batch` 只在最近一批自动缓存属于这个条目时出现，包含 `running`、`done`、`total`、`created`（这一批已建好的缓存数）、`current`（正在处理的集）、`failures[]`（"集标签：原因" 文字）。正在挑资源时还有 `sourcesDone` / `sourcesTotal`、`waited`（这一集已等的毫秒数）和 `waitLimit`（上限 120000 毫秒）。批次结束后，`batch` 仍保留，`running` 为 false。
 - 注意: 读取条目最长约 15 秒，读取缓存状态最长约 5 秒。超时会返回 ok=false（"读取剧集失败，请重试" / "读取缓存状态超时，请重试"），重试即可。调用本接口会预先启动 BT 服务，约 1~1.5 分钟没人调用后释放。网页上每 2 秒轮询一次。
 
 ### GET api/cache/candidates
@@ -573,13 +573,13 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 用候选列表里的一条资源开始缓存这一集。
 - 参数: `subject` 条目 id（必填）；`episode` 剧集 id（必填）；`id` 资源 id（必填，取 candidates 的 `groups[].items[].id`）。
 - 返回: 返回 ok/message。成功时 message 为 "已开始缓存「…」"；资源是合集时会提示其它集可以直接用合集缓存。
-- 注意: 要求当前打开的选资源会话正是这条目的这一集，否则返回 "列表已过期，请重新打开这一集"。"这个资源已不在列表里，请刷新"、"这个资源现在不能选"（`blocked`）、"这个资源不支持缓存，换一个试试"（没有能存放它的存储）都表示要换一条资源。 成功后选资源会话随即关闭。真正建立缓存在后台进行，BT 资源要先下载种子信息，失败原因会写到 `GET api/cache` 这一集的 `error`。本接口不检查这一集是否已经缓存，也不改数据源偏好。
+- 注意: 要求当前打开的选资源会话正是这条目的这一集，否则返回 "列表已过期，请重新打开这一集"。"这个资源已不在列表里，请刷新"、"这个资源现在不能选"（`blocked`）、"此资源不支持缓存，请换一个"（没有能存放它的存储）都表示要换一条资源。 成功后选资源会话随即关闭。真正建立缓存在后台进行，BT 资源要先下载种子信息，失败原因会写到 `GET api/cache` 这一集的 `error`。本接口不检查这一集是否已经缓存，也不改数据源偏好。
 
 ### POST api/cache/pack
 用已缓存的合集缓存这一集，不用挑资源（对应 `GET api/cache` 中 `pack: true` 的集）。
 - 参数: `subject` 条目 id（必填）；`episode` 剧集 id（必填）。
 - 返回: 返回 ok/message。成功时 message 为 "已用合集开始缓存「…」"。
-- 注意: 返回 "已缓存的合集里没有这一集，请点「选资源」自己挑" 时，表示没有能覆盖这一集的合集，请改走 candidates → pick。还没播出的集不会复用合集。最长约 15 秒，超时返回 "操作超时，请重试"。
+- 注意: 返回 "已缓存的合集中没有这一集，请点「选资源」手动选择" 时，表示没有能覆盖这一集的合集，请改走 candidates → pick。还没播出的集不会复用合集。最长约 15 秒，超时返回 "操作超时，请重试"。
 
 ### POST api/cache/auto
 自动缓存所选的几集：在后台逐集挑资源并开始缓存。
@@ -608,20 +608,20 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### GET api/caches
 列出电视上的全部缓存，按番分组，同时返回剩余空间和下载速度。
 - 参数: 无。
-- 返回: 凡是数「集」的都按集数算，一集的几份算一集。`count` 是有下载的集数；`used` 是已占用空间，`pending` 是没下完的缓存还差多少；`free` / `total` / `freeLabel` 是新缓存所在盘的空间，`lowSpace` 表示剩余空间不够下完；`downloading` 是正在下载的集数，`speed` 是总速度（如 "1.2 MB/s"）。`btStarting` 表示 BT 服务正在启动，`tvBackground` 表示电视上没打开 Izuko，`bgRestricted` 表示系统限制了后台运行，BT 在后台很快会停。以上大小都是文字。 `groups[]` 含 `id`（条目 id）、`title`、`episodes`（这部有下载的集数）、`meta`（如 "已完成 3 / 5 集 · 2.1 GB"，按集数算：一集有一份下好就算下好）、`cover[]`（按顺序尝试的封面地址）、`blur` 和 `items[]`。每个 item 是一份下载，含 `cid`（这一份缓存的 id，见本章开头）、`ep`（这一份是哪部哪一集，同一集的几份相同）、`label`、`st` 状态类别、`text` 状态文字、`progress`（`run` / `paused` 时为 0~100）、`size`（"已下 / 总共" 或总大小）、`speed`、`source`（数据源名）、`watched`（如 "已看 40%"）、`pack`（合集）、`packShare`（同一合集里还有几集）和 `playing`（电视正在播这条）。`st` 取值为 `run` / `paused` / `done` / `failed` / `merging` / `loading`。`loading` 表示状态还没读出来，例如 BT 服务没连上或盘没接上，原因写在 `text`。
+- 返回: 凡是数「集」的都按集数算，一集的几份算一集。`count` 是有下载的集数；`used` 是已占用空间，`pending` 是没下完的缓存还差多少；`free` / `total` / `freeLabel` 是新缓存所在盘的空间，`lowSpace` 表示剩余空间不够下完；`downloading` 是正在下载的集数，`speed` 是总速度（如 "1.2 MB/s"）。`btStarting` 表示 BT 服务正在启动，`tvBackground` 表示电视上没打开 Animated，`bgRestricted` 表示系统限制了后台运行，BT 在后台很快会停。以上大小都是文字。 `groups[]` 含 `id`（条目 id）、`title`、`episodes`（这部有下载的集数）、`meta`（如 "已完成 3 / 5 集 · 2.1 GB"，按集数算：一集有一份下好就算下好）、`cover[]`（按顺序尝试的封面地址）、`blur` 和 `items[]`。每个 item 是一份下载，含 `cid`（这一份缓存的 id，见本章开头）、`ep`（这一份是哪部哪一集，同一集的几份相同）、`label`、`st` 状态类别、`text` 状态文字、`progress`（`run` / `paused` 时为 0~100）、`size`（"已下 / 总共" 或总大小）、`speed`、`source`（数据源名）、`watched`（如 "已看 40%"）、`pack`（合集）、`packShare`（同一合集里还有几集）和 `playing`（电视正在播这条）。`st` 取值为 `run` / `paused` / `done` / `failed` / `merging` / `loading`。`loading` 表示状态还没读出来，例如 BT 服务没连上或盘没接上，原因写在 `text`。
 - 注意: 速度按相邻两次调用之间已下载字节数的差计算，第一次调用或两次间隔超过 30 秒时没有速度。网页每 2 秒调用一次。读取超过约 8 秒时返回 "读取缓存失败，请重试"。
 
 ### POST api/caches/play
 在电视上播放这条缓存对应的那一集。
 - 参数: `id` 缓存 id（必填，取 `api/caches` 的 `cid`）。
 - 返回: 返回 ok/message，成功时另带 `player: true`，表示电视已进入播放页，之后可以用播放器相关接口。
-- 注意: 电视正在播这部番时会就地换集。电视进入这一集的播放页，选源时优先用缓存。没下完的 BT 缓存会边下边播；下载中的网页 (m3u8) 缓存还不能播，电视会从其它数据源播放，message 会说明。 Izuko 已退出但控制台还在时，如果开了「从手机打开 Izuko」并授权，会先拉起应用（最多等约 10 秒），否则返回 ok=false 并提示先在电视上打开 Izuko。"这条缓存已经不在了，请刷新" 表示 id 已失效。
+- 注意: 电视正在播这部番时会就地换集。电视进入这一集的播放页，选源时优先用缓存。没下完的 BT 缓存会边下边播；下载中的网页 (m3u8) 缓存还不能播，电视会从其它数据源播放，message 会说明。 Animated 已退出但控制台还在时，如果开了「从手机打开 Animated」并授权，会先拉起应用（最多等约 10 秒），否则返回 ok=false 并提示先在电视上打开 Animated。"这条缓存已经不在了，请刷新" 表示 id 已失效。
 
 ### POST api/caches/open
 在电视上打开这部番的详情页。
 - 参数: `subject` 条目 id（必填）。
 - 返回: 返回 ok/message。
-- 注意: Izuko 界面不在时的处理与 `api/caches/play` 相同。
+- 注意: Animated 界面不在时的处理与 `api/caches/play` 相同。
 
 ### POST api/caches/pause
 暂停缓存。可以只暂停一条，也可以一次暂停多条。
@@ -644,16 +644,16 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 
 ### POST api/caches/delete-subject
 删除一部番在电视上的缓存，不可恢复。删的是确认时列着的那几份（`ids`）里此刻还在的：确认框开着时新下好、新开始下的集不删。
-- 参数: `subject` 条目 id（必填）；`ids` 确认时列着的那几份的 `cid`，英文逗号分隔（必填，不给或都不在了时回「这部番已经没有缓存了，请刷新」）。
+- 参数: `subject` 条目 id（必填）；`ids` 确认时列着的那几份的 `cid`，英文逗号分隔（必填，不给或都不在了时回「这部作品已经没有缓存，请刷新」）。
 - 返回: 返回 ok/message，例如 "已删除 N 集缓存"；超时为 "正在删除 N 集，请稍后刷新。"，删除在后台接着办。
-- 注意: 订阅下的那几份同 `api/caches/delete`，也当场删。这部番没有缓存时返回 "这部番已经没有缓存了，请刷新"。最长等约 30 秒。和单条删除一样，会记下所用的数据源，供之后的自动缓存沿用。
+- 注意: 订阅下的那几份同 `api/caches/delete`，也当场删。这部番没有缓存时返回 "这部作品已经没有缓存，请刷新"。最长等约 30 秒。和单条删除一样，会记下所用的数据源，供之后的自动缓存沿用。
 
 ## 数据源与网盘
 
 管理电视上的数据源 (启停、排序、测试、导入导出、编辑)、数据源订阅, 以及网盘与本地媒体 (云盘登录、WebDAV 服务器、本地文件夹、媒体文件夹)。
 典型顺序: `GET api/sources` 取每个源的 `id` → `POST api/sources/enable` / `test` / `move`; 新装先 `POST api/sources/subs/add`, 轮询 `GET api/sources/subs` 到 `updating` 为 false 再看 `GET api/sources`; 网盘先 `GET api/drives` 取 `id` (即各 `api/drive/*` 的 `drive` 参数) 再登录。
 数据源改动从下一个播放会话 (下一集 / 重新进播放器) 起生效, 正在播的要立刻用新列表可调 `POST api/player/refetch`。写完立刻 `GET api/sources` 会等列表追上写入 (最多约 3 秒), 读到的就是新状态。
-`api/drive/*` 的 POST (除 `folders` 成功时) 返回与 `GET api/drives` 同形的对象 (`ok`、`message`、`drives`); 必填的 `drive` 缺失或不认识时 `ok: false`「没有这个网盘，请刷新」; 处理中出异常 (如网盘核对登录失败) 只回 `ok: false` 与「操作失败：原因」。
+`api/drive/*` 的 POST (除 `folders` 成功时) 返回与 `GET api/drives` 同形的对象 (`ok`、`message`、`drives`); 必填的 `drive` 缺失或不认识时 `ok: false`「找不到这个网盘，请刷新」; 处理中出异常 (如网盘核对登录失败) 只回 `ok: false` 与「操作失败：原因」。
 下文引用的 message 是中文界面的原文, 文案跟随应用语言。
 
 ### GET api/sources
@@ -858,7 +858,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 删除用户自己加的 WebDAV 服务器或本地文件夹 (连同账号密码与媒体文件夹; 服务器或盘上的文件不动)。
 - 参数: `drive` (必填)
 - 返回: 同 `GET api/drives`, 「已删除<名>」。
-- 注意: 订阅来的网盘拒绝「订阅来的网盘不能在这里删除」。
+- 注意: 订阅来的网盘拒绝「来自订阅的网盘不能在这里删除」。
 
 ## 设置、账号与用户
 
@@ -948,16 +948,16 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 注意: 经第三方镜像连接时，不开这一项就登录不了。开了之后，登录凭据也会经过第三方镜像。
 
 ### POST api/settings/front
-开关「从手机打开 Izuko」。开启并授权后，网页让电视换页面、或者操作播放器时，如果 Izuko 不在前台，会先把它切到前台。
+开关「从手机打开 Animated」。开启并授权后，网页让电视换页面、或者操作播放器时，如果 Animated 不在前台，会先把它切到前台。
 - 参数: `on`：传 `1` 表示开，其他值表示关。
 - 返回: `ok`、`message`、`enabled`、`granted`、`needsPermission`，后三个字段的含义同 `GET api/settings` 的 `front`。
-- 注意: `needsPermission` 为 true 时，需要在电视上授予「显示在其他应用的上层」权限。开启时如果还没授权：Izuko 在前台，会立即在电视上打开系统授权页；Izuko 在后台，则在 30 分钟内 Izuko 回到前台时打开授权页。切换用户，以及 Izuko 已退出时从手机搜索或点播，都依赖这个开关。
+- 注意: `needsPermission` 为 true 时，需要在电视上授予「显示在其他应用的上层」权限。开启时如果还没授权：Animated 在前台，会立即在电视上打开系统授权页；Animated 在后台，则在 30 分钟内 Animated 回到前台时打开授权页。切换用户，以及 Animated 已退出时从手机搜索或点播，都依赖这个开关。
 
 ### POST api/settings/keep
-开关「电视休眠或离开 Izuko 后仍保持连接」。开启后，按返回键退出 Izuko 时进程和网页控制台会保留下来，同时启动一个前台服务。
+开关「电视休眠或离开 Animated 后仍保持连接」。开启后，按返回键退出 Animated 时进程和网页控制台会保留下来，同时启动一个前台服务。
 - 参数: `on`：传 `1` 表示开，其他值表示关。
 - 返回: `ok`、`message`、`enabled`。
-- 注意: Android 12 及以上，在 Izuko 处于后台时开启，要等下次打开 Izuko 才生效，message 里会说明。
+- 注意: Android 12 及以上，在 Animated 处于后台时开启，要等下次打开 Animated 才生效，message 里会说明。
 
 ### GET api/settings/backup/export
 导出当前应用设置的备份。
@@ -1002,7 +1002,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
     - "现在经镜像连接 Bangumi…"：改用个人令牌。
     - "现在经加密直连…" 或 "这里用不了手机扫码授权…"：改用账号密码登录。
     - "这台电视打不开授权页，改用手机授权"。
-    - "这个版本没有带 Bangumi 授权凭据，登录不了"。
+    - "这个版本没有 Bangumi 授权信息，无法登录"。
 
 ### POST api/account/login/callback
 手动补救用：授权后浏览器停在一个打不开的页面时，把这个页面的地址交给电视，由电视完成登录。
@@ -1074,10 +1074,10 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 参数: `id`（必填，取 `users[].id`）。
 - 返回: 成功时返回 `ok`、`id`、`name`；失败时返回 ok/message。
 - 注意:
-  - 回应发出后约 0.5 秒，电视上的 Izuko 会以新用户身份重启，正在播放的内容会停下。
+  - 回应发出后约 0.5 秒，电视上的 Animated 会以新用户身份重启，正在播放的内容会停下。
   - 控制台服务也会随之重启，要几秒到十几秒。token 不变，端口一般也不变。
   - 之后每秒轮询 `GET api/profiles`，直到 `currentId` 等于目标 id（网页最多等 60 秒），再重新读取其他数据。
-  - Izuko 不在前台时，要先开启「从手机打开 Izuko」（`api/settings/front`）并完成授权，否则会返回 "电视上没有显示 Izuko，切换不了…"。
+  - Animated 不在前台时，要先开启「从手机打开 Animated」（`api/settings/front`）并完成授权，否则会返回 "电视上没有显示 Animated，切换不了…"。
   - 有导入正在进行时，切换会被拒绝。
 
 ### POST api/profiles/rename
@@ -1121,7 +1121,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 预览把之前留下的本地收藏合并到当前账号时，会新加哪些条目。
 - 参数: 无。
 - 返回: `ok`、`total`、`add[]`（字段同 `GET api/profiles/import`）、`skipped`。
-- 注意: 只有 `GET api/profiles` 返回了 `pendingLocal` 时才有内容，否则返回 "没有等着处理的本地收藏了"。要求已登录 Bangumi（`canMerge`）。最长约 60 秒。
+- 注意: 只有 `GET api/profiles` 返回了 `pendingLocal` 时才有内容，否则返回 "没有待处理的本地收藏"。要求已登录 Bangumi（`canMerge`）。最长约 60 秒。
 
 ### POST api/profiles/pending/merge
 把留下的本地收藏合并到当前的 Bangumi 账号。
@@ -1169,21 +1169,21 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 
 ## 维护
 
-本章管电视上的 Izuko TV 本身: 检查并安装应用更新 (或把手机 / 电脑上的安装包分块传上去装)、写故障反馈并查看处理进度、列出与下载日志、性能诊断 (设备体检 / 录制 / 方法采样)、换电视时从旧电视搬数据。
-- 更新: `POST api/update/check` → 轮询 `GET api/update` 到 `checked=true` → `POST api/update/install` → 轮询 `job`。安装时要有人在电视上用遥控器点系统确认框; 装自己的更新成功后 Izuko 进程会被系统结束, 控制台断开一会儿。
+本章管电视上的 Animated 本身: 检查并安装应用更新 (或把手机 / 电脑上的安装包分块传上去装)、写故障反馈并查看处理进度、列出与下载日志、性能诊断 (设备体检 / 录制 / 方法采样)、换电视时从旧电视搬数据。
+- 更新: `POST api/update/check` → 轮询 `GET api/update` 到 `checked=true` → `POST api/update/install` → 轮询 `job`。安装时要有人在电视上用遥控器点系统确认框; 装自己的更新成功后 Animated 进程会被系统结束, 控制台断开一会儿。
 - 反馈: 草稿按 `target` 区分, `0` = 新工单, 其它值 = 那张工单的 issue 号 (给它的补充)。新工单: `POST api/feedback/record` (`action=start` → 有人在电视上复现问题 → `action=stop`) → 可选附报告 / 照片 → `POST api/feedback/ticket`。
 - 性能诊断: `POST api/diag/record` → 轮询 `GET api/diag` 到 `status.state=idle` → `GET api/diag/report/{id}`。
 - 换电视: 在新电视上 `POST api/migrate/preview` → `POST api/migrate/start` → 轮询 `GET api/migrate/status`; 新电视自己去旧电视的 `api/migrate/export/…` 取数据。
-- `api/update/…` 处理中出异常时返回 ok=false、message「操作失败：…」; 进程刚起来还没就绪时返回「电视上的 Izuko TV 还没准备好，稍后再试」。
+- `api/update/…` 处理中出异常时返回 ok=false、message「操作失败：…」; 进程刚起来还没就绪时返回「电视上的 Animated 尚未就绪，请稍后重试」。
 
 ### GET api/update
 读「应用更新」的状态: 当前版本、检查结果、正在进行的下载 / 安装、最近上传的安装包。
 - 参数: 无。
 - 返回:
-  - `current`: 已装的版本号; `canInstall`: 有没有「安装未知应用」授权; `permPending`: 授权页在等 Izuko 回前台再打开。
+  - `current`: 已装的版本号; `canInstall`: 有没有「安装未知应用」授权; `permPending`: 授权页在等 Animated 回前台再打开。
   - `checking` / `checked`: 正在检查 / 检查过; `checkText`: 正在逐个查镜像时的进度文字 (只在检查中出现); `checkError`: 检查失败的原因。
   - `latest{name, notes[]}`: 查到的新版本; `checked=true` 而没有 `latest` 表示已是最新。
-  - `job{phase, busy, progress, text}`: 当前任务。`phase` 为 `idle`、`downloading`、`verifying`、`preparing`、`confirm` (等电视上点安装确认)、`waiting_front` (等 Izuko 回前台再弹确认)、`failed` (原因在 `text`)、`success`; `busy=true` 时不接新的安装; `progress` 是 0~1 的小数, 只在知道总量时有; `text` 是给人看的一行状态。
+  - `job{phase, busy, progress, text}`: 当前任务。`phase` 为 `idle`、`downloading`、`verifying`、`preparing`、`confirm` (等电视上点安装确认)、`waiting_front` (等 Animated 回前台再弹确认)、`failed` (原因在 `text`)、`success`; `busy=true` 时不接新的安装; `progress` 是 0~1 的小数, 只在知道总量时有; `text` 是给人看的一行状态。
   - `lines[{host, official, note}]`: 新版本的下载线路, 不止一条时才有; `official=true` 的是原地址, `note` 是上次测出的速度或没下成的原因。
   - `upload{name, size, version, otherPkg}`: 最近上传的安装包, 核对后才有 `version`, 是另一个包时才有 `otherPkg` (它的包名)。
   - `offer{name, issue}`: 工单回复里交过来的测试包; `retry{version}`: 有可以再装一次的包; `last{ok, text}`: 上次装自己的更新、重启后核对出的结果。
@@ -1198,14 +1198,14 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### POST api/update/install
 下载检查到的新版本并安装, 只装本应用自己的更新。
 - 参数: `line`, 可选, 下载线路的域名 (取 `lines[].host`), 空 = 自动 (各线路一起测速, 从最快的下, 失败换下一条); `anyway`, 可选, `1` = 没有安装授权也直接提交, 由系统询问。
-- 返回 ok/message, 立即返回; 进度看 `GET api/update` 的 `job`。没有授权且没带 `anyway=1` 时返回 `{"ok":false,"needPermission":true,"message":"要先在电视上允许 Izuko TV 安装应用"}`。
+- 返回 ok/message, 立即返回; 进度看 `GET api/update` 的 `job`。没有授权且没带 `anyway=1` 时返回 `{"ok":false,"needPermission":true,"message":"要先在电视上允许 Animated 安装应用"}`。
 - 注意: 没先查到新版本回「先检查更新」; 有任务在跑回「正在安装，请在完成后重试」; 线路不在列表里回「这条下载线路用不了了，换一条再试」。下载后核对签名, 必须与已装的一致。之后要有人在电视上点系统确认框的「安装」或「更新」。
 
 ### POST api/update/permission
-在电视上打开 Izuko TV 的「安装未知应用」授权页。
+在电视上打开 Animated 的「安装未知应用」授权页。
 - 参数: 无。
-- 返回 ok/message。已经授权时 ok=true「已经允许了」; Izuko 不在前台又叫不回来时 ok=true, 等它回到前台再打开 (`permPending=true`); 这台电视打不开授权页时 ok=false, 这时各安装接口带 `anyway=1` 直接装。
-- 注意: 要有人在电视上把 Izuko TV 的「允许」打开。
+- 返回 ok/message。已经授权时 ok=true「已经允许了」; Animated 不在前台又叫不回来时 ok=true, 等它回到前台再打开 (`permPending=true`); 这台电视打不开授权页时 ok=false, 这时各安装接口带 `anyway=1` 直接装。
+- 注意: 要有人在电视上把 Animated 的「允许」打开。
 
 ### POST api/update/upload/start
 开始上传一个安装包 (APK)。
@@ -1222,20 +1222,20 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### POST api/update/upload/finish
 收齐后核对安装包, 开始安装。
 - 参数: `id`, 必填; `force`, 可选, `1` = 跳过下面的确认。
-- 返回: 核对通过返回 ok=true, 安装在后台进行 (看 `job`)。装的是另一个 Izuko TV 包、或版本比已装的旧, 且没带 `force=1` 时返回 `{"ok":false,"ask":true,"message":"…确定要装吗？"}`, 问过用户后带 `force=1` 再调一次。核对不过返回 ok=false 和原因 (同时记进 `job`)。
+- 返回: 核对通过返回 ok=true, 安装在后台进行 (看 `job`)。装的是另一个 Animated 包、或版本比已装的旧, 且没带 `force=1` 时返回 `{"ok":false,"ask":true,"message":"…确定要装吗？"}`, 问过用户后带 `force=1` 再调一次。核对不过返回 ok=false 和原因 (同时记进 `job`)。
 - 注意: 只收本项目的包 (包名以 `io.github.grahamzen.anime` 开头); 装自己的更新时签名必须与已装的一致。没传完回「文件没有传完整，请重试」。核对是同步做的, 要等几秒。同样要有人在电视上点安装确认。
 
 ### POST api/update/retry
 把上次没装成的包 (上传的或测试包, 例如电视上点了取消) 再装一次, 不用重新上传。
 - 参数: `anyway`, 可选, 同 `api/update/install`。
 - 返回 ok/message, 安装在后台进行。
-- 注意: 只在 `GET api/update` 有 `retry` 字段时可用; 包已经不在时回「刚才上传的安装包已经不在了，请重新选择文件」。
+- 注意: 只在 `GET api/update` 有 `retry` 字段时可用; 包已经不在时回「刚才上传的安装包已不存在，请重新选择文件」。
 
 ### POST api/update/install-offer
 下载并安装工单回复里维护者给的测试包 (先用 `POST api/feedback/install` 交过来)。
 - 参数: `anyway`, 可选, 同 `api/update/install`。
 - 返回 ok/message, 立即返回; 进度看 `job`。
-- 注意: 没有交过来的测试包回「测试包已经不在了，回到「反馈」页再点一次「装到电视」」。装另一个包或比现在旧的版本都不先问, 直接交给系统 (系统拒装时原因写进 `job`)。
+- 注意: 没有交过来的测试包回「测试包已不存在，请回到「反馈」页重新点「装到电视」」。装另一个包或比现在旧的版本都不先问, 直接交给系统 (系统拒装时原因写进 `job`)。
 
 ### GET api/feedback
 读「反馈」页的全部状态: 工单服务开没开、草稿与附件、可附的性能报告、提交过的反馈与回复。
@@ -1252,7 +1252,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 记录日志: 开始、结束、放弃, 或去掉录好的那段 (日志按录制期间截)。
 - 参数: `target`, 可选, 缺省 0; `action`, 必填, `start` / `stop` / `cancel` / `remove`。`stop` 与 `cancel` 作用于正在录的那段, 不看 `target`。
 - 返回 ok/message。`action` 不认识时 ok=false、message 为空。
-- 注意: 工单服务没开放时回「故障反馈还没开放」; 别的 target 正在录时 `start` 回「另一条反馈正在记录日志，请先结束」。`start` 会丢掉这份草稿之前录好的那段和附上的「刚才的日志」。最长 5 分钟 (`limits.recordMs`), 到点自动结束。录制期间要有人在电视上把问题复现一遍。
+- 注意: 工单服务没开放时回「故障反馈尚未开放」; 别的 target 正在录时 `start` 回「另一条反馈正在记录日志，请先结束」。`start` 会丢掉这份草稿之前录好的那段和附上的「刚才的日志」。最长 5 分钟 (`limits.recordMs`), 到点自动结束。录制期间要有人在电视上把问题复现一遍。
 
 ### POST api/feedback/lead
 设置日志从录制开始前几分钟截起。
@@ -1297,7 +1297,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 提交新的故障工单, 附件取 target 0 的草稿。
 - 参数: `summary`, 必填, 一句话说明问题, 4 ~ 80 字; `description`, 必填, 怎么操作会出问题、看到了什么, 5 ~ 4000 字。
 - 返回: 成功时 `{"ok":true,"issue":<工单号>,"message":"已提交，工单 #N。附件正在上传。"}`; 失败时返回 ok/message。
-- 注意: 会在维护者的工单服务里真的开一张工单, 日志 (`log.gz`, 应用日志前面带着此刻的订阅记录: 整机与当前用户档各一行 JSON) 和照片随后在后台上传 (看 `items[].pending` / `uploading`), 不要为了试接口提交。草稿 0 必须有日志 (刚才的日志或录好的那段), 否则回「提交新反馈需要日志…」; 还在录时回「正在记录日志，请先点「结束」」。最多等 30 秒。其它常见失败: 「无法连接反馈服务，请检查电视的网络后重试」、「提交过于频繁，请稍后重试」、「还有 N 条反馈正在处理，处理完成后才能提交新的」、「这台电视暂时不能提交故障反馈」、「故障反馈还没开放」。
+- 注意: 会在维护者的工单服务里真的开一张工单, 日志 (`log.gz`, 应用日志前面带着此刻的订阅记录: 整机与当前用户档各一行 JSON) 和照片随后在后台上传 (看 `items[].pending` / `uploading`), 不要为了试接口提交。草稿 0 必须有日志 (刚才的日志或录好的那段), 否则回「提交新反馈需要日志…」; 还在录时回「正在记录日志，请先点「结束」」。最多等 30 秒。其它常见失败: 「无法连接反馈服务，请检查电视的网络后重试」、「提交过于频繁，请稍后重试」、「还有 N 条反馈正在处理，处理完成后才能提交新的」、「这台电视暂时不能提交故障反馈」、「故障反馈尚未开放」。
 
 ### POST api/feedback/reply
 给一张工单补充文字和附件, 附件取 target = issue 号的那份草稿。
@@ -1357,13 +1357,13 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 跑一次设备体检, 跑完才返回。
 - 参数: 无。
 - 返回: `{"ok":true,"report":{…}}`, 整份报告 (同时存进报告列表); 不能体检时返回 ok/message。
-- 注意: 电视上 Izuko 还没打开界面、或正在录制时不能体检。
+- 注意: 电视上 Animated 还没打开界面、或正在录制时不能体检。
 
 ### POST api/diag/record
 开始一段性能录制; 录制期间要有人在电视上照常操作要测的界面。
 - 参数: `seconds`, 必填, 5 ~ 120 秒, 超出按边界算。
 - 返回 ok/message, 立即返回。
-- 注意: 到时间后自动分析并存成报告, 轮询 `GET api/diag` 等 `status.state` 回到 `idle` 再看 `reports`。失败原因: 「电视上的 Izuko 还没打开界面」、「正在录制中」、「电视当前没有显示 Izuko，切回 Izuko 再录制」, `seconds` 不是数字时回「无效的时长」。
+- 注意: 到时间后自动分析并存成报告, 轮询 `GET api/diag` 等 `status.state` 回到 `idle` 再看 `reports`。失败原因: 「电视上的 Animated 还没有打开界面」、「正在录制中」、「电视当前没有显示 Animated，切回 Animated 再录制」, `seconds` 不是数字时回「无效的时长」。
 
 ### POST api/diag/stop
 提前结束手动录制, 已录到的照样分析。
@@ -1380,7 +1380,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 开始方法采样 (Android 采样式方法跟踪), 看主线程卡在哪段代码。
 - 参数: `seconds`, 可选, 3 ~ 30 秒, 缺省 10; `us`, 可选, 采样间隔 (微秒), 500 ~ 10000, 缺省 1000。超出都按边界算。
 - 返回 ok/message; 进度看 `GET api/diag` 的 `trace`。
-- 注意: 同一时间只采一份, 正在采时回「正在采样」; 界面没打开时回「电视上的 Izuko 还没打开界面」。每次覆盖上一份结果。采样本身很重, 结果里的耗时不可信, 只用来看卡在哪。
+- 注意: 同一时间只采一份, 正在采时回「正在采样」; 界面没打开时回「电视上的 Animated 还没有打开界面」。每次覆盖上一份结果。采样本身很重, 结果里的耗时不可信, 只用来看卡在哪。
 
 ### GET api/diag/trace/file
 下载上一次方法采样的结果。
@@ -1419,13 +1419,13 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 新电视一侧: 连上旧电视取清单, 给出搬运前的说明。
 - 参数: `url`, 必填, 旧电视控制台的完整地址 (`http://IP:端口/<token>/`), 夹在别的文字里也行, 取其中第一个地址。
 - 返回: `{ok, profiles[{name, detail}], notes[]}`, `detail` 说明每个用户怎么搬, `notes` 是给人看的几条说明; 失败时返回 ok/message。
-- 注意: 同步请求旧电视 (连接超时 5 秒)。常见失败: 「请粘贴旧电视控制台的完整地址」、「这是这台电视自己的地址…」、「连不上旧电视…」、「这个地址打不开，可能旧电视控制台的地址变了…」(旧电视回 404)、「旧电视上的 Izuko 没有换电视功能…」(旧电视回 405)、「旧电视上的 Izuko 比这台新…」。
+- 注意: 同步请求旧电视 (连接超时 5 秒)。常见失败: 「请粘贴旧电视控制台的完整地址」、「这是这台电视自己的地址…」、「连不上旧电视…」、「这个地址打不开，可能旧电视控制台的地址变了…」(旧电视回 404)、「旧电视上的 Animated 没有换电视功能…」(旧电视回 405)、「旧电视上的 Animated 比这台新…」。
 
 ### POST api/migrate/start
 新电视一侧: 开始从旧电视搬数据, 在后台进行。
 - 参数: `url`, 必填, 同 `api/migrate/preview`。
-- 返回 ok/message, 成功时 message 为「开始搬了」; 进度看 `GET api/migrate/status`。
-- 注意: 会改这台电视的数据: 设置换成旧电视的, 数据源与订阅两边合并, 旧电视的用户作为新用户加进来 (这台还没人用过时, 旧电视的 1 号用户直接放进这台的 1 号), 然后应用自动重启。数据目录里的文件 (见 `export/shared` 的 `files`) 先暂存, 重启时换上, 用户的文件按这台的用户编号改名。旧电视上的数据不动, 缓存的视频不搬。先全部下载完才写入, 下载阶段失败或停止时这台电视什么都没改。Izuko 必须能叫到电视前台, 否则回「电视上没有显示 Izuko。先在电视上打开 Izuko 再试」; 正在搬时回「正在搬，搬完再试」, 正在导入收藏时回「正在导入收藏，导完再搬」。
+- 返回 ok/message, 成功时 message 为「已开始迁移」; 进度看 `GET api/migrate/status`。
+- 注意: 会改这台电视的数据: 设置换成旧电视的, 数据源与订阅两边合并, 旧电视的用户作为新用户加进来 (这台还没人用过时, 旧电视的 1 号用户直接放进这台的 1 号), 然后应用自动重启。数据目录里的文件 (见 `export/shared` 的 `files`) 先暂存, 重启时换上, 用户的文件按这台的用户编号改名。旧电视上的数据不动, 缓存的视频不搬。先全部下载完才写入, 下载阶段失败或停止时这台电视什么都没改。Animated 必须能叫到电视前台, 否则回「电视上没有显示 Animated。先在电视上打开 Animated 再试」; 正在搬时回「正在迁移，请在完成后重试」, 正在导入收藏时回「正在导入收藏，请在完成后迁移」。
 
 ### GET api/migrate/status
 新电视一侧: 读搬运进度。
@@ -1436,7 +1436,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### POST api/migrate/cancel
 新电视一侧: 停下正在下载的搬运。
 - 参数: 无。
-- 返回 ok/message: 「已停止，这台电视上什么都没改」, 或 ok=false「现在停不了」(没在搬, 或已经开始写入)。
+- 返回 ok/message: 「已停止，这台电视上没有任何更改」, 或 ok=false「现在无法停止」(没在搬, 或已经开始写入)。
 
 ## 调试接口 (只有 debug 包)
 
