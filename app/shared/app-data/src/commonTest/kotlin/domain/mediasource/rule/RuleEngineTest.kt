@@ -42,7 +42,7 @@ class RuleEngineTest {
     private fun engine(config: RuleConfig, site: FakeSite) = RuleEngine(config, site)
 
     @Test
-    fun `Cycani public catalog opens the website by line and ordinal instead of internal ID`() = runTest {
+    fun `Registered rule catalog opens the website by line and ordinal instead of internal ID`() = runTest {
         val base = "https://www.cycani.org"
         val site = FakeSite(
             mapOf(

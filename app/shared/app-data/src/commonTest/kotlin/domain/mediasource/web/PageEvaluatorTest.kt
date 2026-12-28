@@ -137,7 +137,7 @@ class PageEvaluatorTest {
         val verdict = evaluateSearch(
             "<html><body>Forbidden</body></html>",
             status = 403,
-            url = "https://www.cycani.org/search.html?wd=frieren",
+            url = "https://example.com/search.html?wd=frieren",
         )
         val blocked = assertIs<PageVerdict.Blocked>(verdict)
         assertEquals(BlockReason.Captcha(WebCaptchaKind.Unknown), blocked.reason)

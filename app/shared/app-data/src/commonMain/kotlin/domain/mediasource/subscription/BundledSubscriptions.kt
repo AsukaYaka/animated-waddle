@@ -30,7 +30,9 @@ object BundledSubscriptions {
 
     private const val ANIMATED_URL = "https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/animated.json"
 
-    val urls: List<String> = listOf(SOURCES_URL, ANIMATED_URL)
+    private const val RULES_URL = "https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/cycani.json"
+
+    val urls: List<String> = listOf(SOURCES_URL, ANIMATED_URL, RULES_URL)
 
     /** 上游默认带、这里不再默认给的订阅: Animeko 的在线源订阅 (要的话用户自己加). 挑过的几个已放进 [SOURCES_URL]. */
     val retiredUrls: List<String> = listOf("https://sub.creamycake.org/v1/css1.json")

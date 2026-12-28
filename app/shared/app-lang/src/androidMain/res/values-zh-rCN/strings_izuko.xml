@@ -3216,10 +3216,8 @@
     <string name="ci_token_auto_resume">保存后本窗口自动关闭并继续下载</string>
     <string name="ci_token_manual_on_tv">在电视上输入</string>
     <string name="ci_token_back_to_qr">返回扫码填写</string>
-    <string name="tv_cycani_login">次元城登录</string>
-    <string name="tv_cycani_hint">请在 www.cycani.org 勾选「保持登录」。这台电视的各个用户共用网站登录状态。</string>
     <string name="tv_site_login_title">%1$s 登录</string>
-    <string name="tv_site_login_hint">请在 %1$s 登录。这台电视的各个用户共用网站登录状态。</string>
+    <string name="tv_site_login_hint">请在 %1$s 勾选「保持登录」后登录。这台电视的各个用户共用网站登录状态。</string>
     <string name="tv_site_login_paused">暂停，等待登录</string>
     <string name="tv_site_login_signed_in">已登录</string>
     <string name="tv_site_login_unavailable">无法确认</string>

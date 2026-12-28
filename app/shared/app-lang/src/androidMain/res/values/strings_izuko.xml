@@ -3263,10 +3263,8 @@
     <string name="ci_token_auto_resume">The dialog closes and download resumes once saved</string>
     <string name="ci_token_manual_on_tv">Enter on this TV</string>
     <string name="ci_token_back_to_qr">Back to QR code</string>
-    <string name="tv_cycani_login">Cycani sign-in</string>
-    <string name="tv_cycani_hint">Sign in on www.cycani.org and select Stay signed in. This TV shares the session across profiles.</string>
     <string name="tv_site_login_title">%1$s sign-in</string>
-    <string name="tv_site_login_hint">Sign in at %1$s. All profiles on this TV share the website session.</string>
+    <string name="tv_site_login_hint">Sign in at %1$s and choose Stay signed in if available. All profiles on this TV share the website session.</string>
     <string name="tv_site_login_paused">Paused until sign-in</string>
     <string name="tv_site_login_signed_in">Signed in</string>
     <string name="tv_site_login_unavailable">Cannot verify</string>

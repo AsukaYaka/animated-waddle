@@ -14,9 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.tv_cycani_hint
-import me.him188.ani.app.ui.lang.tv_cycani_login
 import me.him188.ani.datasources.api.source.MediaSource
 import org.jetbrains.compose.resources.StringResource
 
@@ -76,9 +73,7 @@ object SiteLogins {
             host = "www.cycani.org",
             loginPath = "/login",
             profilePath = "/user",
-            profileTitle = "个人主页 - 次元城动画",
-            title = Lang.tv_cycani_login,
-            hint = Lang.tv_cycani_hint,
+            profileTitle = "\u4e2a\u4eba\u4e3b\u9875 - \u6b21\u5143\u57ce\u52a8\u753b",
         ),
     ).also { sites ->
         require(sites.distinctBy { it.id }.size == sites.size)

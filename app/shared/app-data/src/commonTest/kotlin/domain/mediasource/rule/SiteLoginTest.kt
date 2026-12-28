@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
 class SiteLoginTest {
-    private val cycani = requireNotNull(SiteLogins.forBaseUrl("https://www.cycani.org"))
+    private val site = requireNotNull(SiteLogins.forBaseUrl("https://www.cycani.org"))
 
     @Test
     fun independentSitesKeepSeparateLoginState() = runTest {
@@ -49,9 +49,9 @@ class SiteLoginTest {
 
     @Test
     fun matchingUsesTheRegisteredOriginOnly() {
-        assertEquals("cycani", cycani.id)
-        assertEquals(cycani, SiteLogins.forBaseUrl("https://WWW.CYCANI.ORG/"))
-        assertEquals(cycani, SiteLogins.forBaseUrl("https://www.cycani.org/"))
+        assertEquals("cycani", site.id)
+        assertEquals(site, SiteLogins.forBaseUrl("https://WWW.CYCANI.ORG/"))
+        assertEquals(site, SiteLogins.forBaseUrl("https://www.cycani.org/"))
         for (url in listOf("https://www.cycani.org.example", "https://www.cycani.org@other.example", "https://example.com", "http://www.cycani.org")) {
             assertEquals(null, SiteLogins.forBaseUrl(url))
         }
@@ -59,16 +59,16 @@ class SiteLoginTest {
 
     @Test
     fun onlyProtectedProfileConfirmsLogin() {
-        val title = "个人主页 - 次元城动画"
+        val title = "\u4e2a\u4eba\u4e3b\u9875 - \u6b21\u5143\u57ce\u52a8\u753b"
         val origin = "https://www.cycani.org"
-        assertTrue(cycani.trusted("$origin/login?redirect=%2Fuser"))
-        assertEquals(SiteLoginState.SignedOut, cycani.classify("$origin/login?redirect=%2Fuser", title))
-        assertEquals(SiteLoginState.Unchecked, cycani.classify("$origin/user", "正在确认登录状态"))
-        assertEquals(SiteLoginState.Unchecked, cycani.classify("$origin/user/settings", title))
-        assertEquals(SiteLoginState.Ready, cycani.classify("$origin/user/?tab=1#info", title))
+        assertTrue(site.trusted("$origin/login?redirect=%2Fuser"))
+        assertEquals(SiteLoginState.SignedOut, site.classify("$origin/login?redirect=%2Fuser", title))
+        assertEquals(SiteLoginState.Unchecked, site.classify("$origin/user", "正在确认登录状态"))
+        assertEquals(SiteLoginState.Unchecked, site.classify("$origin/user/settings", title))
+        assertEquals(SiteLoginState.Ready, site.classify("$origin/user/?tab=1#info", title))
         for (url in listOf(null, "http://www.cycani.org/user", "$origin.example/user", "$origin@example.org/user", "file:///user")) {
-            assertFalse(cycani.trusted(url))
-            assertEquals(SiteLoginState.Unchecked, cycani.classify(url, title))
+            assertFalse(site.trusted(url))
+            assertEquals(SiteLoginState.Unchecked, site.classify(url, title))
         }
     }
 
@@ -118,7 +118,7 @@ class SiteLoginTest {
             baseUrl = "https://www.cycani.org/",
         )
         try {
-            assertTrue(SiteLogins.forSource(source) === cycani)
+            assertTrue(SiteLogins.forSource(source) === site)
             assertFalse(source.supportsBrowsing)
             assertTrue(source.searchSubjects("example").isEmpty())
             assertFailsWith<MediaResolutionException> {

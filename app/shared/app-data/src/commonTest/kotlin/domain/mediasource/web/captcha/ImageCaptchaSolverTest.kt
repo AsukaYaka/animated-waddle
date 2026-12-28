@@ -53,7 +53,7 @@ class ImageCaptchaSolverTest {
     }
 
     @Test
-    fun `MacCMS solver accepts unknown captcha for Cycani`() {
+    fun `MacCMS solver accepts unknown captcha for known host`() {
         val solver = MacCmsImageCaptchaSolver(ImageCaptchaRecognizer { "1234" })
 
         assertTrue(

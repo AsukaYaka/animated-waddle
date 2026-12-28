@@ -3,22 +3,6 @@
 本仓库 Animated 基于 [GrahamZen/izuko-tv](https://github.com/GrahamZen/izuko-tv)，源自 [open-ani/animeko](https://github.com/open-ani/animeko)。应用及上游衍生部分按 AGPL-3.0 发布。独立辅助脚本中的 MITNC-1.1 标识见[许可范围](docs/contributing/license-map.md)。
 本文档记录 fork 与上游的全部差异及其原因,供 rebase 上游时逐条核对。**每次 rebase 或新增改动后请更新本文档。**
 
-### Animated 1.0.4
-
-- 首页保留项目介绍、预览与文档导航。使用方法与常见问题归入 `docs/guide/`，构建步骤归入 `docs/contributing/building.md`，版本改动和升级提示见 [1.0.4 发布说明](docs/releases/v1.0.4.md)。
-
-### 规则源网站登录
-
-- `SiteLogins` 集中登记网站，`AndroidSiteLogins` 使用与播放相同的 WebView 存储，另开窗口确认受保护的页面和标题。次元城沿用 `cycani` 的验证记录。接入同类网站见[规则源网站登录](docs/contributing/code/media/site-login.md)。
-- 登录状态与手动开关分开。仅保存曾通过验证的布尔值，冷启动后需要重新验证。登录失效会停止搜索、浏览和播放解析，网络失败时下次使用再试。电视 WebView 的网站会话由同一应用内的各个用户共享，手机控制台只显示状态。
-- Android TV Actions 覆盖登录判断、登录过期、网络错误、取消、未登录时拦截搜索和已保存的剧集，以及原有的播放登录错误处理。
-
-### Animated 1.0.4-beta.2
-
-- `BundledSubscriptions` 增加 Animated-subs 的 `dist/v1/animated.json`，沿用逐地址的一次性升级标记。独立的次元城订阅使用与 AniBaka 导入相同的 RuleEngine，`JsonEpisodes.urlTemplate` 新增 `{episodeIndex}` 表示原始线路内从 1 开始的序号，保留官网登录流程。
-- `ThrottledSourceLoadControl` 调用 `OnlineRebufferPolicy`。普通 HTTP 点播在相邻卡顿间隔不超过 90 秒时从第二次起等待 5、10、20、30 秒的媒体数据，保留加载字节上限。TV 缓冲提示建议换源。网盘限速策略保持独立。
-- Android TV Actions 增加播放器、规则源、AniBaka 导入与订阅、JSON API 引擎回归测试。
-
 ## 一、架构总览
 
 TV 适配已经做成**独立于其他平台的构建目标**,三层隔离:
@@ -290,7 +274,8 @@ ambiguous),CI 与文档都必须写全变体名。
 | `app-data .../media/probe/MediaStreamProbe.kt` | 只取几十 KB 估出视频地址的分辨率 / 编码 / 码率 (mp4 读 moov; HLS 读列表、抽分片大小、分片头解 SPS) |
 | `app-data .../mediasource/profile/SourceProfiles.kt` + `player/extension/SourceProfileExtension.kt` | 数据源画像: 播放时记开播用时、分辨率、码率、插播广告、规则源走没走 WebView、失败, 给出建议层级; 规则源大多要 WebView 时选源降一级。钩子: `ChainedMediaResolver` 记地址一行、`RuleMediaSource` 记 WebView 一行、`MediaSourceManager.mediaSourceTiersFlow` 一行、`EpisodeViewModel` 扩展列表一行、`CommonKoinModule` 启动加载一行、`SettingsRepository` 的 `readText` / `writeText`; 控制台显示与深度测试在 ui-tv `RemoteSourceProfiles` (`RemoteSources` 列表两行 + 路由一行, `RemoteControlPage` 拼接与 rowHtml / 点击各一行) |
 | `app-data .../mediasource/subscription/SubscriptionRenames.kt` | 订阅更新保留用户的修改: 认出改了名的源原地更新; 顺序只在设置「订阅更新时恢复订阅里的顺序」(`MediaSelectorSettings.restoreSubscriptionOrder`) 打开时恢复。钩子: `MediaSourceSubscriptionUpdater` 的对比一行与 `restoreOrder` 参数 (`CommonKoinModule` 传设置), 电视设置页「订阅」一项, 控制台订阅卡片 (`RemoteSubscriptions` `api/sources/subs/restore-order`) |
-| `app-data .../mediasource/subscription/BundledSubscriptions.kt` | 自带订阅 (网盘协议与挑过的几个在线源) 与不再默认给的上游订阅 (Animeko 在线源): 新装的默认订阅、已装的启动时对齐一次 (钩子: `MediaSourceSubscriptionsSaveData.Default` 一行、`CommonKoinModule` 启动处一行) |
+| `app-data .../mediasource/subscription/BundledSubscriptions.kt` | 自带订阅 (网盘协议、挑过的在线源与需网站登录的规则源订阅) 与不再默认给的上游订阅 (Animeko 在线源): 新装的默认订阅、已装的启动时对齐一次，每个地址只补一次且用户删除后不加回 (钩子: `MediaSourceSubscriptionsSaveData.Default` 一行、`CommonKoinModule` 启动处一行) |
+| `app-data .../mediasource/rule/SiteLogin.kt` + `AndroidSiteLogins.kt` + ui-tv `SiteLoginDialog.kt` | 规则源网站登录: `SiteLogins` 按 HTTPS 域名登记可信站点，登录状态按站点隔离并与手动开关分开；`AndroidSiteLogins` 用与播放相同的 WebView 存储另开窗口核对个人页与标题，验证记录只存布尔值、冷启动后重新验证；未验证通过时暂停该站搜索、浏览与播放解析 (`RuleMediaSource`、`MediaFetcher`、tv 设置 `TvSettingsEntriesSources` 与 Web 控制台 `RemoteSources`/`RemoteControlPage` 各几行钩子)；`JsonEpisodes.urlTemplate` 支持 `{episodeIndex}` (线路内从 1 开始的集号) |
 | `app-data schemas/.../22.json` | 数据库迁移 (种子按集存文件选择) |
 
 ### CI
@@ -386,6 +371,7 @@ ambiguous),CI 与文档都必须写全变体名。
 | `GetSubjectRecommendationFlowUseCase.kt` | 过滤服务器注入的广告条目 |
 | `SubjectCollectionRepository.kt` `MediaListFilters.kt` `LabelFirstRawTitleParser.kt` (+测试) + ChineseConverter | 中文条目名/别名匹配、标题解析 |
 | `BaseJellyfinMediaSource.kt` | Jellyfin 外挂字幕流 |
+| `ThrottledSourceLoadControl.kt` `OnlineRebufferPolicy` | 普通 HTTP 点播在相邻卡顿间隔不超过 90 秒时从第二次起等待 5、10、20、30 秒的媒体数据并提示换源 (保留加载字节上限；网盘限速策略独立) |
 | `AniTorrentService.kt` `TorrentServiceConnectionManager.kt` | 种子服务修复/诊断 |
 
 ## 七、Rebase 工作流

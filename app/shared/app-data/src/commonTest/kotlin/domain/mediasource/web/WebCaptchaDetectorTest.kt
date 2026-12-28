@@ -55,7 +55,7 @@ class WebCaptchaDetectorTest {
         assertEquals(
             WebCaptchaKind.Unknown,
             WebCaptchaDetector.detect(
-                "https://www.cycani.org/search.html?wd=test",
+                "https://example.com/search.html?wd=test",
                 """
                 <!DOCTYPE html>
                 <html>
