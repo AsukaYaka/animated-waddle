@@ -76,8 +76,7 @@ esac
 
 unset BANGUMI_OAUTH_CLIENT_SECRET BANGUMI_OAUTH_RELAY_CLIENT_SECRET
 
-bash scripts/gradle-lock.sh "$build_task" \
-      -Pani.android.legacy=true \
+bash scripts/build-tv-variant.sh "${ANI_ANDROID_VARIANT:-legacy}" "$build_task" \
       -Pkotlin.compiler.execution.strategy=in-process \
       "${version_args[@]}" \
       --stacktrace \

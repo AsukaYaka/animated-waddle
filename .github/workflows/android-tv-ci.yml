@@ -17,7 +17,11 @@ permissions:
 
 jobs:
   build:
-    name: Build Android TV test APKs
+    name: Build ${{ matrix.variant }} Android TV test APKs
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.build_release) && '["legacy","regular"]' || '["legacy"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -39,6 +43,7 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - uses: ./.github/actions/android6-native
+        if: matrix.variant == 'legacy'
       - name: Install dandanplay bundle dependency
         if: env.DANDANPLAY_ENABLED == 'true'
         run: /usr/bin/python3 -m pip install --quiet --disable-pip-version-check --break-system-packages cryptography
@@ -70,6 +75,7 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
+          ANI_ANDROID_VARIANT: ${{ matrix.variant }}
           DANDANPLAY_APP_ID: ${{ env.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_ID || '' }}
           DANDANPLAY_APP_SECRET: ${{ env.DANDANPLAY_ENABLED == 'true' && secrets.DANDANPLAY_APP_SECRET || '' }}
           ANDROID6_TEST_KEYSTORE_BASE64: ${{ env.ANDROID_TV_BUILD_VARIANT == 'release' && secrets.ANDROID6_TEST_KEYSTORE_BASE64 || '' }}
@@ -90,12 +96,17 @@ jobs:
         run: |
           set -euo pipefail
           out="app/android/build/outputs/apk/defaultTv/$ANDROID_TV_BUILD_VARIANT"
-          bash scripts/verify-tv-apks.sh "$out" "$ANDROID_TV_BUILD_VARIANT" 23 ci
-          python3 torrent/anitorrent/native/android6compat/build.py --verify-apks "$out"
+          if [[ "${{ matrix.variant }}" == legacy ]]; then
+            bash scripts/verify-tv-apks.sh "$out" "$ANDROID_TV_BUILD_VARIANT" 23 ci
+            python3 torrent/anitorrent/native/android6compat/build.py --verify-apks "$out"
+          else
+            bash scripts/verify-tv-apks.sh "$out" "$ANDROID_TV_BUILD_VARIANT" 27 ci
+          fi
       - name: Clean up signing configuration
         if: always()
         run: rm -f local.properties "$RUNNER_TEMP/animated-android-tv-test-signing.p12"
       - name: Prepare per-ABI artifact folders
+        if: matrix.variant == 'legacy'
         run: |
           set -euo pipefail
           variant='${{ env.ANDROID_TV_BUILD_VARIANT }}'
@@ -114,24 +125,28 @@ jobs:
           ls -R "$root"
       # 每个 ABI 单独上传一个 artifact (zip 内只有一个 APK), 与应用内 CiUpdateChecker 的按架构选包、解包唯一 APK 逻辑对应。
       - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'legacy'
         with:
           name: animated-${{ env.ANDROID_TV_BUILD_VARIANT }}-${{ steps.version.outputs.version }}-legacy-arm64-v8a
           path: build/android-tv-artifacts/arm64-v8a/*.apk
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'legacy'
         with:
           name: animated-${{ env.ANDROID_TV_BUILD_VARIANT }}-${{ steps.version.outputs.version }}-legacy-armeabi-v7a
           path: build/android-tv-artifacts/armeabi-v7a/*.apk
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'legacy'
         with:
           name: animated-${{ env.ANDROID_TV_BUILD_VARIANT }}-${{ steps.version.outputs.version }}-legacy-x86_64
           path: build/android-tv-artifacts/x86_64/*.apk
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'legacy'
         with:
           name: animated-${{ env.ANDROID_TV_BUILD_VARIANT }}-${{ steps.version.outputs.version }}-legacy-universal
           path: build/android-tv-artifacts/universal/*.apk

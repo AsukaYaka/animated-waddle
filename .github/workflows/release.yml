@@ -73,11 +73,7 @@ jobs:
       matrix:
         include:
           - variant: regular
-            legacy_flag: ''
-            label: regular
           - variant: legacy
-            legacy_flag: '-Pani.android.legacy=true'
-            label: legacy
     steps:
       - uses: actions/checkout@v4
         with:
@@ -153,7 +149,7 @@ jobs:
           JSON
       - name: Build release APKs
         run: |
-          bash scripts/gradle-lock.sh :app:android:assembleDefaultTvRelease ${{ matrix.legacy_flag }} -Pversion.name=${{ needs.version.outputs.version }} -Pandroid.version.code=${{ needs.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
+          bash scripts/build-tv-variant.sh "${{ matrix.variant }}" :app:android:assembleDefaultTvRelease -Pversion.name=${{ needs.version.outputs.version }} -Pandroid.version.code=${{ needs.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
       - name: Verify dandanplay configuration
         if: env.DANDANPLAY_ENABLED == 'true'
         run: /usr/bin/python3 scripts/dandanplay-ci.py verify app/android/build/outputs/apk/defaultTv/release

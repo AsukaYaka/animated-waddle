@@ -6,6 +6,8 @@
 
 每次推送和手动触发都会运行 [Android TV CI](../../.github/workflows/android-tv-ci.yml)。主分支默认构建并上传四份独立 ZIP（`armeabi-v7a`、`arm64-v8a`、`x86_64`、`universal`），使用 CI 测试签名与独立包名 `io.github.asukayaka.animated.tv.ci`。其他分支或手动取消 `build_release` 会得到 `animated-debug-*`，默认包名带 `.debug2`，使用运行器的调试签名。CI 包在应用内的「CI 测试版」通道里只接收主分支推送后成功运行的 `animated-release-*`。
 
+主分支签名 CI 同时验证常规包（API 27）和兼容包（API 23），仅上传兼容包供测试版更新。CI 和发布共用 `scripts/build-tv-variant.sh`。常规包使用一个 Gradle worker，依次打包各架构。若 `packageDefaultTvRelease` 输出后三分钟仍未进入 `assembleDefaultTvRelease`，Actions 会记录磁盘、内存、GC 和打包相关线程摘要。
+
 预发布和正式发布只在 Actions 里手动运行 [Animated Release](../../.github/workflows/release.yml)（`workflow_dispatch`）：选择 `prerelease` 并填 `X.Y.Z-beta.N`，或选择 `stable` 并填 `X.Y.Z`。版本必须高于同通道已发布版本，`stable` 不要求高于尚未发布的 beta。预发布创建 GitHub pre-release，不更新 `latest`；正式版更新 `latest`。发布工作流先跑主机回归测试，再构建常规包与 Android 6 兼容包，共八个 APK。
 
 | 用途 | Actions 配置 |
