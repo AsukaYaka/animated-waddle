@@ -175,8 +175,7 @@ android {
         buildConfig = true
     }
     compileOptions {
-        // 只在兼容包上开: minSdk 低于 26 时系统里没有 java.time (kotlinx-datetime 等在用), 需要 D8 回填.
-        // 这是模块级设置, 开了就是所有用户一起换成回填实现, 所以正式包坚决不开. 见 buildLegacyAndroidApp.
+        // API 23 需要回填 java.time 等 API。
         isCoreLibraryDesugaringEnabled = buildLegacyAndroidApp
     }
 }

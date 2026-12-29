@@ -40,7 +40,7 @@
 
 在手机上打开电视的 [Web 控制台](#快捷操作面板)，进入「数据源 → 订阅」。粘贴可信的订阅地址，点「添加」，更新完成后在「数据源 → 列表」查看各个源。想在当前剧集中使用新源，可在控制台的播放器里点「重新搜索（含新数据源）」，或退出播放页重新进入。
 
-- [Animated-subs 默认补充源](https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/animated.json) 和可选规则源订阅随新装或升级各添加一次。原订阅会保留，手动删除后不会自动加回，可用此链接重新添加。需要网站登录的规则源添加后请按[数据源登录](#数据源登录)完成验证。
+- [Animated-subs 默认补充源](https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/animated.json)和[网站登录规则源](https://raw.githubusercontent.com/AsukaYaka/Animated-subs/dist/v1/cycani.json)是两份独立订阅。应用在安装或升级时各添加一次，保留已有订阅。手动删除后，请复制对应的链接重新添加。需要网站登录的规则源请按[数据源登录](#数据源登录)完成验证。
 - [ani-subs 完整网页源](https://github.com/creamycake-anime/ani-subs) 可按需添加，地址为 `https://sub.creamycake.org/v1/css1.json`。列表与默认补充源可能有重叠。
 
 ### 数据源登录

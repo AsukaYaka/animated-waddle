@@ -16,7 +16,7 @@
         xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      只对兼容包 (-Pani.android.legacy=true, minSdk 23) 有意义, 正式包 minSdk 27 时这行不起任何作用.
+      Animated 的最低 Android 版本为 API 23。
       anitorrent-native 的 aar 声明 minSdk 26, 但实测其 .so 的未定义符号里最高只到 API 24
       (getifaddrs / if_nametoindex / __read_chk), 26 只是当年跟 animeko 的 minSdk 对齐抄的.
       JetBrains Compose 的 adaptive / navigation Android 包装 AAR 只带空 classes.jar, 实际实现由

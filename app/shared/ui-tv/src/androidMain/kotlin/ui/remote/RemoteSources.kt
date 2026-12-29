@@ -189,10 +189,13 @@ internal object RemoteSources {
                     put("description", instance.source.info.description)
                     put("kind", kindLabel(instance.source.kind))
                     val login = SiteLogins.forSource(instance.source)
-                    val paused = login != null && login.state.value != SiteLoginState.Ready
-                    if (paused) put("loginHost", login?.host)
-                    put("loginRequired", paused)
-                    put("enabled", instance.isEnabled && !paused)
+                    val status = login?.state?.value
+                    if (login != null) {
+                        put("loginHost", login.host)
+                        put("loginState", status?.name)
+                    }
+                    put("loginRequired", status == SiteLoginState.SignedOut)
+                    put("enabled", instance.isEnabled)
                     // 来自订阅: 值是订阅地址 (找不到订阅记录时为空串); 不是订阅来的为 null
                     val subscriptionUrl = subscriptionId?.let { id -> subs.find { it.subscriptionId == id }?.url.orEmpty() }
                     put("subscription", subscriptionUrl)

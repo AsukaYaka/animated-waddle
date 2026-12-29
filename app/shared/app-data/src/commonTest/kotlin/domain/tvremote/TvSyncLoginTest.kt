@@ -20,10 +20,11 @@ class TvSyncLoginTest {
     /** 一台设备上的登录; 生成的令牌写成「给谁的」 */
     private class Device(var status: TvLoginStatus, val name: String, var account: String = "", var canGive: Boolean = true, var canTake: Boolean = true) :
         TvSyncLoginAccount {
+        var accountId = ""
         var works = true
         var token: String? = null
 
-        override suspend fun side() = TvLoginSide(status, account, "Animated · $name", canGive, canTake)
+        override suspend fun side() = TvLoginSide(status, account, "Animated · $name", canGive, canTake, accountId)
         override suspend fun issue(tokenName: String): String? = "$account for $tokenName".takeIf { works }
         override suspend fun signIn(token: String): Boolean {
             if (!works) return false
@@ -31,6 +32,20 @@ class TvSyncLoginTest {
             status = TvLoginStatus.SIGNED_IN
             account = token.substringBefore(" for ")
             return true
+        }
+    }
+
+    @Test
+    fun changedAccountRequiresFreshSelectionInEitherDirection() = runTest {
+        for (toPeer in listOf(true, false)) {
+            val giver = signedIn.apply { accountId = "first" }
+            val receiver = signedOut
+            val pair = if (toPeer) Pair(giver, receiver) else Pair(receiver, giver)
+            val offer = pair.offer()!!
+            giver.accountId = "second"
+            assertFalse(pair.logins.signIn(listOf(offer)))
+            assertNull(receiver.token)
+            assertTrue(pair.logins.offers.value.isEmpty())
         }
     }
 

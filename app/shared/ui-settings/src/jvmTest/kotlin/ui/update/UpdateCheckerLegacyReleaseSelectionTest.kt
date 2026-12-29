@@ -25,17 +25,24 @@ class UpdateCheckerLegacyReleaseSelectionTest {
     )
 
     @Test
-    fun `modern devices do not select an Android 6 only test release`() {
-        assertNull(
-            selectUsableRelease(
-                releases = listOf(release),
-                currentVersion = "1.0.0",
-                releaseClass = ReleaseClass.ALPHA,
-                assetPrefix = "animated",
-                abis = listOf("arm64-v8a"),
-                isNewer = { candidate, current -> candidate > current },
-            ),
-        )
+    fun allAndroidVersionsReceiveLegacyOnlyUpdates() {
+        for (version in listOf("1.0.6-beta.1", "1.0.6")) {
+            val published = GitHubRelease(
+                tagName = "v$version",
+                prerelease = '-' in version,
+                assets = releaseApkAssets(version),
+            )
+            val selected = selectUsableRelease(
+                releases = listOf(published), currentVersion = "1.0.5-tv",
+                releaseClass = if (published.prerelease) ReleaseClass.BETA else ReleaseClass.STABLE,
+                assetPrefix = "animated", abis = listOf("arm64-v8a"),
+                isNewer = ::isAppVersionNewer,
+            )
+            assertEquals(
+                listOf("animated-$version-legacy-arm64-v8a.apk", "animated-$version-legacy-universal.apk"),
+                selected?.second?.map { it.name },
+            )
+        }
     }
 
     @Test
@@ -118,9 +125,9 @@ class UpdateCheckerLegacyReleaseSelectionTest {
     }
 
     @Test
-    fun `release assets cover all four architectures in both families`() {
+    fun `release assets cover all four architectures in the compatibility build`() {
         val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "universal")
-        assertEquals(abis + abis.map { "legacy-$it" }, RELEASE_APK_SUFFIXES)
+        assertEquals(abis.map { "legacy-$it" }, RELEASE_APK_SUFFIXES)
         val legacy = releaseApkAssets("1.0.4").pickInstallableApks(listOf("x86_64"), legacy = true)
         assertEquals(2, legacy.size)
         assertTrue(legacy.first().name.endsWith("-legacy-x86_64.apk"))

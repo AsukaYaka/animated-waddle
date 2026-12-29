@@ -70,7 +70,7 @@ class TvSyncLogins(
         try {
             for (offer in offers) {
                 val ok = try {
-                    if (offer.toPeer) giveTo(offer.root) else takeFrom(offer.root)
+                    applyOffer(offer)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -92,21 +92,24 @@ class TvSyncLogins(
         return signedIn
     }
 
-    /** 用这台的账号登录 [root] 那台 */
-    private suspend fun giveTo(root: String): Boolean {
+    /** 保存之前两端都可能切换用户。只执行界面确认过的那一项。 */
+    private suspend fun applyOffer(offer: TvLoginOffer): Boolean {
+        val root = offer.root
         val peer = send(root, TvLoginRequest(TvLoginRequest.STATE))?.side ?: return false
-        if (peer.status == TvLoginStatus.SIGNED_IN) return true
-        if (peer.status == TvLoginStatus.LOCAL || peer.tokenName.isBlank()) return false
-        val token = account().issue(peer.tokenName) ?: return false
-        return send(root, TvLoginRequest(TvLoginRequest.GIVE, token = token), LOGIN_TIMEOUT)?.ok == true
-    }
-
-    /** 用 [root] 那台的账号登录这台 */
-    private suspend fun takeFrom(root: String): Boolean {
         val here = account().side()
-        if (here.status == TvLoginStatus.SIGNED_IN) return true
+        if (tvLoginOffer(root, here, peer) != offer) {
+            forget(root)
+            // 目标已自行登录，保留它的账号。
+            return (if (offer.toPeer) peer else here).status == TvLoginStatus.SIGNED_IN
+        }
+        if (offer.toPeer) {
+            if (peer.tokenName.isBlank()) return false
+            val token = account().issue(peer.tokenName) ?: return false
+            return send(root, TvLoginRequest(TvLoginRequest.GIVE, token = token), LOGIN_TIMEOUT)?.ok == true
+        }
+        if (here.tokenName.isBlank()) return false
         val answer = send(root, TvLoginRequest(TvLoginRequest.TAKE, tokenName = here.tokenName), LOGIN_TIMEOUT)
-        return answer?.ok == true && account().signIn(answer.token)
+        return answer?.ok == true && account().side() == here && account().signIn(answer.token)
     }
 
     private suspend fun send(root: String, request: TvLoginRequest, timeout: Duration = ASK_TIMEOUT): TvLoginResponse? =

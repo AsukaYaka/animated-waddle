@@ -25,6 +25,15 @@ class RemoteControlPageSourcesTabTest {
     )
 
     @Test
+    fun siteLoginHintsDistinguishPendingAndUnavailable() {
+        assertContains(page, "s.loginState === 'Unchecked'")
+        assertContains(page, "s.loginState === 'Unavailable'")
+        val keys = REMOTE_I18N_TABLE.map { it.zh }
+        assertContains(keys, "无法确认 {0} 的登录状态，请检查网络后重试")
+        assertContains(keys, "将在使用时验证 {0} 的登录状态")
+    }
+
+    @Test
     fun `tab bar has five tabs with sources before settings`() {
         val tabs = Regex("""<button data-tab="(\w+)">""").findAll(page).map { it.groupValues[1] }.toList()
         assertEquals(listOf("search", "player", "cache", "sources", "settings"), tabs)

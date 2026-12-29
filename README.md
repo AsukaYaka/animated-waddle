@@ -45,14 +45,17 @@
 
 ## 下载安装
 
-在[最新正式版](https://github.com/AsukaYaka/animated-waddle/releases/latest)的 **Assets** 中下载 APK。电视、盒子、安卓手机和平板共用同一套安装包。**不清楚设备架构时，按 Android 版本选下表的通用包即可。**
+[正式版下载](https://github.com/AsukaYaka/animated-waddle/releases/latest) · [预发布版下载](https://github.com/AsukaYaka/animated-waddle/releases)
 
-| 设备的 Android 版本 | 通用包 | 32 位 ARM | 64 位 ARM |
+Animated 从 1.0.6-beta.1 起仅提供 Android 6.0 及以上系统通用的 `legacy` 兼容包。需要常规包请前往[上游 Izuko TV](https://github.com/GrahamZen/izuko-tv/releases/latest)。两个应用单独安装，数据独立。
+
+在发布页的 Assets 中按**系统架构**选择文件名带以下后缀的 APK。64 位芯片也可能运行 32 位系统。不确定时选通用包。
+
+| 通用包 | 32 位 ARM | 64 位 ARM | x86_64 |
 |:---|:---|:---|:---|
-| 6.0–8.0 | `legacy-universal.apk` | `legacy-armeabi-v7a.apk` | `legacy-arm64-v8a.apk` |
-| 8.1 及以上 | `universal.apk` | `armeabi-v7a.apk` | `arm64-v8a.apk` |
+| `legacy-universal.apk` | `legacy-armeabi-v7a.apk` | `legacy-arm64-v8a.apk` | `legacy-x86_64.apk` |
 
-表中列的是文件名后缀。Android 8.1 及以上选文件名里不带 `legacy` 的包。x86_64 设备也有对应的分包。下载后可用 U 盘或厂商的投送工具把 APK 传到电视上，再用文件管理器打开安装。
+Android 8.1 及以上系统的旧版 Animated 可能检查不到兼容包。使用 1.0.4 至 1.0.5 正式版或预发布版的用户可手动下载新版覆盖安装一次。1.0.3 及旧签名用户请先阅读迁移说明。
 
 ### 更新与迁移
 

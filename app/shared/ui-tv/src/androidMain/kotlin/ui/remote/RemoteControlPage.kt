@@ -5539,6 +5539,9 @@ private val SOURCES_SCRIPT = """
     if (fromSub) b += '<button data-act="copy" class="ic">' + I.copy + T('复制为本地源') + '</button>';
     if (s.exportable) b += '<button data-act="export" class="ic">' + I.share + T('导出') + '</button>';
     if (!fromSub) b += '<button data-act="delete" class="src-danger ic">' + I.trash + T('删除') + '</button>';
+    var loginHint = s.loginRequired ? T('请在电视的「设置 → 数据源管理」登录 {0}', s.loginHost) :
+      s.loginState === 'Unavailable' ? T('无法确认 {0} 的登录状态，请检查网络后重试', s.loginHost) :
+      s.loginState === 'Unchecked' ? T('将在使用时验证 {0} 的登录状态', s.loginHost) : '';
     return '<div class="src-item' + (s.enabled ? '' : ' off') + (picking && picked[s.id] ? ' picked' : '') +
       '" data-i="' + i + '" data-id="' + esc(s.id) + '">' +
       '<div class="src-top">' +
@@ -5546,7 +5549,7 @@ private val SOURCES_SCRIPT = """
       '<label class="src-sw"><input type="checkbox" data-act="enable"' + (s.enabled ? ' checked' : '') + (s.loginRequired ? ' disabled' : '') + '></label>' +
       window.srcIcon(s.id, s.name) +
       '<div class="src-name"><span class="t">' + esc(s.name) + '</span><small>' + tier + tags + '</small></div>' + ord + '</div>' +
-      (s.loginRequired ? '<div class="src-desc">' + esc(T('请在电视的「设置 → 数据源管理」登录 {0}', s.loginHost)) + '</div>' : '') +
+      (loginHint ? '<div class="src-desc">' + esc(loginHint) + '</div>' : '') +
       (s.description ? '<div class="src-desc">' + esc(s.description) + '</div>' : '') +
       channelTiersHtml(s) +
       (window.srcProfileHtml ? window.srcProfileHtml(s) : '') +

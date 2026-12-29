@@ -104,7 +104,6 @@ internal fun ghfastUrl(gitHubUrl: String) = "https://ghfast.top/$gitHubUrl"
 
 /** 镜像回落时拿不到资源列表, 按 release.yml 的命名规则合成; 不存在的那个下载时 404, 下载器接着试下一个. */
 internal val RELEASE_APK_SUFFIXES = listOf(
-    "arm64-v8a", "armeabi-v7a", "x86_64", "universal",
     "legacy-arm64-v8a", "legacy-armeabi-v7a", "legacy-x86_64", "legacy-universal",
 )
 
@@ -129,7 +128,7 @@ internal fun isUpdateCandidate(
  * 同一提交可先后发布多个 Beta 与正式版，按版本号倒序选取可安装的最高版本。
  *
  * @param abis 设备的完整 ABI 列表, 见 [pickInstallableApks]; `null` = 非 Android, 不按 ABI 挑
- * @param legacy 低于正式包 minSdk 的设备只能装兼容包, 见 [LEGACY_APK_MARKER]
+ * @param legacy Animated 在所有 Android 版本上都选兼容包, 见 [LEGACY_APK_MARKER]
  * @param ios iPad 上只认 IPA (`<前缀>-….ipa`), 没有 IPA 的版本不算: 安卓包在 iPad 上装不了, 提示了也没有东西可装
  */
 internal fun selectUsableRelease(
@@ -138,7 +137,7 @@ internal fun selectUsableRelease(
     releaseClass: ReleaseClass,
     assetPrefix: String,
     abis: List<String>?,
-    legacy: Boolean = false,
+    legacy: Boolean = true,
     ios: Boolean = false,
     isNewer: (candidate: String, current: String) -> Boolean,
     onSkip: (GitHubRelease) -> Unit = {},
@@ -186,12 +185,6 @@ private const val UNIVERSAL_APK_MARKER = "universal"
  * 与正式包只差这一段, 架构段完全同名, 所以按 ABI 挑包之前必须先按这个标记把两族分开.
  */
 private const val LEGACY_APK_MARKER = "-legacy-"
-
-/**
- * 正式包的 minSdk (gradle.properties 的 `android.min.sdk`). 低于它的设备只能装兼容包
- * (`-Pani.android.legacy=true` 构建, minSdk 23), 装正式包会 `INSTALL_FAILED_OLDER_SDK`.
- */
-internal const val NORMAL_APK_MIN_SDK = 27
 
 /**
  * 该资产是否是 [abi] 的包. release 资产名形如 `<前缀>-<版本>-<架构>.apk`
@@ -322,7 +315,7 @@ class UpdateChecker(
             releaseClass = releaseClass,
             assetPrefix = currentAniBuildConfig.updateAssetPrefix,
             abis = android?.supportedAbis,
-            legacy = android?.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false,
+            legacy = true,
             ios = currentPlatform() is Platform.Ios,
             isNewer = ::isNewerThan,
             onSkip = { logger.info { "Release ${it.tagName} has no package installable on this device, skipping" } },
@@ -580,13 +573,13 @@ class UpdateChecker(
      * 见 [Platform.Android.supportedAbis] —— 只看首选 ABI 时 x86 的电视模拟器会被当成 arm64 设备.
      * 非 Android 平台不筛；Android 架构列表为空时只用 universal。
      *
-     * 低于正式包 minSdk 的设备 (Android 6.0–8.0) 只能装 `-legacy-` 兼容包, 见 [LEGACY_APK_MARKER].
+     * Animated 在所有 Android 版本上都选 `-legacy-` 兼容包, 见 [LEGACY_APK_MARKER].
      */
     private fun List<GitHubAsset>.pickInstallableApks(): List<GitHubAsset> {
         val android = currentPlatform() as? Platform.Android ?: return this
         return pickInstallableApks(
             abis = android.supportedAbis,
-            legacy = android.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false,
+            legacy = true,
         )
     }
 

@@ -97,9 +97,8 @@ internal fun TouchTvSyncPage(chosen: Set<TvSyncItem>?, onChange: (Set<TvSyncItem
     val statuses by sync.devices.collectAsState()
     val scope = rememberCoroutineScope()
     val login = rememberTvSyncLoginOption()
-    var loginTicked by remember { mutableStateOf(false) }
-    // 登上了、帮不上了: 下次再有这一行时是没勾的
-    if (login == null) loginTicked = false
+    // 勾选只对当前设备、方向与账号组合生效。
+    var loginTicked by remember(login?.offers) { mutableStateOf(false) }
     if (chosen == null) return
     TouchTvSyncContent(
         chosen = chosen,
@@ -118,7 +117,14 @@ internal fun TouchTvSyncPage(chosen: Set<TvSyncItem>?, onChange: (Set<TvSyncItem
         onToggleLogin = { loginTicked = !loginTicked },
         onToggle = { item -> onChange(if (item in chosen) chosen - item else chosen + item) },
         onConflicts = onConflicts,
-        onSave = { if (login != null && loginTicked) sync.chooseAndSignIn(chosen, login.offers) else scope.launch { sync.choose(chosen) } },
+        onSave = {
+            if (login != null && loginTicked) {
+                loginTicked = false
+                sync.chooseAndSignIn(chosen, login.offers)
+            } else {
+                scope.launch { sync.choose(chosen) }
+            }
+        },
     )
 }
 

@@ -4,7 +4,7 @@
 
 ## 和 Animeko 有什么区别？
 
-Animated 基于 Izuko TV，针对 Android 电视、盒子、手机和平板设计。电视端以遥控器为主，手机浏览器可以管理订阅和遥控播放。Android 6.0–8.0 设备可使用兼容包。
+Animated 基于 Izuko TV，针对 Android 电视、盒子、手机和平板设计。电视端以遥控器为主，手机浏览器可以管理订阅和遥控播放。本仓库只构建 Android 6.0 及以上兼容包。需要常规包请前往[上游 Izuko TV](https://github.com/GrahamZen/izuko-tv/releases/latest)。
 
 | 功能 | Animated 的处理方式 |
 |---|---|

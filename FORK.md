@@ -193,8 +193,7 @@ ambiguous),CI 与文档都必须写全变体名。
 
 ### Android 6 兼容包 (API 23)
 
-常规包 minSdk 27。请先按[兼容库文档](torrent/anitorrent/native/android6compat/README.md)生成 API 23 原生库。`bash scripts/gradle-lock.sh assembleDefaultTvRelease -Pani.android.legacy=true` 单独构建的
-兼容包 minSdk 23 (Android 6.0), 不会改变正式包的字节码 (core library desugaring 只在兼容包开启)。
+Animated 的 CI、预发布和正式发布统一构建 API 23 兼容包，开启 core library desugaring。请先按[兼容库文档](torrent/anitorrent/native/android6compat/README.md)生成 API 23 原生库。常规包见[上游 Izuko TV](https://github.com/GrahamZen/izuko-tv/releases/latest)。
 
 - **选源状态**：`MediaFetcher` 在打开数据源和收集分页结果时统一处理错误，保留验证提示与限流重试状态。
 - **文件替换**：`SystemPath.moveTo` 在 JVM 缺少 NIO 原子移动时使用 `File.renameTo`。跨盘迁移由调用方先在目标卷准备临时文件，重命名失败保留原文件。
@@ -202,11 +201,11 @@ ambiguous),CI 与文档都必须写全变体名。
   信任库没有它, 且 API 24 才支持 `network_security_config`. 兼容包在 API 23 上用 `LegacyTrust`
   (utils/ktor-client) 在系统根之外补 ISRG Root X1/X2 与 SSL.com 2022 根, 覆盖 Ktor、直接创建的
   OkHttpClient 和 `HttpsURLConnection`; Ktor 的勾子在 `createDefaultHttpClient` 里。
-  WebView 用系统 WebView 自己的根证书库, 不在覆盖范围内。
+  WebView 的 API 23 根证书兼容由 `LegacyWebViewTrust` 处理。
 - **ONNX Runtime**: Android 依赖锁在 1.20.0 (1.21 起 AAR minSdk 24), 桌面仍用 1.22.0.
 - **BT**: API 27 以下继续走进程内引擎 (见 `supportsTorrentServiceProcess`), 后台保活较弱。
 - **Android 6 选源与 BT 修复**: `ChineseConverter` 在 API 23 走纯 Kotlin 字表 `ChineseSimplifier`（`android.icu` 仅在 API 24+ 的独立 `IcuTransliteratorProvider` 中引用），避免 `NoClassDefFoundError` 卡死选源；`0.2.0-izuko8-android6.2` 为四种 ABI 生成兼容库，提供 `getifaddrs`、`freeifaddrs`、`__pwrite_chk`。CI 核验两份 BT 库的动态依赖及最终 APK；`ManualBrowseState`/`MediaFetcher`/`SourceSelectionExtension` 对非取消 `Throwable` 做了兜底防止单源异常静默卡死。
-- **兼容包**: `LEGACY_ANDROID_MIN_SDK` 决定兼容包下限与自动更新选包规则。
+- **兼容包**: `LEGACY_ANDROID_MIN_SDK` 决定系统版本下限，应用更新统一选择 `-legacy-` 包。
 - **API 24/25 调用**: 兼容包 minSdk 降到 23 后, 新增代码要避免直接用 24/25 才有的 API, 或在
   `Build.VERSION.SDK_INT` 判断后再用; lint 的 NewApi 会指出不安全的调用。
 
@@ -216,7 +215,7 @@ ambiguous),CI 与文档都必须写全变体名。
 - 同步点使用上游已发布标签。若上游 `main` 仍停留在旧版本，先比对最新发布标签，避免回退已导入的快照。
 - 局域网配对由 `TvPairingResponder` 统一处理，保留六位码、来源地址校验、限次和冷却。数据源配置可能含登录信息，首次选择同步内容时，数据源和网盘登录均需主动勾选。后台更新检查沿用安装包对应的更新通道。
 - 两台设备间的 Bangumi 登录由用户主动选择，和数据源网站登录分开。Android 6 旋转屏幕时通过单语言接口保留应用语言，Android 12 及以上的触屏启动页使用 Animated 启动图标。
-- Android 6 主进程的 `LegacyWebViewTrust` 为 WebView 默认信任库补充随包根证书，保留系统校验。常规 TV 包通过 `scripts/build-tv-variant.sh` 限制 Gradle 并发，CI 同时验证常规包和兼容包。
+- Android 6 主进程的 `LegacyWebViewTrust` 为 WebView 默认信任库补充随包根证书，保留系统校验。CI 只验证兼容包。
 - 后续再同步上游时：浅拉上游最新提交 `NEW` 后，以 `.upstream-base` 里的 `OLD` 为三方合并基线执行 `git merge-tree --write-tree --merge-base=OLD HEAD NEW`，解冲突后作为普通新提交提交，并把 `.upstream-base` 更新为 `NEW`（无需 force push）。
 - 同步时保留的本 fork 要点：Android 6（API 23）legacy 兼容（`LegacyTrust`、`TorrentCacheMover` 回退、镜像 `agm.lat` 优先、ECH 并发 DoH）、Animated 品牌与图标、`io.github.asukayaka.animated.tv` 包名、`.github/actions/android6-native`、`android-tv-ci.yml`、`android-tv-tests.yml` 与 `release.yml`（不构建安装助手 `app/installer` 与旧上游工作流）、CI 测试包应用内更新（`CiUpdateChecker` / Token 弹窗 / 手动文件管理器安装入口）、自动选源失败重试（移植在新版 `SourceSelectionExtension` 中）。
 

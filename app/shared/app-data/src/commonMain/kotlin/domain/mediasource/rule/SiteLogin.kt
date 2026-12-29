@@ -16,11 +16,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.him188.ani.datasources.api.source.MediaSource
 import org.jetbrains.compose.resources.StringResource
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 private const val WINDOWS_CHROME =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
 enum class SiteLoginState { Unchecked, SignedOut, Ready, Unavailable }
+
+internal class SiteLoginException(val host: String, val status: SiteLoginState) :
+    Exception("Site sign-in for $host: $status")
 
 /** A registered site owns its own state. Subscription data can only select a known site. */
 class SiteLogin internal constructor(
@@ -40,6 +46,8 @@ class SiteLogin internal constructor(
         require(profileTitle.isNotBlank())
     }
 
+    private val spacing = Regex("""\s+""")
+    private fun normalizedTitle(value: String) = value.trim().replace(spacing, " ")
     private val origin = "https://$host"
     internal val profileUrl = origin + profilePath
     private val gate = SiteLoginGate()
@@ -59,7 +67,7 @@ class SiteLogin internal constructor(
         val page = url?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
         return when {
             page == origin + loginPath -> SiteLoginState.SignedOut
-            page == profileUrl && title == profileTitle -> SiteLoginState.Ready
+            page == profileUrl && title != null && normalizedTitle(title) == normalizedTitle(profileTitle) -> SiteLoginState.Ready
             else -> SiteLoginState.Unchecked
         }
     }
@@ -92,31 +100,45 @@ object SiteLogins {
 }
 
 /** Serialize probes on low-memory TVs. A previous login only allows a probe, never access by itself. */
-internal class SiteLoginGate {
+internal class SiteLoginGate(private val clock: TimeSource = TimeSource.Monotonic) {
+    private var verifiedAt: TimeMark? = null
+    private val revision = MutableStateFlow(0L)
     private val lock = Mutex()
     private val current = MutableStateFlow(SiteLoginState.SignedOut)
     val state: StateFlow<SiteLoginState> get() = current
     private var probe: suspend () -> SiteLoginState = { SiteLoginState.Unavailable }
 
     fun install(previouslyVerified: Boolean, check: suspend () -> SiteLoginState) {
+        verifiedAt = null
         probe = check
         current.value = if (previouslyVerified) SiteLoginState.Unchecked else SiteLoginState.SignedOut
     }
 
     suspend fun signedOut() = lock.withLock {
+        verifiedAt = null
         current.value = SiteLoginState.SignedOut
+        revision.value += 1
     }
 
-    suspend fun verify(interactive: Boolean = false): SiteLoginState = lock.withLock {
-        if (!interactive && current.value == SiteLoginState.SignedOut) return@withLock SiteLoginState.SignedOut
-        val result = try {
-            probe()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            SiteLoginState.Unavailable
+    suspend fun verify(interactive: Boolean = false): SiteLoginState {
+        val before = revision.value
+        return lock.withLock {
+            if (!interactive) {
+                // Calls queued behind one probe share its result, including a temporary failure.
+                if (before != revision.value || current.value == SiteLoginState.SignedOut) return@withLock current.value
+                if (verifiedAt?.elapsedNow()?.let { it < 30.seconds } == true) return@withLock SiteLoginState.Ready
+            }
+            val result = try {
+                probe()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                SiteLoginState.Unavailable
+            }
+            verifiedAt = if (result == SiteLoginState.Ready) clock.markNow() else null
+            current.value = if (result == SiteLoginState.Unchecked) SiteLoginState.Unavailable else result
+            revision.value += 1
+            current.value
         }
-        current.value = if (result == SiteLoginState.Unchecked) SiteLoginState.Unavailable else result
-        current.value
     }
 }

@@ -6,20 +6,20 @@
 
 每次推送和手动触发都会运行 [Android TV CI](../../.github/workflows/android-tv-ci.yml)。主分支默认构建并上传四份独立 ZIP（`armeabi-v7a`、`arm64-v8a`、`x86_64`、`universal`），使用 CI 测试签名与独立包名 `io.github.asukayaka.animated.tv.ci`。其他分支或手动取消 `build_release` 会得到 `animated-debug-*`，默认包名带 `.debug2`，使用运行器的调试签名。CI 包在应用内的「CI 测试版」通道里只接收主分支推送后成功运行的 `animated-release-*`。
 
-主分支签名 CI 同时验证常规包（API 27）和兼容包（API 23），仅上传兼容包供测试版更新。CI 和发布共用 `scripts/build-tv-variant.sh`。常规包使用一个 Gradle worker，依次打包各架构。若 `packageDefaultTvRelease` 输出后三分钟仍未进入 `assembleDefaultTvRelease`，Actions 会记录磁盘、内存、GC 和打包相关线程摘要。
+CI、预发布和正式发布只构建 Android 6.0 兼容版，检查四个 APK 的签名、包名、版本、minSdk 23、ABI 和原生库依赖。
 
-预发布和正式发布只在 Actions 里手动运行 [Animated Release](../../.github/workflows/release.yml)（`workflow_dispatch`）：选择 `prerelease` 并填 `X.Y.Z-beta.N`，或选择 `stable` 并填 `X.Y.Z`。版本必须高于同通道已发布版本，`stable` 不要求高于尚未发布的 beta。预发布创建 GitHub pre-release，不更新 `latest`；正式版更新 `latest`。发布工作流先跑主机回归测试，再构建常规包与 Android 6 兼容包，共八个 APK。
+预发布和正式发布只在 Actions 里手动运行 [Animated Release](../../.github/workflows/release.yml)（`workflow_dispatch`）：选择 `prerelease` 并填 `X.Y.Z-beta.N`，或选择 `stable` 并填 `X.Y.Z`。版本必须高于同通道已发布版本，`stable` 不要求高于尚未发布的 beta。预发布创建 GitHub pre-release，不更新 `latest`；正式版更新 `latest`。发布工作流先跑主机回归测试，再构建Android 6 兼容包，共四个 APK。
 
 | 用途 | Actions 配置 |
 |---|---|
 | 优化版 CI | Secrets 为 `ANDROID6_TEST_KEYSTORE_BASE64`、`ANDROID6_TEST_KEYSTORE_PASSWORD`、`ANDROID6_TEST_KEY_ALIAS`、`ANDROID6_TEST_KEY_PASSWORD`。变量 `ANDROID6_TEST_CERT_SHA256` 默认使用历史测试证书指纹 |
 | 正式发布 | Secrets 为 `SIGNING_RELEASE_STOREFILE`（Base64）、`SIGNING_RELEASE_STOREPASSWORD`、`SIGNING_RELEASE_KEYALIAS`、`SIGNING_RELEASE_KEYPASSWORD`。变量 `SIGNING_RELEASE_CERT_SHA256` 填正式证书 SHA-256 指纹，必须区别于 CI 证书 |
 
-正式版标签为 `v主.次.修订`。发布前先核对签名材料和用户迁移方案。正式版与 CI 都用 UTC 分钟数作为 Android versionCode，同一次正式发布的常规包和兼容包共用一个值。校验通过后一次提交八个 APK，已发布的同名版本不可自动覆盖。请在隔离环境中备份签名文件，密码分开保存。切勿将这些内容写入仓库或日志。
+正式版标签为 `v主.次.修订`。发布前先核对签名材料和用户迁移方案。正式版与 CI 都用 UTC 分钟数作为 Android versionCode，同一次发布的各架构共用一个值。校验通过后一次提交四个 APK，已发布的同名版本不可自动覆盖。请在隔离环境中备份签名文件，密码分开保存。切勿将这些内容写入仓库或日志。
 
 **安装迁移**　v1.0.3 与历史 CI 使用同一张证书。Android 6 不支持用不同签名直接覆盖。切换到独立正式签名时，需先备份设置和个人数据，再卸载旧包、安装新包并重新登录。普通设置备份不含登录凭据、代理、播放记录和下载文件。当前 CI 测试包可并存，无法访问原包的数据。签名差异也会影响新系统，当前发布流程未配置签名轮换链。
 
-**Android 6**　Actions 在 Linux 上使用 NDK r27c 构建 [API 23 兼容库](../../torrent/anitorrent/native/android6compat/README.md)，再用 `-Pani.android.legacy=true` 运行 Gradle。基础 AAR 由 Git 跟踪，兼容 AAR 由脚本生成。常规包最低 API 27，直接使用基础 AAR。
+**Android 6**　Actions 在 Linux 上使用 NDK r27c 构建 [API 23 兼容库](../../torrent/anitorrent/native/android6compat/README.md)，再用 `-Pani.android.legacy=true` 运行 Gradle。基础 AAR 由 Git 跟踪，兼容 AAR 由脚本生成。
 
 发布说明和标签由[发布工作流](../releases/README.md)在测试和打包成功后生成。
 
@@ -47,7 +47,7 @@ bash scripts/gradle-lock.sh :app:android:assembleDefaultTvDebug \
   -Pani.android.abis=armeabi-v7a
 ```
 
-APK 输出到 `app/android/build/outputs/apk/defaultTv/debug/`。常规包去掉 `-Pani.android.legacy=true`。不指定架构时默认构建 `arm64-v8a`，要包含全部支持的架构请用 `-Pani.android.abis=all`。
+APK 输出到 `app/android/build/outputs/apk/defaultTv/debug/`。不指定架构时默认构建 `arm64-v8a`，要包含全部支持的架构请用 `-Pani.android.abis=all`。
 
 ## 客户端凭据与网络
 

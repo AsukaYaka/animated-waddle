@@ -11,11 +11,15 @@ package me.him188.ani.app.domain.mediasource.rule
 
 import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.data.repository.media.SelectorMediaSourceEpisodeCacheRepository
 import me.him188.ani.app.domain.media.TestMediaList
 import me.him188.ani.app.domain.media.resolver.MediaResolutionException
+import me.him188.ani.app.domain.media.resolver.ResolutionFailures
 import me.him188.ani.app.domain.mediasource.web.InMemoryWebSearchSessionCacheDao
 import me.him188.ani.datasources.api.matcher.WebVideoDirectResolver
 import me.him188.ani.datasources.api.matcher.WebVideoMatcherContext
@@ -26,6 +30,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class SiteLoginTest {
     private val site = requireNotNull(SiteLogins.forBaseUrl("https://www.cycani.org"))
@@ -76,6 +82,8 @@ class SiteLoginTest {
         assertEquals(SiteLoginState.Unchecked, site.classify("$origin/user", "正在确认登录状态"))
         assertEquals(SiteLoginState.Unchecked, site.classify("$origin/user/settings", title))
         assertEquals(SiteLoginState.Ready, site.classify("$origin/user/?tab=1#info", title))
+        assertEquals(SiteLoginState.Ready, site.classify("$origin/user", "  " + title.replace(" ", "  ")))
+        assertEquals(SiteLoginState.Unchecked, site.classify("$origin/user", "Unrelated page"))
         for (url in listOf(null, "http://www.cycani.org/user", "$origin.example/user", "$origin@example.org/user", "file:///user")) {
             assertFalse(site.trusted(url))
             assertEquals(SiteLoginState.Unchecked, site.classify(url, title))
@@ -90,6 +98,8 @@ class SiteLoginTest {
         assertEquals(SiteLoginState.SignedOut, gate.verify())
         assertEquals(0, calls)
         assertEquals(SiteLoginState.Ready, gate.verify(interactive = true))
+        assertEquals(SiteLoginState.Ready, gate.verify())
+        assertEquals(SiteLoginState.SignedOut, gate.verify(interactive = true))
         assertEquals(SiteLoginState.SignedOut, gate.verify())
         assertEquals(SiteLoginState.SignedOut, gate.verify())
         assertEquals(2, calls)
@@ -111,8 +121,70 @@ class SiteLoginTest {
         assertEquals(SiteLoginState.Unavailable, gate.verify())
         assertEquals(SiteLoginState.Unavailable, gate.verify())
         assertEquals(SiteLoginState.Ready, gate.verify())
-        assertFailsWith<CancellationException> { gate.verify() }
+        assertFailsWith<CancellationException> { gate.verify(interactive = true) }
         assertEquals(SiteLoginState.Ready, gate.state.value)
+    }
+
+    @Test
+    fun successfulProbeExpiresAndExplicitSignOutClearsIt() = runTest {
+        val clock = TestTimeSource()
+        val gate = SiteLoginGate(clock)
+        var calls = 0
+        gate.install(true) { calls++; SiteLoginState.Ready }
+        assertEquals(SiteLoginState.Ready, gate.verify())
+        clock += 29.seconds
+        assertEquals(SiteLoginState.Ready, gate.verify())
+        assertEquals(1, calls)
+        clock += 1.seconds
+        assertEquals(SiteLoginState.Ready, gate.verify())
+        assertEquals(2, calls)
+        gate.signedOut()
+        assertEquals(SiteLoginState.SignedOut, gate.verify())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun concurrentOutageIsProbedOnceAndNextRequestRetries() = runTest {
+        val gate = SiteLoginGate()
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        gate.install(true) {
+            calls++
+            release.await()
+            SiteLoginState.Unavailable
+        }
+        val queued = List(3) { async { gate.verify() } }
+        yield()
+        release.complete(Unit)
+        queued.forEach { assertEquals(SiteLoginState.Unavailable, it.await()) }
+        assertEquals(1, calls)
+        assertEquals(SiteLoginState.Unavailable, gate.verify())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun outageIsNotAnEmptySearchOrAMissingVideo() = runTest {
+        val source = createTestRuleMediaSource(
+            MockEngine { error("Unexpected HTTP call") },
+            SelectorMediaSourceEpisodeCacheRepository(InMemoryWebSearchSessionCacheDao(), flowOf(1.hours)),
+            backgroundScope,
+            baseUrl = "https://www.cycani.org",
+        )
+        try {
+            site.install(true) { SiteLoginState.Unavailable }
+            val failure = assertFailsWith<SiteLoginException> { source.searchSubjects("example") }
+            assertEquals(SiteLoginState.Unavailable, failure.status)
+            val playback = assertFailsWith<MediaResolutionException> {
+                (source.matcher as WebVideoDirectResolver).resolveDirectly(
+                    "https://www.cycani.org/anime/1/play/1",
+                    WebVideoMatcherContext(TestMediaList.first()),
+                )
+            }
+            assertEquals(ResolutionFailures.NETWORK_ERROR, playback.reason)
+        } finally {
+            site.install(false) { SiteLoginState.Unavailable }
+            source.close()
+        }
     }
 
     @Test
@@ -131,7 +203,8 @@ class SiteLoginTest {
             assertTrue(SiteLogins.forSource(source) === site)
             assertEquals(site.userAgent, source.matcher.patchConfig(WebViewConfig.Empty).userAgent)
             assertFalse(source.supportsBrowsing)
-            assertTrue(source.searchSubjects("example").isEmpty())
+            val failure = assertFailsWith<SiteLoginException> { source.searchSubjects("example") }
+            assertEquals(SiteLoginState.SignedOut, failure.status)
             assertFailsWith<MediaResolutionException> {
                 (source.matcher as WebVideoDirectResolver).resolveDirectly(
                     "https://www.cycani.org/anime/1/play/1",

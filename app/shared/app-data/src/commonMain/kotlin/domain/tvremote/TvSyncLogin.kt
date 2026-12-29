@@ -39,18 +39,19 @@ data class TvLoginSide(
     val tokenName: String = "",
     val canGive: Boolean = false,
     val canTake: Boolean = false,
+    val accountId: String = "",
 )
 
 /** 能帮上的一处: [toPeer] = 用这台的账号登录 [root] 那台, 否则用它的账号登录这台; [account] 是那个账号的昵称 */
-data class TvLoginOffer(val root: String, val toPeer: Boolean, val account: String)
+data class TvLoginOffer(val root: String, val toPeer: Boolean, val account: String, val accountId: String = "")
 
 /** 这台 ([here]) 与 [root] 那台 ([peer]) 一方登录了、另一方没登录, 而且做得到时有; 本地用户、两边都登录了或都没登录、生成不了或收不下令牌的没有 */
 internal fun tvLoginOffer(root: String, here: TvLoginSide, peer: TvLoginSide): TvLoginOffer? = when {
     here.status == TvLoginStatus.SIGNED_IN && peer.status == TvLoginStatus.SIGNED_OUT ->
-        if (here.canGive && peer.canTake) TvLoginOffer(root, toPeer = true, here.account) else null
+        if (here.canGive && peer.canTake) TvLoginOffer(root, toPeer = true, here.account, here.accountId) else null
 
     here.status == TvLoginStatus.SIGNED_OUT && peer.status == TvLoginStatus.SIGNED_IN ->
-        if (peer.canGive && here.canTake) TvLoginOffer(root, toPeer = false, peer.account) else null
+        if (peer.canGive && here.canTake) TvLoginOffer(root, toPeer = false, peer.account, peer.accountId) else null
 
     else -> null
 }

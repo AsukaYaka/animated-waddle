@@ -72,18 +72,12 @@ val Project.buildIosFramework
 val Project.enableFirebase
     get() = getPropertyOrNull("ani.enable.firebase")?.toBooleanStrict() ?: false
 
-/**
- * 兼容包 (Android 6.0 / API 23) 的总开关: `-Pani.android.legacy=true`.
- *
- * 默认关闭, 关闭时正式包的构建配置与本开关引入前**完全一致** —— 这是刻意的:
- * core library desugaring 是模块级设置, 无法只对老设备生效, 一旦对正式包开启,
- * 所有用户的 java.time / java.nio.file 都会换成回填实现 (实测踩过: 用错变体会让 27+ 的 BT 播放静默卡死).
- * 因此兼容性下调只在单独构建兼容包时打开, 正式包一行字节码都不受影响.
- *
- * @see androidMinSdk
- */
-val Project.buildLegacyAndroidApp
-    get() = getPropertyOrNull("ani.android.legacy")?.toBooleanStrict() ?: false
+/** Animated 的 Android 构建统一使用 API 23 原生库与 core library desugaring。 */
+val Project.buildLegacyAndroidApp: Boolean
+    get() {
+        require(getPropertyOrNull("ani.android.legacy") != "false") { "Animated only builds Android 6 compatibility APKs" }
+        return true
+    }
 
 /**
  * 兼容包的 minSdk. 23 = Android 6.0.
@@ -94,9 +88,6 @@ val Project.buildLegacyAndroidApp
  */
 const val LEGACY_ANDROID_MIN_SDK = 23
 
-/**
- * 所有 Android 模块的 minSdk 都必须读这里而不是直接读 `android.min.sdk` 属性:
- * 开兼容包时要整体下调, 否则库模块仍是 27, manifest 合并会直接失败.
- */
+/** 所有 Android 模块共用 API 23 下限。 */
 val Project.androidMinSdk: Int
-    get() = if (buildLegacyAndroidApp) LEGACY_ANDROID_MIN_SDK else getIntProperty("android.min.sdk")
+    get() = LEGACY_ANDROID_MIN_SDK

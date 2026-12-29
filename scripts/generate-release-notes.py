@@ -111,16 +111,14 @@ Android TV {channel}安装包（应用 ID `io.github.asukayaka.animated.tv`，An
 
 | 安装包 | 适用设备 | 下载 |
 | --- | --- | --- |
-| universal | 常规设备（不确定架构时选它，Android 8.1+） | [GitHub]({base}-universal.apk) |
-| arm64-v8a | 64 位 ARM 电视/盒子（Android 8.1+） | [GitHub]({base}-arm64-v8a.apk) |
-| armeabi-v7a | 32 位 ARM 电视/盒子（Android 8.1+） | [GitHub]({base}-armeabi-v7a.apk) |
-| x86_64 | x86_64 电视/模拟器（Android 8.1+） | [GitHub]({base}-x86_64.apk) |
-| legacy-universal | **Android 6.0–8.0 推荐**（或不确定架构的兼容包） | [GitHub]({base}-legacy-universal.apk) |
-| legacy-arm64-v8a | Android 6.0–8.0，64 位 ARM 系统 | [GitHub]({base}-legacy-arm64-v8a.apk) |
-| legacy-armeabi-v7a | Android 6.0–8.0，32 位 ARM 系统 | [GitHub]({base}-legacy-armeabi-v7a.apk) |
-| legacy-x86_64 | Android 6.0–8.0，x86_64 系统 | [GitHub]({base}-legacy-x86_64.apk) |
+| legacy-universal | 不确定架构时选这个 | [GitHub]({base}-legacy-universal.apk) |
+| legacy-arm64-v8a | 64 位 ARM 系统 | [GitHub]({base}-legacy-arm64-v8a.apk) |
+| legacy-armeabi-v7a | 32 位 ARM 系统 | [GitHub]({base}-legacy-armeabi-v7a.apk) |
+| legacy-x86_64 | x86_64 系统 | [GitHub]({base}-legacy-x86_64.apk) |
 
-> Android 6.0–8.0 请使用文件名带 `legacy` 的兼容包；芯片是 64 位但电视系统是 32 位时，请装 `armeabi-v7a` 或 `legacy-armeabi-v7a`。
+Animated 仅提供 Android 6.0 及以上系统通用的 `legacy` 兼容包。需要常规包请前往[上游 Izuko TV](https://github.com/GrahamZen/izuko-tv/releases/latest)。上游应用单独安装，数据独立。
+
+Android 8.1 及以上设备从 Animated 1.0.5 或更早版本升级时，旧版可能检查不到兼容包。请手动下载覆盖安装一次。1.0.3 及旧签名用户请先看上方迁移说明。
 """
 
 

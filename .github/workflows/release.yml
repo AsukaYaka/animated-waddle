@@ -63,17 +63,11 @@ jobs:
 
   build:
     needs: [version, test]
-    name: Build ${{ matrix.variant }} TV release APKs
+    name: Build legacy TV release APKs
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       DANDANPLAY_ENABLED: ${{ vars.DANDANPLAY_ENABLED != 'false' && (github.repository == 'AsukaYaka/animated-waddle' || vars.DANDANPLAY_ENABLED == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: regular
-          - variant: legacy
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,7 +84,6 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - uses: ./.github/actions/android6-native
-        if: matrix.variant == 'legacy'
       - name: Install dandanplay bundle dependency
         if: env.DANDANPLAY_ENABLED == 'true'
         run: /usr/bin/python3 -m pip install --quiet --disable-pip-version-check --break-system-packages cryptography
@@ -149,7 +142,7 @@ jobs:
           JSON
       - name: Build release APKs
         run: |
-          bash scripts/build-tv-variant.sh "${{ matrix.variant }}" :app:android:assembleDefaultTvRelease -Pversion.name=${{ needs.version.outputs.version }} -Pandroid.version.code=${{ needs.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
+          bash scripts/gradle-lock.sh -Pani.android.legacy=true :app:android:assembleDefaultTvRelease -Pversion.name=${{ needs.version.outputs.version }} -Pandroid.version.code=${{ needs.version.outputs.code }} -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx5g --stacktrace --console=plain
       - name: Verify dandanplay configuration
         if: env.DANDANPLAY_ENABLED == 'true'
         run: /usr/bin/python3 scripts/dandanplay-ci.py verify app/android/build/outputs/apk/defaultTv/release
@@ -161,12 +154,8 @@ jobs:
         run: |
           set -euo pipefail
           out=app/android/build/outputs/apk/defaultTv/release
-          if [[ "${{ matrix.variant }}" == "legacy" ]]; then
-            bash scripts/verify-tv-apks.sh "$out" release 23
-            python3 torrent/anitorrent/native/android6compat/build.py --verify-apks "$out"
-          else
-            bash scripts/verify-tv-apks.sh "$out" release 27
-          fi
+          bash scripts/verify-tv-apks.sh "$out" release 23
+          python3 torrent/anitorrent/native/android6compat/build.py --verify-apks "$out"
       - name: Clean up signing configuration
         if: always()
         run: rm -f local.properties "$RUNNER_TEMP/release.p12"
@@ -175,20 +164,16 @@ jobs:
           set -euo pipefail
           mkdir -p release-assets
           out='app/android/build/outputs/apk/defaultTv/release'
-          suffix=''
-          if [[ "${{ matrix.variant }}" == "legacy" ]]; then
-            suffix='-legacy'
-          fi
           for apk in "$out"/*.apk; do
             base="$(basename "$apk")"
             abi="${base#android-default-tv-}"
             abi="${abi%-release.apk}"
-            cp "$apk" "release-assets/animated-${{ needs.version.outputs.version }}${suffix}-$abi.apk"
+            cp "$apk" "release-assets/animated-${{ needs.version.outputs.version }}-legacy-$abi.apk"
           done
           ls -l release-assets
       - uses: actions/upload-artifact@v4
         with:
-          name: release-apks-${{ matrix.variant }}
+          name: release-apks-legacy
           path: release-assets/*.apk
           retention-days: 1
 
@@ -209,16 +194,18 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-apks-*
+          name: release-apks-legacy
           path: release-assets
-          merge-multiple: true
-      - name: List all APKs and verify 8 packages
+      - name: List all APKs and verify 4 legacy packages
         run: |
           set -euo pipefail
           ls -lh release-assets
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            test -s "release-assets/animated-${{ needs.version.outputs.version }}-legacy-$abi.apk"
+          done
           count=$(ls release-assets/*.apk | wc -l)
-          if [[ "$count" -ne 8 ]]; then
-            echo "::error::Expected 8 release APKs, found $count"
+          if [[ "$count" -ne 4 ]]; then
+            echo "::error::Expected 4 legacy release APKs, found $count"
             exit 1
           fi
       - name: Generate release changelog

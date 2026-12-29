@@ -30,7 +30,7 @@ SUITES = {
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
     "app/shared/ui-tv": [
         "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest",
-        "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
+        "RemoteControlPageSourcesTabTest", "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
         "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest",
     ],
     "app/shared/video-player": ["ThrottledSourceLoadControlTest"],

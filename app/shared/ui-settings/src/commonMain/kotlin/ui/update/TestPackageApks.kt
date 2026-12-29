@@ -14,14 +14,14 @@ import me.him188.ani.utils.platform.currentPlatform
 
 /**
  * 工单回复里给的测试包 (一组 APK 链接, 文件名同 release 的包) 里挑这台设备装得上的那个: 规则同检查到的新版本
- * ([pickInstallableApks]): 本机架构的专包优先、universal 兜底, 低于正式包 minSdk 的只挑兼容包; 都装不上为 null.
+ * ([pickInstallableApks]): 本机架构的专包优先、universal 兜底, 所有 Android 版本只挑兼容包; 都装不上为 null.
  * 不是 Android 时取第一个.
  */
 fun pickTestPackageUrl(urls: List<String>): String? {
     val platform = currentPlatform()
     if (platform == Platform.Ios) return null // 测试包是 APK, iPad 上装不了
     val android = platform as? Platform.Android ?: return urls.firstOrNull()
-    return pickTestPackageUrl(urls, android.supportedAbis, legacy = android.sdkInt?.let { it < NORMAL_APK_MIN_SDK } ?: false)
+    return pickTestPackageUrl(urls, android.supportedAbis, legacy = true)
 }
 
 internal fun pickTestPackageUrl(urls: List<String>, abis: List<String>, legacy: Boolean): String? {

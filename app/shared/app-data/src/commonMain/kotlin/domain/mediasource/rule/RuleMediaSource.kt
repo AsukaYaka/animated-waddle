@@ -218,7 +218,12 @@ class RuleMediaSource(
     private val rule = arguments.rule
 
     internal val siteLogin = SiteLogins.forBaseUrl(rule.baseUrl)
-    private suspend fun available(): Boolean = siteLogin == null || siteLogin.verify() == SiteLoginState.Ready
+
+    private suspend fun requireSiteLogin() {
+        val site = siteLogin ?: return
+        val status = site.verify()
+        if (status != SiteLoginState.Ready) throw SiteLoginException(site.host, status)
+    }
 
     override val kind: MediaSourceKind get() = MediaSourceKind.WEB
     override val location: MediaSourceLocation get() = MediaSourceLocation.Online
@@ -259,8 +264,9 @@ class RuleMediaSource(
     )
 
     override suspend fun checkConnection(): ConnectionStatus {
-        if (rule.baseUrl.isBlank() || !available()) return ConnectionStatus.FAILED
+        if (rule.baseUrl.isBlank()) return ConnectionStatus.FAILED
         return try {
+            requireSiteLogin()
             request(RuleHttpRequest("GET", rule.baseUrl, rule.headers, null, null))
             ConnectionStatus.SUCCESS
         } catch (e: CancellationException) {
@@ -357,7 +363,8 @@ class RuleMediaSource(
     }
 
     override suspend fun fetch(query: MediaFetchRequest): SizedSource<MediaMatch> {
-        if (!rule.autoMatch.enabled || rule.search.isEmpty() || !available()) return emptySizedSource()
+        if (!rule.autoMatch.enabled || rule.search.isEmpty()) return emptySizedSource()
+        requireSiteLogin()
         PlayTimeline.mark("t_rule_fetch", info.displayName)
 
         val subjectId = query.subjectId.toIntOrNull()
@@ -596,7 +603,8 @@ class RuleMediaSource(
     }
 
     override suspend fun mediaOnSubjectPage(subjectUrl: String, subjectName: String, request: MediaFetchRequest): List<Media> {
-        if (!rule.autoMatch.enabled || !available()) return emptyList()
+        if (!rule.autoMatch.enabled) return emptyList()
+        requireSiteLogin()
         val episodes = episodesOf(subjectUrl)
         if (episodes.isEmpty()) return emptyList()
         return selectorEngine.selectFilteredMedia(episodes, matchConfig, request.selectorSearchQuery(subjectName), mediaSourceId, subjectName)
@@ -668,13 +676,13 @@ class RuleMediaSource(
                 siteLogin?.state?.value != SiteLoginState.SignedOut
 
     override suspend fun searchSubjects(keyword: String): List<BrowseSubject> {
-        if (!available()) return emptyList()
+        requireSiteLogin()
         delayUntilNextAllowedSearch()
         return engine.search(keyword).map { BrowseSubject(name = it.name, url = it.url) }
     }
 
     override suspend fun browseSubject(subject: BrowseSubject): List<BrowseChannel> {
-        if (!available()) return emptyList()
+        requireSiteLogin()
         return engine.detail(subject.url).map { channel ->
             BrowseChannel(
                 name = channel.name,
@@ -714,7 +722,13 @@ class RuleMediaSource(
                 selectorEngine.matchWebVideo(url, rule.matchVideo, userAgent = siteLogin?.userAgent)
 
             override suspend fun resolveDirectly(pageUrl: String, context: WebVideoMatcherContext): WebVideo? {
-                if (!available()) throw MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE)
+                try {
+                    requireSiteLogin()
+                } catch (e: SiteLoginException) {
+                    val reason = if (e.status == SiteLoginState.Unavailable) ResolutionFailures.NETWORK_ERROR
+                    else ResolutionFailures.NO_MATCHING_RESOURCE
+                    throw MediaResolutionException(reason, e)
+                }
                 val result = try {
                     engine.play(pageUrl)
                 } catch (e: CancellationException) {
@@ -730,7 +744,13 @@ class RuleMediaSource(
                         if (result is RulePlayResult.Direct) "Direct(${result.url}, headers=${result.headers.keys})" else "$result"
                 }
                 // 站点明确说要登录: 开 WebView 也嗅不到视频, 直接算这次开播失败 (画像记一次), 换下一个资源
-                if (result is RulePlayResult.LoginRequired) throw MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE)
+                if (result is RulePlayResult.LoginRequired) {
+                    // Confirm expiry in a fresh browser even if the last successful check was recent.
+                    val status = siteLogin?.verify(interactive = true)
+                    val reason = if (status == SiteLoginState.Unavailable) ResolutionFailures.NETWORK_ERROR
+                    else ResolutionFailures.NO_MATCHING_RESOURCE
+                    throw MediaResolutionException(reason, siteLogin?.let { SiteLoginException(it.host, status ?: SiteLoginState.SignedOut) })
+                }
                 SourceProfiles.noteWebView(mediaSourceId, webView = result !is RulePlayResult.Direct)
                 return (result as? RulePlayResult.Direct)?.let { WebVideo(it.url, it.headers) }
             }

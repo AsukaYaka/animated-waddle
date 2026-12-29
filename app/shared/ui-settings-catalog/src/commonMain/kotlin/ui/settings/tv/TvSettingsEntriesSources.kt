@@ -296,8 +296,15 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
         value = { v, source ->
             val test = v[keys.sourceTests]?.results?.get(source.instanceId)
             val login = SiteLogins.forSource(source.source)
-            val paused = source.isEnabled && login != null && v[keys.logins]?.get(login) != SiteLoginState.Ready
-            val onOff = if (paused) tvText(Lang.tv_site_login_paused) else tvOnOff(source.isEnabled)
+            val onOff = when {
+                !source.isEnabled || login == null -> tvOnOff(source.isEnabled)
+                else -> when (v[keys.logins]?.get(login)) {
+                    SiteLoginState.Ready -> tvOnOff(true)
+                    SiteLoginState.SignedOut -> tvText(Lang.tv_site_login_paused)
+                    SiteLoginState.Unavailable -> tvText(Lang.tv_site_login_unavailable)
+                    else -> tvText(Lang.settings_update_checking)
+                }
+            }
             if (test == null) onOff else tvText(Lang.tv_settings_value_pair, testLabel(test), onOff)
         },
         description = { _, source ->

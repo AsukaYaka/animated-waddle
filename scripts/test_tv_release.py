@@ -43,11 +43,13 @@ class TvReleaseTest(unittest.TestCase):
             self.assertIn("播放记录和下载文件", text)
 
     def test_downloads(self):
-        for version, label in [("1.0.4", "正式版"), ("1.0.4-beta.1", "预发布版")]:
+        for version, label in [("1.0.6", "正式版"), ("1.0.6-beta.1", "预发布版")]:
             text = downloads(f"v{version}", "owner/repo")
             self.assertIn(label, text)
-            self.assertEqual(text.count(f"/releases/download/v{version}/animated-{version}-"), 8)
-            self.assertEqual(text.count(f"animated-{version}-legacy-"), 4)
+            self.assertEqual(text.count(f"/releases/download/v{version}/animated-{version}-"), 4)
+            for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "universal"):
+                self.assertEqual(text.count(f"animated-{version}-legacy-{abi}.apk"), 1)
+            self.assertIn("GrahamZen/izuko-tv/releases/latest", text)
 
 
 if __name__ == "__main__":

@@ -54,6 +54,7 @@ class BangumiPairedDeviceLogin(
         val self = withTimeoutOrNull(SELF_TIMEOUT) { users.selfInfoFlow.filterNotNull().first() }
         return TvLoginSide(
             TvLoginStatus.SIGNED_IN,
+            accountId = self?.id?.toString().orEmpty(),
             account = self?.nickname?.ifBlank { null } ?: self?.bangumiUsername.orEmpty(),
             tokenName = webLogin.tokenName,
             // 生成令牌要直达 Bangumi 主站

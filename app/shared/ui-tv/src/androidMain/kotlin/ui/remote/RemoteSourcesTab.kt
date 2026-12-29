@@ -176,6 +176,8 @@ internal val SOURCES_TAB_SCRIPT = """
 
 /** 数据源标签与设置标签搜索框的文案 (译文表见 [REMOTE_I18N_TABLE]). */
 internal fun sourcesTabTexts() = listOf(
+    RemoteText("无法确认 {0} 的登录状态，请检查网络后重试", "Cannot verify sign-in at {0}. Check the connection and retry.", "無法確認 {0} 的登入狀態，請檢查網絡後重試", "無法確認 {0} 的登入狀態，請檢查網路後重試"),
+    RemoteText("将在使用时验证 {0} 的登录状态", "Sign-in at {0} will be checked on use.", "將在使用時驗證 {0} 的登入狀態", "將在使用時驗證 {0} 的登入狀態"),
     RemoteText("请在电视的「设置 → 数据源管理」登录 {0}", "Sign in to {0} on the TV under Settings → Media sources", "請在電視的「設定 → 資料來源管理」登入 {0}", "請在電視的「設定 → 資料來源管理」登入 {0}"),
     RemoteText("请先在电视的「设置 → 数据源管理」登录对应网站", "Sign in to the selected sites on the TV under Settings → Media sources first", "請先在電視的「設定 → 資料來源管理」登入對應網站", "請先在電視的「設定 → 資料來源管理」登入對應網站"),
     RemoteText("列表", "List", "列表", "列表"),
