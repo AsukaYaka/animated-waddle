@@ -72,6 +72,15 @@ class SubscriptionUpdateDataTest {
     }
 
     @Test
+    fun `category feeds prefer current entries over the legacy list`() {
+        val current = """{"id":"current","factoryId":"rule","version":1,"arguments":{"name":"Rule"}}"""
+        val data = codecManager.decodeSubscriptionFromString(
+            """{"schemaVersion":2,"mediaSources":[$current],"exportedMediaSourceDataList":{"mediaSources":[$entry]}}""",
+        )
+        assertEquals("current", data.mediaSources.single().id)
+    }
+
+    @Test
     fun `ignores unknown fields`() {
         val data = codecManager.decodeSubscriptionFromString(
             """{"schemaVersion":2,"future":{"a":1},"mediaSources":[{"future":true,"factoryId":"rss","version":1,"arguments":{}}]}""",

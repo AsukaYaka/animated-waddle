@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.mediasource.rule.AniBakaRuleImporter
 import me.him188.ani.datasources.api.source.MediaSourceConfig
@@ -98,7 +97,7 @@ class MediaSourceImporter(
                 root is JsonObject && "factoryId" in root -> listOf(root)
                 root is JsonObject && "mediaSources" in root -> root["mediaSources"] as? JsonArray ?: return null
                 root is JsonObject && "exportedMediaSourceDataList" in root ->
-                    root["exportedMediaSourceDataList"]?.jsonObject?.get("mediaSources") as? JsonArray ?: return null
+                    (root["exportedMediaSourceDataList"] as? JsonObject)?.get("mediaSources") as? JsonArray ?: return null
 
                 else -> return null
             }

@@ -50,6 +50,8 @@ class MediaSourceImporterParseTest {
         assertNull(ids("hello"))
         assertNull(ids("""{"name":"x"}"""))
         assertNull(ids("""{"mediaSources":{}}"""))
+        assertNull(ids("""{"exportedMediaSourceDataList":[]}"""))
+        assertNull(ids("""{"exportedMediaSourceDataList":null}"""))
         // 有一个不是数据源时整段不认 (同控制台)
         assertNull(ids("""[$one,{"name":"x"}]"""))
     }

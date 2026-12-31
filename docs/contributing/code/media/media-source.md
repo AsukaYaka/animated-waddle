@@ -209,13 +209,14 @@ XPath（`listXPath` / `roadsXPath` 等）由 `XPathToCss` 换成 CSS 选择器�
 视频地址要跟随跳转（`resolveMediaRedirects`）目前只记录，不起作用。
 Web 控制台的导入接受 AniBaka 规则 JSON，或规则 / 规则库索引的地址（由电视下载）。
 订阅地址也可以直接填 AniBaka 规则库索引（`AniBakaSubscription`，挂在 `MediaSourceSubscriptionRequesterImpl` 下载之后）：
-每次更新订阅都重新下载并转换，之后与普通订阅一样按名字增删改；有规则文件没下载下来时这次更新算失败、原有的源不动，
+每次更新订阅都重新下载并转换，之后按普通订阅的规则增删改；有规则文件没下载下来时这次更新算失败、原有的源不动，
 否则缺了的源会被删掉再新建，用户对它的启停设置随之丢失。转换不了的规则（规则库改了写法、用到这个版本还不认得的步骤或选项）
 记成版本高一档、只有名字的数据源（`AniBakaSubscription.unsupportedEntry`），订阅更新对这种「要新版才认得」的数据源保留本地已有的那个，
 所以已经导入过的源照旧可用，等导入器跟上；本地没有的不建。
 
-订阅更新（`MediaSourceSubscriptionUpdater`）按名字对应新旧：新的加、没了的删、同名的原地换配置（实例与启停不变）。
-订阅里改了名的源由 `SubscriptionRenames` 认出（同类型、同站点的一删一增配成一对，站点不看图标地址），同样原地更新。
+订阅更新（`MediaSourceSubscriptionUpdater`）在同一类型内优先按稳定 ID 对应新旧，匹配后原地换配置（实例与启停不变）。
+至少一边缺少 ID 时才按名字匹配；名字也不同的，由 `SubscriptionRenames` 尝试匹配同类型、同站点唯一的一删一增（不看图标地址）。
+两边都有 ID 且不同的源，即使名称和站点相同也分别处理。
 更新后默认保留用户调过的顺序，新加的源排在最后；设置「订阅更新时恢复订阅里的顺序」
 （`MediaSelectorSettings.restoreSubscriptionOrder`）打开时才把这个订阅的源排回订阅里的顺序。
 

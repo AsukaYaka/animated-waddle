@@ -27,7 +27,12 @@ internal object SubscriptionRenames {
         val addedBySite = unmatched.groupBy { siteOf(it.data.factoryId.value, it.data.arguments) }
         val renamed = removedBySite.mapNotNull { (site, removed) ->
             val added = addedBySite[site]
-            if (site == null || removed.size != 1 || added?.size != 1) null else added.single() to removed.single()
+            if (site == null || removed.size != 1 || added?.size != 1) return@mapNotNull null
+            val old = removed.single()
+            val new = added.single()
+            // 相同 ID 已由 calculateDiff 配对。站点相同不能覆盖订阅明确给出的不同 ID。
+            if (old.id != null && new.id != null) return@mapNotNull null
+            new to old
         }.toMap()
         if (renamed.isEmpty()) return diff
         return Diff(

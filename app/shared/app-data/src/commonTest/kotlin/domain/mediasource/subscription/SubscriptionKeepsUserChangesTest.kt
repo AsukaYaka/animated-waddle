@@ -32,6 +32,7 @@ import me.him188.ani.datasources.api.source.MediaSourceConfig
 import me.him188.ani.datasources.api.source.MediaSourceFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.time.Duration.Companion.hours
 
 /**
@@ -154,6 +155,22 @@ class SubscriptionKeepsUserChangesTest {
         assertEquals(listOf("乙 (新名字)", "甲", "丙"), names())
         assertEquals(false, saves.first().isEnabled)
         assertEquals(before.toSet(), saves.map { it.instanceId }.toSet())
+    }
+
+    @Test
+    fun `different source ids on the same site do not share user settings`() = runTest {
+        val source = rule("甲", "a.example.com")
+        remote = listOf(source.copy(id = "first"))
+        update()
+        val old = saves.single().instanceId
+        manager.setEnabled(old, false)
+
+        remote = listOf(source.copy(id = "second"))
+        update()
+        val current = saves.single()
+        assertEquals("second", current.config.idInSubscription)
+        assertNotEquals(old, current.instanceId)
+        assertEquals(true, current.isEnabled)
     }
 
     @Test
