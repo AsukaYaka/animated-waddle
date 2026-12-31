@@ -74,7 +74,11 @@ internal object WifiArrivalJobs {
         return connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
+    /** Android 6 和 7 无法等待切换到计费网络，由每小时的刷新重新检查网络。 */
+    internal fun canSchedule(watch: Watch, sdk: Int): Boolean = watch != Watch.LEAVE || sdk >= Build.VERSION_CODES.O
+
     private fun schedule(context: Context, watch: Watch) {
+        if (!canSchedule(watch, Build.VERSION.SDK_INT)) return
         val scheduler = context.getSystemService(JobScheduler::class.java)
         fun job(expedited: Boolean) = JobInfo.Builder(watch.jobId, ComponentName(context, BackgroundRefreshJobService::class.java))
             .apply {

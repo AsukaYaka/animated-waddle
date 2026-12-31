@@ -110,7 +110,6 @@ class OpenedSettingsBackup internal constructor(
     /** 照 [pick] 导出的文件里有没有账号密码: 有就提醒别发给他人 */
     fun hasLogin(pick: SettingsBackupPick): Boolean =
         pick.items.any { it.effect == SettingsBackupItem.Effect.LOGIN && it in items } ||
-                SETTINGS in pick.items && file.settingsHaveLogin ||
                 MEDIA_SOURCES in pick.items && sources.any { it.hasLogin && (pick.sources == null || it.id in pick.sources) }
 }
 

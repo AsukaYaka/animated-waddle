@@ -127,6 +127,10 @@ internal data class SettingsBackupFile(
     fun listSources(): List<SettingsBackupSource> {
         val index = SourceIndex(sources.keys)
         val counts = sources.keys.groupingBy { index.idOf(it) }.eachCount()
+        // 订阅内各条源的完整配置放在 extra，扫码导出时整份订阅一同筛选。
+        val privateSubscriptions = sources.mapNotNullTo(mutableSetOf()) { (key, entry) ->
+            if (key.startsWith(TvSyncSourceKeys.FROM_SUBSCRIPTION) && entry.extra?.hasSecret() == true) index.idOf(key) else null
+        }
         return sources.entries.mapNotNull { (key, entry) ->
             when {
                 key.startsWith(TvSyncMediaSourcesPart.SUBSCRIPTION) -> {
@@ -138,6 +142,8 @@ internal data class SettingsBackupFile(
                         // 没起名字的, 名字就是地址
                         detail = if (name == null) "" else hostOf(url),
                         count = counts.getValue(key) - 1,
+                        hasLogin = key in privateSubscriptions || '@' in url.substringAfter("://").substringBefore('/') ||
+                                url.substringAfter('?', "").split('&').any { SECRET_QUERY.matches(it.substringBefore('=')) },
                     )
                 }
 
@@ -173,9 +179,6 @@ internal data class SettingsBackupFile(
         SUBJECT_CHOICES to subjectChoices.keys.mapTo(HashSet()) { it.substringAfterLast(':') }.size,
         DRIVE_ACCOUNTS to driveAccounts.size,
     ).filterKeys { it in content }
-
-    /** 「应用设置」里填着代理的账号密码 */
-    val settingsHaveLogin: Boolean get() = settings["proxySettings"]?.hasSecret() == true
 
     /** 数据源的键归哪一条 [SettingsBackupSource.id]; 不归哪一条的 (先后、订阅带来的弹幕服务器的开关) 为 null, 总是带着 */
     private class SourceIndex(private val keys: Set<String>) {
@@ -235,6 +238,7 @@ internal data class SettingsBackupFile(
 
         private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringAfterLast('@')
 
+        private val SECRET_QUERY = Regex("token|auth|key|api_?key|access_?token|password|secret|signature", RegexOption.IGNORE_CASE)
         private val SECRET_NAME = Regex("password|passwd|api_?key|access_?token|secret", RegexOption.IGNORE_CASE)
 
         /** 里面填着密码、密钥一类的 (网盘规则里的 `shareToken`、`Cookie` 是写法, 不是登录) */

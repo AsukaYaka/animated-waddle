@@ -111,6 +111,22 @@ class SettingsBackupTest {
         assertFalse(old.settings.debugSettings.flow.first().enabled)
     }
 
+    @Test
+    fun `scanning omits private subscriptions including embedded source settings`() = runBackupTest {
+        old.subscribe("https://example.com/public.json", "one")
+        old.subscribe("https://example.com/private.json?token=private-link", "two")
+        old.subscribe("https://example.com/account.json", "three")
+        val source = old.instances.flow.first().single { it.config.idInSubscription == "three" }
+        old.instances.updateSave(source.instanceId) {
+            copy(config = config.copy(serializedArguments = buildJsonObject { put("password", "private-setting") }))
+        }
+        val here = old.animated.read()
+        assertEquals(2, here.sources.count { it.hasLogin })
+        val scanned = old.animated.exportForOtherDevice()
+        assertTrue("public.json" in scanned)
+        for (value in listOf("private-link", "private-setting", "account.json")) assertFalse(value in scanned)
+    }
+
     // region 导出
 
     @Test

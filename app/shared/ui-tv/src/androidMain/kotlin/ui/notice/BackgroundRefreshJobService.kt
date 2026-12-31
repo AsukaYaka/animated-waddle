@@ -101,7 +101,8 @@ class BackgroundRefreshJobService : JobService() {
         }
 
         private fun isHourly(context: Context): Boolean =
-            context.getSystemService(JobScheduler::class.java).getPendingJob(JOB_ID)?.intervalMillis == HOURLY.inWholeMilliseconds
+            context.getSystemService(JobScheduler::class.java).allPendingJobs
+                .firstOrNull { it.id == JOB_ID }?.intervalMillis == HOURLY.inWholeMilliseconds
 
         /** 每隔 [period] 跑一次, null = 不跑; 已经照它排着的不动 (重新排会从头计时). 每小时的 (连着电视) 另外等连上 Wi-Fi. */
         private fun setScheduled(context: Context, period: Duration?) {

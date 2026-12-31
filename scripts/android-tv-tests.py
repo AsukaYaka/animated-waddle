@@ -32,6 +32,7 @@ SUITES = {
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
     "app/shared/ui-tv": [
+        "WifiArrivalJobsTest", "TvReadyNoticesTest", "TvDetailsEpisodesPeekTest", "TvDetailsPageSwapTest",
         "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest", "RemotePhoneLibraryTest",
         "RemoteControlPageSourcesTabTest", "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
         "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest",

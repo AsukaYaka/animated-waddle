@@ -17,6 +17,16 @@ import kotlin.test.assertNull
 
 class WifiArrivalJobsTest {
     @Test
+    fun `legacy Android waits only for unmetered networks`() {
+        for (sdk in 23..25) {
+            assertEquals(true, WifiArrivalJobs.canSchedule(Watch.ARRIVE, sdk))
+            assertEquals(false, WifiArrivalJobs.canSchedule(Watch.LEAVE, sdk))
+        }
+        assertEquals(true, WifiArrivalJobs.canSchedule(Watch.LEAVE, 26))
+        assertEquals(true, WifiArrivalJobs.canSchedule(Watch.ARRIVE, 28))
+    }
+
+    @Test
     fun `leaving and coming back are waited for in turn`() {
         assertEquals(Watch.ARRIVE, nextWatch(Watch.LEAVE, elapsedMillis = 60_000))
         assertEquals(Watch.LEAVE, nextWatch(Watch.ARRIVE, elapsedMillis = 60_000))
