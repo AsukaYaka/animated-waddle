@@ -76,6 +76,19 @@ class RemotePhoneLibraryTest {
         dir.deleteRecursively()
     }
 
+    @Test
+    fun encodedLocalSubtitleUrisAreShared() {
+        val encoded = File(dir, "字幕 + # 1.ass").apply { writeText("encoded subtitle") }
+        val literal = File(dir, "literal%20subtitle.ass").apply { writeText("literal subtitle") }
+        add("episode.mp4", subtitles = listOf(
+            Subtitle(encoded.toURI().toASCIIString()),
+            Subtitle("file://" + literal.absolutePath),
+        ))
+        val subtitles = list().single().subtitles
+        assertEquals(2, subtitles.size)
+        assertEquals(listOf("encoded subtitle", "literal subtitle"), subtitles.map { get(it.url).body.decodeToString() })
+    }
+
     private val video = ByteArray(300_000) { (it % 251).toByte() }
 
     private fun add(

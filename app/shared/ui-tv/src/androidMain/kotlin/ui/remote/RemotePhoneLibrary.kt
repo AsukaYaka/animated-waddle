@@ -34,6 +34,7 @@ import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import org.koin.mp.KoinPlatform
 import java.io.File
+import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -137,8 +138,13 @@ internal class RemotePhoneLibrary(
 
     private fun isHttp(url: String) = url.startsWith("http://") || url.startsWith("https://")
 
-    private fun localFileOf(uri: String): File? =
-        if (uri.startsWith("file:")) File(uri.removePrefix("file://").removePrefix("file:")) else null
+    private fun localFileOf(uri: String): File? {
+        if (!uri.startsWith("file:")) return null
+        val literal = File(uri.removePrefix("file://").removePrefix("file:"))
+        // Cache metadata also stores literal paths, including spaces and percent signs.
+        if (literal.isFile) return literal
+        return runCatching { File(URI(uri)) }.getOrNull()
+    }
 
     private fun encode(part: String): String = URLEncoder.encode(part, "UTF-8").replace("+", "%20")
 
