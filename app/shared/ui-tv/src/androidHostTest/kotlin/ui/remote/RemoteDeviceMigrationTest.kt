@@ -11,15 +11,44 @@ package me.him188.ani.app.ui.remote
 
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TestTimeSource
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
 
 /** 换电视: 手机粘过来的旧电视地址整理成控制台根地址. */
 class RemoteDeviceMigrationTest {
+    @Test
+    fun databaseSnapshotIsDeletedWhenTheResponseBodyIsNotRead() {
+        val file = File.createTempFile("animated-migration", ".db").apply { writeText("snapshot") }
+        try {
+            val response = migrationDatabaseResponse(file)
+            assertEquals(8L, response.contentLength)
+            response.close()
+            response.close()
+            assertFalse(file.exists())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun databaseSnapshotIsDeletedAfterStreaming() {
+        val file = File.createTempFile("animated-migration", ".db").apply { writeText("snapshot") }
+        try {
+            val output = ByteArrayOutputStream()
+            migrationDatabaseResponse(file).use { it.writeBody(output) }
+            assertEquals("snapshot", output.toString("UTF-8"))
+            assertFalse(file.exists())
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test
     fun `取控制台根地址 去掉标签与多余的路径`() {
         assertEquals(

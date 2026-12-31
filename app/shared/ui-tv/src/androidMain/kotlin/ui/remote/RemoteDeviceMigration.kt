@@ -141,13 +141,7 @@ internal object RemoteDeviceMigration {
         if (!found) return LanHttpResponse.status(404, "Not Found")
         val length = file.length()
         logger.info { "Device migration: exporting the database of user profile $id ($length bytes)" }
-        return LanHttpResponse(200, "OK", "application/octet-stream", length) { output ->
-            try {
-                file.inputStream().use { it.copyTo(output, 64 * 1024) }
-            } finally {
-                file.delete()
-            }
-        }
+        return migrationDatabaseResponse(file)
     }
 
     // ---------------------------- 新电视: 取数据 ----------------------------
