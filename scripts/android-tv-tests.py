@@ -65,6 +65,10 @@ def main():
                 root = ElementTree.parse(report).getroot()
                 name = root.get("name").split(".")[-1]
                 passed[name] = int(root.get("tests")) - sum(int(root.get(k, "0")) for k in ("skipped", "errors", "failures"))
+                for case in root.findall("testcase"):
+                    for failure in [*case.findall("failure"), *case.findall("error")]:
+                        print(f"{module}/{name}/{case.get('name')}: {failure.get('message', '')}", flush=True)
+                        print(failure.text or "", flush=True)
             missing.extend(f"{module}/{name}" for name in required if not passed.get(name))
             for name, count in sorted(passed.items()):
                 total += count

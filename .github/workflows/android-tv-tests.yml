@@ -41,3 +41,13 @@ jobs:
           EOF
       - name: Run Android host tests and check suite coverage
         run: python3 scripts/android-tv-tests.py
+      - name: Upload Android host test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-host-test-reports
+          path: |
+            **/build/test-results/testAndroidHostTest/TEST-*.xml
+            **/build/reports/tests/testAndroidHostTest/
+          if-no-files-found: ignore
+          retention-days: 7
