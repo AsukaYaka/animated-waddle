@@ -39,7 +39,9 @@ internal object RemoteFileStream {
                 status = 416, reason = "Range Not Satisfiable", contentType = "text/plain; charset=utf-8", contentLength = 0,
                 extraHeaders = listOf("Content-Range: bytes */$length"),
             ) {}
-        if (request.method == "GET" && active.get() >= MAX_STREAMS) {
+        val reserved = request.method == "GET"
+        if (reserved && active.incrementAndGet() > MAX_STREAMS) {
+            active.decrementAndGet()
             // 播放器会稍后再要; 多半是上一段还没断开时就要了下一段
             return LanHttpResponse(
                 status = 503, reason = "Service Unavailable", contentType = "text/plain; charset=utf-8", contentLength = 0,
@@ -58,22 +60,18 @@ internal object RemoteFileStream {
             contentType = contentType,
             contentLength = count,
             extraHeaders = headers,
+            onFinish = { if (reserved) active.decrementAndGet() },
         ) { out ->
-            active.incrementAndGet()
-            try {
-                RandomAccessFile(file, "r").use { raf ->
-                    raf.seek(span.first)
-                    val buf = ByteArray(BUFFER_BYTES)
-                    var left = count
-                    while (left > 0) {
-                        val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        left -= n
-                    }
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(span.first)
+                val buf = ByteArray(BUFFER_BYTES)
+                var left = count
+                while (left > 0) {
+                    val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    left -= n
                 }
-            } finally {
-                active.decrementAndGet()
             }
         }
     }

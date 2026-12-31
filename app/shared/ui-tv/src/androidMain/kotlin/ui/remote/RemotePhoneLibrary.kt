@@ -84,6 +84,7 @@ internal class RemotePhoneLibrary(
 
     private fun awake(response: LanHttpResponse) = LanHttpResponse(
         response.status, response.reason, response.contentType, response.contentLength, response.extraHeaders, response.cacheControl,
+        onFinish = response::close,
     ) { out -> holdAwake { response.writeBody(out) } }
 
     private fun find(id: String): Shared? {

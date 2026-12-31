@@ -431,6 +431,8 @@ Animated 的 CI、预发布和正式发布统一构建 API 23 兼容包，开启
 
 ## 九、已知遗留
 
+发布回归包含备份凭据筛选、跨设备字幕 URI、暂停与断连检测时序、文件分享并发上限及 HTTP 响应资源释放。Android host 测试在 Actions 中执行，失败堆栈写入日志，XML 与 HTML 报告保留七天。后台刷新任务归服务生命周期所有，服务销毁时取消。
+
 - `app-data .../captcha/WebViewCaptchaBrowser.kt` 仍直接问系统 `UiModeManager` 判断遥控器:
   对话框宿主挂在 `AniApp` 的 overlay 槽位,拿不到 `LocalAniUiBehavior`。Android-only 且自洽,
   改动前需要能复现验证码流程。

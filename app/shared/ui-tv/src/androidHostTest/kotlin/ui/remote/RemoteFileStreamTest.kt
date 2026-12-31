@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.foundation.lan.LanHttpServer
+import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -42,6 +43,27 @@ class RemoteFileStreamTest {
         server.close()
         scope.cancel()
         file.delete()
+    }
+
+    @Test
+    fun responsesReserveStreamSlotsBeforeTheirBodiesAreWritten() {
+        val get = LanHttpRequest("GET", "video", "", ByteArray(0))
+        val head = LanHttpRequest("HEAD", "video", "", ByteArray(0))
+        val reserved = List(4) { RemoteFileStream.serve(file, get) }
+        try {
+            assertEquals(List(4) { 200 }, reserved.map { it.status })
+            RemoteFileStream.serve(file, get).use { assertEquals(503, it.status) }
+            RemoteFileStream.serve(file, head).use { assertEquals(200, it.status) }
+            reserved.first().close()
+            reserved.first().close()
+            RemoteFileStream.serve(file, get).use {
+                assertEquals(200, it.status)
+                RemoteFileStream.serve(file, get).use { rejected -> assertEquals(503, rejected.status) }
+            }
+        } finally {
+            reserved.forEach { it.close() }
+        }
+        RemoteFileStream.serve(file, get).use { assertEquals(200, it.status) }
     }
 
     private class Got(val code: Int, val headers: Map<String, String>, val body: ByteArray)

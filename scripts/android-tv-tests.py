@@ -11,6 +11,7 @@ SUITES = {
     "utils/io": ["AtomicMoveTest", "PathMoveTest"],
     "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest", "LegacyWebViewTrustTest"],
     "app/shared/app-platform": ["PhoneFormFactorTest"],
+    "app/shared/ui-foundation": ["LanHttpResponseTest"],
     "app/shared/app-data": [
         "MediaSelectorAutoSelectUseCaseTest", "VideoResolverSettingsTest",
         "RepoFileUpdatesTest", "SettingsBackupTest", "SubjectRefetchTest", "TvCastSourceTest",

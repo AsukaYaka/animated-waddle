@@ -35,6 +35,7 @@ import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -616,6 +617,7 @@ class LanHttpRequest(
 /**
  * @param contentLength 必须与 [writeBody] 实际写出的字节数一致 —— 这是浏览器判断「下载完整」的唯一依据.
  * @param writeBody 在处理线程上写响应体; HEAD 请求不会调用它.
+ * @param onFinish 发送完成或失败后释放响应占用的资源；未发送的响应由调用方关闭。
  */
 class LanHttpResponse(
     val status: Int,
@@ -625,9 +627,22 @@ class LanHttpResponse(
     val extraHeaders: List<String> = emptyList(),
     /** 默认不让缓存 (页面与接口都是即时状态); 转发的图片给 `private, max-age=…`, 手机重开列表不用再要. */
     val cacheControl: String = "no-store",
+    private val onFinish: () -> Unit = {},
     val writeBody: (OutputStream) -> Unit,
-) {
-    internal fun writeTo(output: OutputStream, headOnly: Boolean) {
+) : AutoCloseable {
+    private val closed = AtomicBoolean()
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) onFinish()
+    }
+
+    internal fun writeTo(output: OutputStream, headOnly: Boolean) = try {
+        writeResponse(output, headOnly)
+    } finally {
+        close()
+    }
+
+    private fun writeResponse(output: OutputStream, headOnly: Boolean) {
         val headers = buildString {
             append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
             append("Content-Type: ").append(contentType).append("\r\n")

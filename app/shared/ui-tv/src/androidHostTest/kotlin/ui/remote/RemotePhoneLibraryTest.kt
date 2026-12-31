@@ -192,7 +192,7 @@ class RemotePhoneLibraryTest {
         // 电视重启过: 没列过也找得到
         val fresh = RemotePhoneLibrary(caches = { caches })
         val request = LanHttpRequest("GET", "v/${cache.cacheId}/a 1.mkv", "", ByteArray(0))
-        assertEquals(200, fresh.serve(request).status)
+        fresh.serve(request).use { assertEquals(200, it.status) }
         assertEquals(200, get(path).code)
         cache.isDeleted.value = true
         assertEquals(404, get(path).code)
