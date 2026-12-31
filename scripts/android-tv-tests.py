@@ -12,6 +12,7 @@ SUITES = {
     "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest", "LegacyWebViewTrustTest"],
     "app/shared/app-platform": ["PhoneFormFactorTest"],
     "app/shared/app-data": [
+        "MediaSelectorAutoSelectUseCaseTest", "VideoResolverSettingsTest",
         "RepoFileUpdatesTest", "SettingsBackupTest", "SubjectRefetchTest", "TvCastSourceTest",
         "TvDownloadsTest", "TvDownloadSelectionTest", "MediaSelectorTvDownloadTest",
         "RepoHostedListTest", "MediaFetcherTest", "PlaybackFailureRecoveryTest", "JsonUserDataFileTest",

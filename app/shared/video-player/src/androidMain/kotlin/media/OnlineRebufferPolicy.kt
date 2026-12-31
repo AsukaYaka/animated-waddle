@@ -11,7 +11,7 @@ package me.him188.ani.app.videoplayer.media
 
 /**
  * Media3 对同一次卡顿反复查询，只有新时间戳才计数。首播、跳转和孤立卡顿沿用原门槛。
- * 目标以媒体时长计，始终低于普通源的 50 秒预读上限。
+ * 目标以媒体时长计，始终低于普通在线源播放和暂停时的预读上限。
  */
 internal class OnlineRebufferPolicy {
     private var lastStamp: Long? = null

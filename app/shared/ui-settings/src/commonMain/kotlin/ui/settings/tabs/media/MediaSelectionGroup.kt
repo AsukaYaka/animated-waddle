@@ -94,7 +94,9 @@ import me.him188.ani.app.ui.lang.settings_media_wait_time_15s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_20s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_30s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_3s
+import me.him188.ani.app.ui.lang.settings_media_wait_time_45s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_5s
+import me.him188.ani.app.ui.lang.settings_media_wait_time_60s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_8s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_infinite
 import me.him188.ani.app.ui.lang.settings_media_wait_time_none
@@ -358,17 +360,7 @@ internal fun SettingsScope.MediaSelectionGroup(
 
                     DropdownItem(
                         selected = { mediaSelectorSettings.fastSelectWebLowTierToleranceDuration },
-                        values = {
-                            listOf(
-                                0.seconds,
-                                3.seconds,
-                                5.seconds,
-                                8.seconds,
-                                10.seconds,
-                                15.seconds,
-                                Duration.INFINITE,
-                            )
-                        },
+                        values = { MediaSelectorSettings.WebPriorityWaitOptions },
                         itemText = { duration ->
                             Text(
                                 when (duration) {
@@ -378,6 +370,8 @@ internal fun SettingsScope.MediaSelectionGroup(
                                     8.seconds -> stringResource(Lang.settings_media_wait_time_8s)
                                     10.seconds -> stringResource(Lang.settings_media_wait_time_10s)
                                     15.seconds -> stringResource(Lang.settings_media_wait_time_15s)
+                                    20.seconds -> stringResource(Lang.settings_media_wait_time_20s)
+                                    30.seconds -> stringResource(Lang.settings_media_wait_time_30s)
                                     Duration.INFINITE -> stringResource(Lang.settings_media_wait_time_infinite)
                                     else -> duration.toString() // non-reachable
                                 },
@@ -411,6 +405,8 @@ internal fun SettingsScope.MediaSelectionGroup(
                                     15 -> stringResource(Lang.settings_media_wait_time_15s)
                                     20 -> stringResource(Lang.settings_media_wait_time_20s)
                                     30 -> stringResource(Lang.settings_media_wait_time_30s)
+                                    45 -> stringResource(Lang.settings_media_wait_time_45s)
+                                    60 -> stringResource(Lang.settings_media_wait_time_60s)
                                     else -> "${timeoutSeconds}s"
                                 },
                             )

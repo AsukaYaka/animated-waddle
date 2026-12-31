@@ -40,7 +40,9 @@ class TvReleaseTest(unittest.TestCase):
         for tag in ("v1.0.4-beta.1", "v1.0.4"):
             text = downloads(tag, "owner/repo")
             self.assertLess(text.index("无法直接覆盖安装"), text.index("## 下载"))
+            self.assertIn("旧版普通设置备份", text)
             self.assertIn("播放记录和下载文件", text)
+            self.assertIn("新版可勾选播放记录", text)
 
     def test_downloads(self):
         for version, label in [("1.0.6", "正式版"), ("1.0.6-beta.1", "预发布版")]:

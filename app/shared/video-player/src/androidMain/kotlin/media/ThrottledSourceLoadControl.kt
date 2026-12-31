@@ -28,7 +28,7 @@ import me.him188.ani.utils.logging.logger
 import androidx.annotation.OptIn as AndroidxOptIn
 
 /**
- * 正在播被限速的网盘直链时 ([throttled], 解析器给了并发提示, 见 `PlaybackRequestHints.PARALLEL_RANGE_HEADER`) 换一套缓冲策略, 其余源照 ExoPlayer 默认.
+ * 正在播被限速的网盘直链时 ([throttled], 解析器给了并发提示, 见 `PlaybackRequestHints.PARALLEL_RANGE_HEADER`) 使用独立缓冲策略。普通 HTTP 点播在播放期间预读到 [ONLINE_MAX_BUFFER_US]，暂停、直播与本地播放沿用默认上限。
  *
  * 这种源的下载速度常常跟不上局部码率 (片头这类画面复杂的段落码率是平均的好几倍), 4K 片子的平均码率也常常只比下载速度低一点.
  * 默认攒一两秒就播, 播几秒又卡, 看起来就是一直在缓冲; 这里:
@@ -98,7 +98,7 @@ internal class ThrottledSourceLoadControl(
     @Volatile
     var previewParked = false
 
-    // 上下限都设成限速源要的上限; 普通源在 shouldContinueLoading 里按默认的 50 秒截住, 效果同默认 (默认上下限也都是 50 秒).
+    // 委托允许最长的预读窗口，各种播放状态的时长上限在 shouldContinueLoading 中判断；字节上限由轨道决定。
     // 往后保留 [PlayerBufferPolicy.backward] (保留到上一个关键帧): media3 默认播过就释放, 在线源往回退一点也要重新下载
     private val delegate = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
@@ -116,8 +116,12 @@ internal class ThrottledSourceLoadControl(
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
         updateBoost(parameters)
         if (previewing && !previewParked && parameters.bufferedDurationUs >= PREVIEW_MAX_BUFFER_US) return false
-        if (!throttled && parameters.bufferedDurationUs >= DEFAULT_MAX_BUFFER_US) return false
-        if (throttled && !parameters.playWhenReady && parameters.bufferedDurationUs >= PAUSED_MAX_BUFFER_US) return false
+        val limitUs = when {
+            throttled -> if (parameters.playWhenReady) THROTTLED_MAX_BUFFER_US else PAUSED_MAX_BUFFER_US
+            adaptive && parameters.playWhenReady && parameters.targetLiveOffsetUs == C.TIME_UNSET -> ONLINE_MAX_BUFFER_US
+            else -> DEFAULT_MAX_BUFFER_US
+        }
+        if (parameters.bufferedDurationUs >= limitUs) return false
         val withinByteLimit = delegate.shouldContinueLoading(parameters)
         return withinByteLimit || parameters.bufferedDurationUs < MIN_FORWARD_BUFFER_US
     }
@@ -233,8 +237,11 @@ internal class ThrottledSourceLoadControl(
         /** 普通源的缓冲上限, 同 ExoPlayer 默认. */
         private const val DEFAULT_MAX_BUFFER_US = DefaultLoadControl.DEFAULT_MAX_BUFFER_MS * 1000L
 
+        /** 普通 HTTP 点播的预读窗口，不改变开播所需的缓冲量。 */
+        private const val ONLINE_MAX_BUFFER_US = 120_000_000L
+
         /** 限速源的缓冲上限. */
-        const val THROTTLED_MAX_BUFFER_US = 120_000_000L
+        const val THROTTLED_MAX_BUFFER_US = 180_000_000L
 
         /** 限速源开播 / 跳转后要攒多少才播. */
         const val START_US = 5_000_000L

@@ -29,5 +29,5 @@ fun List<WebVideoMatcher>.sniffTimeoutMillis(globalMillis: Long): Long {
     return maxOf(globalMillis, requested.coerceAtMost(MAX_SOURCE_SNIFF_TIMEOUT_MILLIS))
 }
 
-/** 与设置里能选的最长嗅探时长相同. */
+/** 源声明的上限独立于用户设置，用户可以主动选择更长的等待时间。 */
 const val MAX_SOURCE_SNIFF_TIMEOUT_MILLIS: Long = 30_000

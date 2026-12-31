@@ -37,11 +37,13 @@
     <string name="settings_media_wait_time_15s">15 秒后</string>
     <string name="settings_media_wait_time_20s">20 秒后</string>
     <string name="settings_media_wait_time_30s">30 秒后</string>
+    <string name="settings_media_wait_time_45s">45 秒后</string>
+    <string name="settings_media_wait_time_60s">60 秒后</string>
     <string name="settings_media_wait_time_infinite">无限</string>
     <string name="settings_media_video_link_resolve_timeout">视频链接解析超时</string>
-    <string name="settings_media_video_link_resolve_timeout_description">播放在线视频源时，解析最终可播放链接的最长等待时间。超时后会更快判定失败并切换或重试。建议设置 8-15 秒</string>
+    <string name="settings_media_video_link_resolve_timeout_description">每轮从网页解析视频链接的等待时间，默认 20 秒。网站响应慢时可适当延长。</string>
     <string name="settings_media_max_wait_time">最长等待时间</string>
-    <string name="settings_media_max_wait_time_description">最大容忍高优先级数据源时间。在此时间结束前若有任意高优先级的数据源查询完成则立即选择此数据源，超时则从已查询的所有源中选择。建议设置 5–10 秒</string>
+    <string name="settings_media_max_wait_time_description">优先等待高优先级数据源，默认 10 秒。到时也会考虑其他精确匹配的结果。已有合适结果时可提前播放。</string>
     <string name="settings_media_web_search_cache_ttl">Web 搜索缓存有效期</string>
     <string name="settings_media_web_search_cache_ttl_description">切换剧集或短暂退出后重新进入播放页时，复用 Web 源的搜索结果。实际生效值为此值与数据源自身定义的较小者</string>
     <string name="settings_media_cache_ttl_none">不缓存</string>

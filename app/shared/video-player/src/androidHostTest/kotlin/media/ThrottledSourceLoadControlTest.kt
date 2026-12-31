@@ -64,17 +64,28 @@ class ThrottledSourceLoadControlTest {
     }
 
     @Test
-    fun `ordinary sources buffer up to 50 seconds like the default`() {
+    fun `non HTTP sources keep the default 50 second limit`() {
         val control = loadControl(throttled = false)
         assertTrue(control.shouldContinueLoading(parameters(10.0)))
         assertFalse(control.shouldContinueLoading(parameters(50.0)))
     }
 
     @Test
+    fun `online video preloads two minutes only while playing on demand`() {
+        val control = loadControl(false).apply { adaptive = true }
+        assertTrue(control.shouldContinueLoading(parameters(119.9)))
+        assertFalse(control.shouldContinueLoading(parameters(120.0)))
+        assertFalse(control.shouldContinueLoading(parameters(50.0, playWhenReady = false)))
+        assertFalse(control.shouldContinueLoading(parameters(50.0, liveOffset = 3_000_000)))
+        assertTrue(control.shouldContinueLoading(parameters(50.0)))
+        assertTrue(control.shouldStartPlayback(parameters(1.0)))
+    }
+
+    @Test
     fun `kept content filling the byte limit does not stop loading below 5 seconds ahead`() {
         // 字节上限按选中的轨道算, 本地文件约 33 MB; host 测试里建不出媒体与轨道 (要 android.net.Uri / TextUtils),
         // 没选轨道时的上限是 media3 的最小值 (约 13 MB), 道理一样
-        val control = loadControl(throttled = false)
+        val control = loadControl(throttled = false).apply { adaptive = true }
         // 码率高的段落: 往回保留的 30 秒把字节上限占满了
         val allocator = control.getAllocator(PlayerId.UNSET)
         var segments = 0
@@ -92,7 +103,6 @@ class ThrottledSourceLoadControlTest {
         assertFalse(control.shouldContinueLoading(parameters(5.0)))
 
         // 已达字节上限时，普通在线源不能等一个无法达到的 10 秒门槛。
-        control.adaptive = true
         for (stamp in 1L..3L) {
             assertTrue(control.shouldStartPlayback(parameters(5.0, true, stamp = stamp)))
         }
@@ -101,9 +111,10 @@ class ThrottledSourceLoadControlTest {
 
     @Test
     fun `throttled sources keep loading up to the larger limit`() {
-        val control = loadControl(throttled = true)
+        val control = loadControl(throttled = true).apply { adaptive = true }
         assertTrue(control.shouldContinueLoading(parameters(60.0)))
-        assertFalse(control.shouldContinueLoading(parameters(121.0)))
+        assertTrue(control.shouldContinueLoading(parameters(179.9)))
+        assertFalse(control.shouldContinueLoading(parameters(180.0)))
     }
 
     @Test

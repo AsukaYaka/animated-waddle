@@ -62,12 +62,12 @@ constructor(
      * 给 low tier 源加载的宽容时间, 在这个时间内只接受 low tier 加载完成, 
      * 就算 high tier 比 low tier 率先加载完成也不选择.
      * 超过这个时间就放开 tier 限制，从精确匹配资源中按有效 tier 选择。
-     * 累计 15 秒后才允许模糊匹配兜底，精确匹配始终优先。计时在记忆源落空后开始。
+     * 累计 30 秒后才允许模糊匹配兜底，精确匹配始终优先。计时在记忆源落空后开始。
      * 所有 WEB 源都已结束时不再等待, 直接做出到时后的同一选择.
      * 无限等待只接受低 tier 精确匹配，不进入后续阶段。
      * @since 4.1
      */
-    val fastSelectWebLowTierToleranceDuration: Duration = 5.seconds, // 注意, 这是 'enum'. 查看 UI 代码以确定有哪些值可以选.
+    val fastSelectWebLowTierToleranceDuration: Duration = DefaultWebPriorityWait,
     /**
      * 使用随应用交付的离线 ONNX 模型自动识别并通过在线数据源的图片验证码.
      * 关闭后遇到图片验证码将直接进入需要用户手动处理的流程.
@@ -123,6 +123,10 @@ constructor(
         copy(kindOrder = order.distinct(), legacyPreferKind = null)
 
     companion object {
+        val DefaultWebPriorityWait = 10.seconds
+        val WebPriorityWaitOptions = listOf(
+            Duration.ZERO, 3.seconds, 5.seconds, 8.seconds, 10.seconds, 15.seconds, 20.seconds, 30.seconds, Duration.INFINITE,
+        )
 
         // 新用户会使用的默认设置
         @Stable

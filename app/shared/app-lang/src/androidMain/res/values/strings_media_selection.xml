@@ -37,11 +37,13 @@
     <string name="settings_media_wait_time_15s">After 15 seconds</string>
     <string name="settings_media_wait_time_20s">After 20 seconds</string>
     <string name="settings_media_wait_time_30s">After 30 seconds</string>
+    <string name="settings_media_wait_time_45s">After 45 seconds</string>
+    <string name="settings_media_wait_time_60s">After 60 seconds</string>
     <string name="settings_media_wait_time_infinite">Unlimited</string>
     <string name="settings_media_video_link_resolve_timeout">Video Link Resolve Timeout</string>
-    <string name="settings_media_video_link_resolve_timeout_description">Maximum time allowed to resolve the final playable URL for online video sources. If resolution takes too long, playback will fail faster and switch or retry sooner. 8-15 seconds is recommended</string>
+    <string name="settings_media_video_link_resolve_timeout_description">Time per attempt to find a video URL in a web page. Default: 20 seconds. Slow sites may need longer.</string>
     <string name="settings_media_max_wait_time">Maximum Wait Time</string>
-    <string name="settings_media_max_wait_time_description">Maximum wait time for each query. At the end of this time, a data source will be automatically selected from those already queried based on your preferences. If the wait time is too short, your preference settings may be ignored; if longer, it can better meet your preferences but may cause slow playback starts. 5–10 seconds is recommended</string>
+    <string name="settings_media_max_wait_time_description">Give higher-priority sources time to respond before considering other exact matches. Default: 10 seconds. Selection can finish earlier.</string>
     <string name="settings_media_web_search_cache_ttl">Web Search Cache Duration</string>
     <string name="settings_media_web_search_cache_ttl_description">Reuse web source search results when switching episodes or quickly re-entering the player. The effective duration is the smaller of this value and the one defined by each data source</string>
     <string name="settings_media_cache_ttl_none">Off</string>

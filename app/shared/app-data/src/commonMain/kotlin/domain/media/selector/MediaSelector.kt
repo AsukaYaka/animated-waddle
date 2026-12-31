@@ -95,9 +95,9 @@ import kotlin.time.TimeSource
  * 自动选择由 [MediaAutoSelector] 统一管理决策、阶段与执行循环。
  * 先等待按番剧记忆的 Web 源；没有可选结果后才开始计时，本地缓存仍可提前选中。
  * - 第一阶段只接受有效 tier 为 0 的精确匹配资源。
- * - 到达 [MediaSelectorSettings.fastSelectWebLowTierToleranceDuration]（默认 5 秒）后，
+ * - 到达 [MediaSelectorSettings.fastSelectWebLowTierToleranceDuration]（默认 10 秒）后，
  *   接受所有 tier 的精确匹配资源，按有效 tier 升序选择。
- * - 累计 15 秒后允许模糊匹配兜底，但精确匹配始终优先于模糊匹配。
+ * - 累计 30 秒后允许模糊匹配兜底，但精确匹配始终优先于模糊匹配。
  * 有效 tier 优先取 channel 配置，再取数据源配置；同匹配等级、同 tier 内才比较偏好。
  * Web 源全部结束后不再等待截止时间，直接做出等到截止时间后的同一选择；被限流、到点会自动重试的源不算结束。
  * 无限等待不会进入后续降级阶段。

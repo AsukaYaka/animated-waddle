@@ -9,21 +9,33 @@
 
 package me.him188.ani.app.data.models.preference
 
+import me.him188.ani.app.domain.media.resolver.WebViewVideoExtractor
+import me.him188.ani.datasources.api.matcher.WebVideoMatcher
+import me.him188.ani.datasources.api.matcher.sniffTimeoutMillis
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class VideoResolverSettingsTest {
     @Test
-    fun `default timeout is 8 seconds`() {
-        assertEquals(8, VideoResolverSettings.Default.effectiveResourceExtractionTimeoutSeconds)
-        assertEquals(8_000L, VideoResolverSettings.Default.effectiveResourceExtractionTimeoutMillis)
+    fun `default timeout is 20 seconds`() {
+        assertEquals(20, VideoResolverSettings.Default.effectiveResourceExtractionTimeoutSeconds)
+        assertEquals(20_000L, VideoResolverSettings.Default.effectiveResourceExtractionTimeoutMillis)
+    }
+
+    @Test
+    fun `explicit short and extended timeouts reach the extractor`() {
+        assertEquals(VideoResolverSettings.Default.effectiveResourceExtractionTimeoutMillis, WebViewVideoExtractor.DEFAULT_TIMEOUT)
+        for (seconds in listOf(3, 5, 8, 10, 15, 20, 30, 45, 60)) {
+            val timeout = VideoResolverSettings(resourceExtractionTimeoutSeconds = seconds).effectiveResourceExtractionTimeoutMillis
+            assertEquals(seconds * 1_000L, emptyList<WebVideoMatcher>().sniffTimeoutMillis(timeout))
+        }
     }
 
     @Test
     fun `invalid timeout falls back to default`() {
         val settings = VideoResolverSettings(resourceExtractionTimeoutSeconds = 9)
 
-        assertEquals(8, settings.effectiveResourceExtractionTimeoutSeconds)
-        assertEquals(8_000L, settings.effectiveResourceExtractionTimeoutMillis)
+        assertEquals(20, settings.effectiveResourceExtractionTimeoutSeconds)
+        assertEquals(20_000L, settings.effectiveResourceExtractionTimeoutMillis)
     }
 }

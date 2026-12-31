@@ -266,7 +266,7 @@ class MediaSelectorAutoSelectUseCaseTest {
 
         val job = launchAutoSelect(session)
         sources.web1.complete(media(kind = WEB, subjectName = initApi.subjectName))
-        testScope().advanceTimeBy(20.seconds)
+        testScope().advanceTimeBy(35.seconds)
         testScope().runCurrent()
         assertNull(selector.selected.value)
         assertFalse(job.isCompleted)
@@ -397,7 +397,7 @@ class MediaSelectorAutoSelectUseCaseTest {
         sources.cached.complete(emptyList<Media>())
         testScope().runCurrent()
 
-        testScope().advanceTimeBy(15.seconds)
+        testScope().advanceTimeBy(30.seconds)
         assertNull(selector.selected.value)
         assertFalse(job.isCompleted)
         testScope().runCurrent()
@@ -554,7 +554,7 @@ class MediaSelectorAutoSelectUseCaseTest {
 
         val job = launchAutoSelect(session)
         sources.bt1.complete(media(kind = BitTorrent, subjectName = initApi.subjectName))
-        testScope().advanceTimeBy(15.seconds)
+        testScope().advanceTimeBy(30.seconds)
         testScope().runCurrent()
         assertNull(selector.selected.value)
         assertFalse(job.isCompleted)
@@ -594,14 +594,14 @@ class MediaSelectorAutoSelectUseCaseTest {
     }
 
     @Test
-    fun `ready BT does not bypass the five second exact WEB deadline`() = assertWebDeadline(
-        subjectName = "Example Series", webTier = 1, deadline = 5.seconds,
+    fun `ready BT does not bypass the ten second exact WEB deadline`() = assertWebDeadline(
+        subjectName = "Example Series", webTier = 1, deadline = 10.seconds,
         expectedMatch = MatchMetadata.SubjectMatchKind.EXACT,
     )
 
     @Test
-    fun `ready BT does not bypass the fifteen second fuzzy WEB deadline`() = assertWebDeadline(
-        subjectName = "Example Series Special", webTier = 0, deadline = 15.seconds,
+    fun `ready BT does not bypass the thirty second fuzzy WEB deadline`() = assertWebDeadline(
+        subjectName = "Example Series Special", webTier = 0, deadline = 30.seconds,
         expectedMatch = MatchMetadata.SubjectMatchKind.FUZZY,
     )
 
@@ -796,7 +796,7 @@ class MediaSelectorAutoSelectUseCaseTest {
         preferKind: MediaSourceKind? = WEB,
         fastSelectWebKind: Boolean = true,
         autoEnableLastSelected: Boolean = false,
-        lowTierToleranceDuration: Duration = 5.seconds,
+        lowTierToleranceDuration: Duration = MediaSelectorSettings.Default.fastSelectWebLowTierToleranceDuration,
     ): MediaSelectorSettings = MediaSelectorSettings.AllVisible.copy(
         autoEnableLastSelected = autoEnableLastSelected,
         fastSelectWebKind = fastSelectWebKind,

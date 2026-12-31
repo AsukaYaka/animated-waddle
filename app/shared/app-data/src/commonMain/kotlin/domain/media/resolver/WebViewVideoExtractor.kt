@@ -39,7 +39,7 @@ interface WebViewVideoExtractor {
     ): WebResource?
 
     companion object {
-        const val DEFAULT_TIMEOUT = 8_000L
+        const val DEFAULT_TIMEOUT = VideoResolverSettings.DEFAULT_RESOURCE_EXTRACTION_TIMEOUT_SECONDS * 1_000L
     }
 }
 

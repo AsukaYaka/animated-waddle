@@ -183,7 +183,7 @@ QQ 群视频的直链（`groupvideo.photo.qq.com`）带任何外站的 Referer �
 名字里认不出集号（没有数字，也对不上 `matchEpisodeSortFromName`，例如接口只给每集标题）时改叫「第 N 集」，否则对不上要放的那一集。
 
 播放段的 `sniff`（`goal = video`）可以写 `timeoutMillis`：站点要很久才发出视频请求时，这个源的 WebView 嗅探至少等这么久。
-匹配器实现 `WebVideoSniffTimeout` 报出它，安卓的解析器取全局设置与它中较大的（它最多算 30 秒，与设置里能选的最长时长相同）。
+匹配器实现 `WebVideoSniffTimeout` 报出它，安卓的解析器取全局设置与它中较大的。站点要求最多算 30 秒，用户设置默认 20 秒，可选至 60 秒。复用页面和新开页面分别计时。
 
 `AniBakaRuleImporter` 把 AniBaka 的规则（`anx-rule/2`）转换成规则源：两者都是「当前值 + 变量」的步骤流水线，
 多数步骤一一对应；用到规则源没有的步骤（站点专用步骤、HLS 清单处理）的规则不转换并说明原因。

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.preference.MediaPreference.Companion.ANY_FILTER
+import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
 import me.him188.ani.app.domain.media.fetch.MediaSourceSearchLimiter
@@ -61,8 +62,8 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
     data class Web(
         val sourceTiers: MediaSelectorSourceTiers,
         val fastSelect: Boolean = true,
-        val exactMatchAfter: Duration = 5.seconds,
-        val fuzzyMatchAfter: Duration = 15.seconds,
+        val exactMatchAfter: Duration = MediaSelectorSettings.DefaultWebPriorityWait,
+        val fuzzyMatchAfter: Duration = 30.seconds,
         val instantTier: MediaSourceTier = DefaultInstantTier,
         val waitForPendingSources: Boolean = true,
         /**

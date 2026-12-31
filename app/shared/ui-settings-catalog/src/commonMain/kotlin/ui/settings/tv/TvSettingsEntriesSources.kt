@@ -27,6 +27,7 @@ import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.preference.CloudDriveAccount
 import me.him188.ani.app.data.models.preference.FullSearchMode
 import me.him188.ani.app.data.models.preference.LowRamDevice
+import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.app.data.models.preference.VideoResolverSettings
 import me.him188.ani.app.data.models.preference.effectiveFullSearchMode
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
@@ -109,7 +110,9 @@ import me.him188.ani.app.ui.lang.settings_media_wait_time_15s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_20s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_30s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_3s
+import me.him188.ani.app.ui.lang.settings_media_wait_time_45s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_5s
+import me.him188.ani.app.ui.lang.settings_media_wait_time_60s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_8s
 import me.him188.ani.app.ui.lang.settings_media_wait_time_infinite
 import me.him188.ani.app.ui.lang.settings_media_wait_time_none
@@ -579,7 +582,7 @@ internal fun TvSettingsItemsBuilder.mediaSelectorItems() {
     )
     choice(
         selector, Lang.settings_media_max_wait_time, Lang.settings_media_max_wait_time_description,
-        options = { listOf(0.seconds, 3.seconds, 5.seconds, 8.seconds, 10.seconds, 15.seconds, Duration.INFINITE) },
+        options = { MediaSelectorSettings.WebPriorityWaitOptions },
         label = { waitLabel(it) },
         read = { it.fastSelectWebLowTierToleranceDuration },
         write = { copy(fastSelectWebLowTierToleranceDuration = it) },
@@ -696,6 +699,8 @@ private fun waitLabel(duration: Duration): TvText = when (duration) {
     15.seconds -> tvText(Lang.settings_media_wait_time_15s)
     20.seconds -> tvText(Lang.settings_media_wait_time_20s)
     30.seconds -> tvText(Lang.settings_media_wait_time_30s)
+    45.seconds -> tvText(Lang.settings_media_wait_time_45s)
+    60.seconds -> tvText(Lang.settings_media_wait_time_60s)
     Duration.INFINITE -> tvText(Lang.settings_media_wait_time_infinite)
     else -> tvText(duration.toString())
 }

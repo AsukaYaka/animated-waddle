@@ -373,7 +373,8 @@ Animated 的 CI、预发布和正式发布统一构建 API 23 兼容包，开启
 | `GetSubjectRecommendationFlowUseCase.kt` | 过滤服务器注入的广告条目 |
 | `SubjectCollectionRepository.kt` `MediaListFilters.kt` `LabelFirstRawTitleParser.kt` (+测试) + ChineseConverter | 中文条目名/别名匹配、标题解析 |
 | `BaseJellyfinMediaSource.kt` | Jellyfin 外挂字幕流 |
-| `ThrottledSourceLoadControl.kt` `OnlineRebufferPolicy` | 普通 HTTP 点播在相邻卡顿间隔不超过 90 秒时从第二次起等待 5、10、20、30 秒的媒体数据并提示换源 (保留加载字节上限；网盘限速策略独立) |
+| `MediaSelectorSettings` `MediaAutoSelector` `VideoResolverSettings` | 快速选源默认先等 10 秒，累计 30 秒允许模糊匹配；网页每轮解析默认 20 秒，用户可选至 60 秒，规则自行申请最多 30 秒 |
+| `ThrottledSourceLoadControl.kt` `OnlineRebufferPolicy` | 播放时普通 HTTP 点播预读上限 120 秒，限速网盘 180 秒；普通 HTTP 点播在相邻卡顿间隔不超过 90 秒时从第二次起等待 5、10、20、30 秒的媒体数据并提示换源 (保留加载字节上限；网盘限速策略独立) |
 | `AniTorrentService.kt` `TorrentServiceConnectionManager.kt` | 种子服务修复/诊断 |
 
 ## 七、Rebase 工作流
