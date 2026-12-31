@@ -132,7 +132,7 @@
 4. `MediaSourceMediaFetcher` 并发调用每个启用实例的 `instance.source.fetch(...)`，
    合并进 `cumulativeResults`。
 5. `DefaultMediaSelector` 对查询到的 `Media` 过滤（先按当前剧集）、排序、选择。
-6. `SourceSelectionExtension` 在同一协程里先看缓存（`EpisodeCacheSelection`：下完的先播，没下完的看设置），
+6. `SourceSelectionExtension` 在同一协程里先看缓存（`EpisodeCacheSelection`：下完的先播，没下完的看设置）与配对的电视上下好的（`selectTvDownload`），
    再顺着播放线索找（`PlaybackLineageSelection`，见[选源](media-selector.md#播放线索)），找到就不往下走；
    再做浏览记忆回放（缓存拿不准而缓存该先播时跳过）：调用 `ReplayBrowseMemoryUseCase`，按 `ManualBrowseMemoryRepository`
    里该条目的记忆 `browseSubject` 记住的条目、在记住的线路里按位置找目标集，`createMedia` 后 `select`，
@@ -311,7 +311,7 @@
       以及手动查找打开线路时的默认预选。
 - 播放线索（`app/shared/app-data/src/commonMain/kotlin/`）：
     - `domain/media/continuation/PlaybackLineage.kt`：线索类型；`EpisodeContinuation.kt`：每类资源的接口与汇总；
-      `PlaybackLineageSelection.kt`：切集时的第一步；线索那一步没选上时与自动选源一起接着看别的站（`followUntilSelected`）；`BorrowedLineages.kt`：本机没记线索时借来的那条（订阅在用的版本，`domain/subscription/SubscriptionBorrowedLineages.kt`）。
+      `PlaybackLineageSelection.kt`：切集时的第一步；线索那一步没选上时与自动选源一起接着看别的站（`followUntilSelected`）；`BorrowedLineages.kt`：本机没记线索时借来的那条（订阅在用的版本，`domain/subscription/SubscriptionBorrowedLineages.kt`；手机叫电视播时带来的，`domain/tvremote/TvCastSource.kt`）。
     - `domain/media/selection/TorrentHash.kt`：BT 资源是哪个种子（infohash）；`TorrentInfoEase.kt`：同一个种子几个站都有时取最好拿种子信息的那条（带 .torrent > 磁力带 tracker > 裸磁力）。
     - `domain/player/extension/BareMagnetSwapExtension.kt`：选上的裸磁力还在取种子信息时，别的站交回同一个种子带 .torrent / tracker 的就当场换。
     - `data/repository/media/PlaybackLineageRepository.kt`：按条目读写线索，存在 `domain/media/continuation/SubjectSourceTable.kt`（每部番一行，整机一份，带上限；

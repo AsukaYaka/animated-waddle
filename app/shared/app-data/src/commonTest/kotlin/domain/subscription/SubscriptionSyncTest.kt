@@ -9,8 +9,10 @@
 
 package me.him188.ani.app.domain.subscription
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -45,7 +47,10 @@ class SubscriptionSyncTest {
         val store = files.store(profile) { now + clockAhead }
         val downloads = TestDownloads(scope)
         private val airing = SubscriptionAiring(local = { emptyMap() }, series = { series }, clock = { now })
-        val commands = SubscriptionCommands(store, airing, airedFacts = { AiredFacts(emptyList(), emptySet()) }, supervisor = downloads.supervisor, profileId = { profile })
+
+        /** 订上一部之前读它的分集 (停在这里就是还没读完) */
+        var readAired: suspend () -> Unit = {}
+        val commands = SubscriptionCommands(store, airing, airedFacts = { readAired(); AiredFacts(emptyList(), emptySet()) }, supervisor = downloads.supervisor, profileId = { profile })
         val newWorks = SubscriptionNewWorks(store, series = { series })
         val follow = SubscriptionFollowSeries(commands, newWorks, store)
         val watchedHere = SubscriptionWatchedHere(store)
@@ -351,6 +356,27 @@ class SubscriptionSyncTest {
         assertEquals(2, told)
     }
 
+    // 导入设置备份: 只订还没订的, 当成此刻在这台上订的; 备份里的取消不管, 也不算同步过
+    @Test
+    fun `subscriptions of a settings backup are added and nothing is cancelled`() = runTest {
+        val device = Device(this)
+        device.autoDownloadUnfinished()
+        device.commands.subscribe(5, User)
+        val at = now
+        now += 60_000
+        val cancelled = SyncedSubscription(6, at, subscribed = false)
+        assertTrue(device.sync.addAll(SyncedSubscriptions(subjects = listOf(SyncedSubscription(5, 1), cancelled, SyncedSubscription(7, 1)))))
+        assertEquals(mapOf(5 to at, 7 to now), device.subscribed())
+        assertTrue(device.store.state().subjects.getValue(7).autoDownload, "照这台的默认下载设置")
+        // 之后第一次与别的设备同步仍然只合并, 不会照那边没有的取消
+        val other = Device(this)
+        syncOnce(other, device)
+        assertEquals(setOf(5, 7), device.subscribed().keys)
+        // 记录一时读不出来: 说没写成
+        val failing = Device(this, files = TestRecordFiles().apply { deviceFile.readFailing = true })
+        assertFalse(failing.sync.addAll(SyncedSubscriptions(subjects = listOf(SyncedSubscription(5, 1)))))
+    }
+
     // 同一个用户档换了账号: 上一个账号的收起来, 登录回去时放回来, 不混进新账号
     @Test
     fun `watching data of the previous account is set aside and comes back with it`() = runTest {
@@ -392,6 +418,30 @@ class SubscriptionSyncTest {
         tv.commands.subscribe(5, User)
         tv.sync.leave()
         assertEquals(setOf(5), tv.subscribed().keys)
+    }
+
+    // 验收 A303: 正在读分集的那一部、还排着的都跟着上一个账号收起来
+    @Test
+    fun `A303 a work still being subscribed when the account changes does not reach the new account`() = runTest {
+        val tv = Device(this)
+        val reading = CompletableDeferred<Unit>()
+        tv.commands.startImports(backgroundScope)
+        tv.commands.subscribe(5, User)
+        tv.readAired = { reading.await() }
+        backgroundScope.launch { tv.commands.subscribeAll(listOf(6, 7), SubscriptionOrigin.Import) }
+        runCurrent()
+        val shelved = tv.sync.read()!!
+        assertEquals(listOf(5, 6, 7), shelved.subjects.map { it.subjectId })
+
+        tv.sync.leave()
+        reading.complete(Unit)
+        runCurrent()
+        assertEquals(emptySet(), tv.subscribed().keys)
+        assertEquals(emptyList(), tv.sync.read()!!.subjects)
+
+        tv.sync.merge(shelved.copy(first = true))
+        runCurrent()
+        assertEquals(setOf(5, 6, 7), tv.subscribed().keys, "登录回去时都放回来")
     }
 
     // 订阅记录一时读不出来时不当成一部都没有

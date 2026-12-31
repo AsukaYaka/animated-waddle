@@ -14,6 +14,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import me.him188.ani.app.platform.hasSystemDarkMode
 import me.him188.ani.app.platform.isTouchDevice
 import me.him188.ani.app.ui.theme.DefaultSeedColor
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -253,7 +254,8 @@ enum class TvRemoteEntryPlacement {
 @Serializable
 @Immutable
 data class ThemeSettings(
-    val darkMode: DarkMode = DarkMode.DARK,
+    /** 没选过时跟随系统; 电视的系统没有深色 (见 [hasSystemDarkMode]), 默认深色. */
+    val darkMode: DarkMode = if (hasSystemDarkMode()) DarkMode.AUTO else DarkMode.DARK,
     val useDynamicTheme: Boolean = false, // only supported on Android with Build.VERSION.SDK_INT >= 31
     /** 高对比度 (纯黑背景), 只在深色主题下生效. */
     val useBlackBackground: Boolean = true,
@@ -397,8 +399,8 @@ data class ThemeSettings(
      */
     val tvRemoteShowOnLaunch: Boolean = true,
     /**
-     * TV: 设置「有新通知时弹出提示」: 有没看过的通知时在首页右下角弹通知气泡 (进应用时、用着时来了新的; 见 docs/contributing/code/notices.md);
-     * 关着时只在头像上画红点. 字段名沿用 (设置里早就存着).
+     * TV: 设置「有新通知时弹出提示」: 有没看过的通知时在页面顶上弹通知横幅 (进应用时、用着时来了新的; 见 docs/contributing/code/notices.md);
+     * 关着时只在「通知」图标上写条数. 字段名沿用 (设置里早就存着).
      */
     val tvNoticesOnLaunch: Boolean = true,
     /**

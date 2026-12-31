@@ -59,6 +59,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TabletAndroid
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -106,6 +108,7 @@ import me.him188.ani.app.domain.media.selector.isPerfectMatch
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
 import me.him188.ani.app.domain.mediasource.clouddrive.DriveVideoBitrates
 import me.him188.ani.app.domain.mediasource.clouddrive.cloudDriveLoginRequired
+import me.him188.ani.app.domain.tvremote.TvDownloadsMediaSource
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.foundation.AniSelectionContainer
@@ -178,12 +181,14 @@ import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultPresentation
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
+import me.him188.ani.app.ui.subject.episode.tv.isTranscodedPlayback
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDriveLoginDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceBadgeChips
 import me.him188.ani.app.ui.subject.episode.tv.source.excludeAllianceInSettings
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceBadgesOf
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceType
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceTypesFlow
+import me.him188.ani.app.ui.subject.episode.tv.sourceNameWithTranscoded
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.isLowEffort
@@ -316,6 +321,8 @@ internal class TabletSourcePanelModel(
     val onOpenSettings: (() -> Unit)?,
     val extraActions: @Composable () -> Unit,
     val itemMenu: TabletSourceItemMenu,
+    /** 遥控电视时: 电视放的是不是网盘转码后的视频; null = 本机播 */
+    val transcodedOnTv: Boolean? = null,
 )
 
 /** [TabletSourcePanel] 的界面, 数据与操作见 [TabletSourcePanelModel]. */
@@ -425,8 +432,9 @@ internal fun TabletSourcePanelContent(
             if (selected != null) {
                 item("now") {
                     TabletSourceNowPlaying(
-                        sourceName = selectedSource?.info?.displayName
-                            ?: if (selected.kind == MediaSourceKind.LocalCache) stringResource(Lang.tv_source_kind_cache) else null,
+                        sourceName = (selectedSource?.info?.displayName
+                            ?: if (selected.kind == MediaSourceKind.LocalCache) stringResource(Lang.tv_source_kind_cache) else null)
+                            ?.let { sourceNameWithTranscoded(it, model.transcodedOnTv ?: isTranscodedPlayback(selected.mediaId)) },
                         title = selected.originalTitle,
                         resolution = selected.properties.resolution,
                         onClick = {
@@ -969,6 +977,10 @@ internal fun TabletSourceIcon(source: MediaSourceResultPresentation?, modifier: 
     val url = source?.info?.iconUrl
     if (url != null) {
         AsyncImage(url, contentDescription = null, modifier.clip(RoundedCornerShape(3.dp)))
+    } else if (source?.info?.iconResourceId == TvDownloadsMediaSource.ICON_RESOURCE_ID) {
+        Icon(Icons.Rounded.Tv, contentDescription = null, modifier)
+    } else if (source?.info?.iconResourceId == TvDownloadsMediaSource.TOUCH_ICON_RESOURCE_ID) {
+        Icon(Icons.Rounded.TabletAndroid, contentDescription = null, modifier)
     } else {
         Box(modifier)
     }

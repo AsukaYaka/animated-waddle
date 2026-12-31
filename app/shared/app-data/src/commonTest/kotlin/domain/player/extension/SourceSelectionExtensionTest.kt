@@ -59,10 +59,16 @@ import me.him188.ani.app.domain.media.selector.ReplayResult
 import me.him188.ani.app.domain.mediasource.GetMediaSelectorSourceTiersUseCase
 import me.him188.ani.app.domain.mediasource.GetPreferredWebMediaSourceUseCase
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsFlowUseCase
+import me.him188.ani.app.domain.tvremote.TvDownloadedFile
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.datasources.api.CachedMedia
+import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
+import me.him188.ani.datasources.api.MediaProperties
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.datasources.api.source.MediaSourceLocation
+import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.utils.coroutines.childScope
 import org.openani.mediamp.source.UriMediaData
 import kotlin.contracts.InvocationKind
@@ -102,6 +108,9 @@ class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
 
     /** 这部番的播放线索; 线索上的是同一个数据源的网上资源 ([sameSourceContinuation]) */
     private var lineage: PlaybackLineage? = null
+
+    /** 这部番自己没有线索时借来的 (订阅在用的版本、手机叫电视播时带来的). 夹具会先把虚拟时间推到空闲, 要看等多久的测试等准备好了再给出 */
+    private var borrowedLineage = CompletableDeferred<PlaybackLineage?>(value = null)
 
     /** 按线索直接取 (快取) 时取到的资源; 没有时不快取 */
     private var resolvedOnLineage: Media? = null
@@ -162,8 +171,9 @@ class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
         val lineages = createTestLineageRepository()
         val continuation = EpisodeContinuations(listOf(sameSourceContinuation()))
         lineage = null
+        borrowedLineage = CompletableDeferred(value = null)
         resolvedOnLineage = null
-        suite.registerComponent<PlaybackLineageSelection> { PlaybackLineageSelection(lineages, continuation) }
+        suite.registerComponent<PlaybackLineageSelection> { PlaybackLineageSelection(lineages, continuation, borrowed = { borrowedLineage.await() }) }
         playUnfinishedFirst = true
         finishedCaches = emptySet()
         suite.registerComponent<EpisodeCacheSelection> {
@@ -601,6 +611,95 @@ class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
         advanceUntilIdle()
 
         state.assertSelected(cachedMedia, suite)
+
+        testScope.cancel()
+    }
+
+    @Test
+    fun `an episode downloaded on the paired TV is played before the version being watched`() = runTest {
+        val tvId = TvDownloadedMedia.sourceIdOf("tv1")
+        // 夹具里选源器固定在作品 1 的第 1 集 (见 MediaSelectorTestBuilder.createMediaFetchSession)
+        val request = MediaFetchRequest("1", "1", subjectNames = listOf("test"), episodeSort = EpisodeSort(1), episodeName = "")
+        val downloaded = TvDownloadedMedia.create(
+            "tv1",
+            TvDownloadedFile(
+                "f1", request.episodeId, EpisodeSort(1), title = "raw", path = "v/f1/raw.mp4", extension = "mp4",
+                properties = MediaProperties(null, null, emptyList(), "", "", FileSize.Unspecified, null),
+            ),
+            request,
+        )
+        // 切集时两边的答复都已经在手上
+        val context = createCase { _, suite ->
+            suite.mediaSelectorTestBuilder.savedUserPreference.value = MediaPreference.Any
+            suite.mediaSelectorTestBuilder.delayedMediaSource("web1", kind = MediaSourceKind.WEB).complete(listOf(suite.mediaSelectorTestBuilder.createMedia("web1", kind = MediaSourceKind.WEB)))
+            suite.mediaSelectorTestBuilder.delayedMediaSource(tvId, kind = MediaSourceKind.WEB, sourceLocation = MediaSourceLocation.Lan).complete(listOf(downloaded))
+            lineage = WebSourceLineage("web1", "subject", "channel")
+        }
+        val (testScope, suite, state) = context
+
+        startMediaFetcher(state, testScope)
+        advanceUntilIdle()
+
+        state.assertSelected(downloaded, suite)
+        assertEquals(0, autoSelectCalls)
+        testScope.cancel()
+    }
+
+    @Test
+    fun `a borrowed source still searching is waited for while another source is ready`() = runTest {
+        val web1: CompletableDeferred<List<Media>>
+        val web2: CompletableDeferred<List<Media>>
+        val context = createCase { _, suite ->
+            web1 = suite.mediaSelectorTestBuilder.delayedMediaSource("web1", kind = MediaSourceKind.WEB)
+            web2 = suite.mediaSelectorTestBuilder.delayedMediaSource("web2", kind = MediaSourceKind.WEB)
+            borrowedLineage = CompletableDeferred()
+        }
+        val (testScope, suite, state) = context
+
+        initializeTest(suite)
+        startMediaFetcher(state, testScope)
+        web1.complete(listOf(suite.mediaSelectorTestBuilder.createMedia("web1", kind = MediaSourceKind.WEB)))
+        testScheduler.runCurrent()
+        borrowedLineage.complete(WebSourceLineage("web2", "subject", "channel"))
+        testScheduler.advanceTimeBy(20_000)
+        state.assertSelected(null, suite)
+        assertEquals(0, autoSelectCalls, "借来的线索的源还在查, 先不自动选")
+        val media2 = suite.mediaSelectorTestBuilder.createMedia("web2", kind = MediaSourceKind.WEB)
+        web2.complete(listOf(media2))
+        advanceUntilIdle()
+
+        state.assertSelected(media2, suite)
+        assertEquals(0, autoSelectCalls)
+
+        testScope.cancel()
+    }
+
+    @Test
+    fun `a borrowed source without the episode hands over to auto select`() = runTest {
+        val web1: CompletableDeferred<List<Media>>
+        val web2: CompletableDeferred<List<Media>>
+        val context = createCase { _, suite ->
+            web1 = suite.mediaSelectorTestBuilder.delayedMediaSource("web1", kind = MediaSourceKind.WEB)
+            web2 = suite.mediaSelectorTestBuilder.delayedMediaSource("web2", kind = MediaSourceKind.WEB)
+            borrowedLineage = CompletableDeferred()
+        }
+        val (testScope, suite, state) = context
+
+        initializeTest(suite)
+        startMediaFetcher(state, testScope)
+        val media1 = suite.mediaSelectorTestBuilder.createMedia("web1", kind = MediaSourceKind.WEB)
+        web1.complete(listOf(media1))
+        testScheduler.runCurrent()
+        borrowedLineage.complete(WebSourceLineage("web2", "subject", "channel"))
+        testScheduler.advanceTimeBy(15_000)
+        assertEquals(0, autoSelectCalls)
+        web2.complete(emptyList())
+        // 查完了没有这一集: 马上交给自动选源, 不等满
+        testScheduler.advanceTimeBy(1_000)
+        assertEquals(1, autoSelectCalls)
+        advanceUntilIdle()
+
+        state.assertSelected(media1, suite)
 
         testScope.cancel()
     }

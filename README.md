@@ -13,7 +13,7 @@
 </div>
 
 > [!NOTE]
-> Animated 基于 [Izuko TV](https://github.com/GrahamZen/izuko-tv)，源自 [Animeko](https://github.com/open-ani/animeko)。本项目独立维护，与 GrahamZen 和 OpenAni 无隶属关系，也未获其背书。遇到问题请在[本仓库反馈](https://github.com/AsukaYaka/animated-waddle/issues/new/choose)。
+> Animated 基于 [Izuko TV 1.1.0](https://github.com/GrahamZen/izuko-tv/releases/tag/v1.1.0)，源自 [Animeko](https://github.com/open-ani/animeko)。本项目独立维护，与 GrahamZen 和 OpenAni 无隶属关系，也未获其背书。遇到问题请在[本仓库反馈](https://github.com/AsukaYaka/animated-waddle/issues/new/choose)。
 
 ## 功能
 
@@ -24,7 +24,7 @@
 - **弹幕**　默认从[弹弹play](https://www.dandanplay.com/)获取弹幕，可在播放器里关闭。也可导入本地 XML / JSON 弹幕，或添加兼容服务器。
 - **手机控制台**　手机和电视连到同一局域网，扫码即可在浏览器里打字搜索、登录 Bangumi、控制播放、管理订阅和缓存。
 - **多用户与换机**　家人可以各自使用 Bangumi 账号或本地用户，分开保存收藏和观看进度。支持导出设置备份，也能在可信的家庭网络里把用户、设置和数据源迁到新电视。
-- **安卓手机和平板**　手机使用竖屏界面，平板播放页可分栏看视频和评论。手机端与电视配对后，可以把视频交给电视播放，并同步播放记录和订阅。
+- **安卓手机和平板**　手机使用竖屏界面，平板播放页可分栏看视频和评论。手机端与电视配对后，可以把视频交给电视播放，同步播放记录和订阅，也能在配对设备间播放已下载的剧集。
 - **电视系统集成**　支持主屏幕频道、屏保和应用内更新。
 
 ## 界面预览

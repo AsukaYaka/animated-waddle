@@ -10,7 +10,10 @@ from xml.etree import ElementTree
 SUITES = {
     "utils/io": ["AtomicMoveTest", "PathMoveTest"],
     "utils/ktor-client": ["SecureServicesTest", "LocalNetworkGateTest", "LegacyWebViewTrustTest"],
+    "app/shared/app-platform": ["PhoneFormFactorTest"],
     "app/shared/app-data": [
+        "RepoFileUpdatesTest", "SettingsBackupTest", "SubjectRefetchTest", "TvCastSourceTest",
+        "TvDownloadsTest", "TvDownloadSelectionTest", "MediaSelectorTvDownloadTest",
         "RepoHostedListTest", "MediaFetcherTest", "PlaybackFailureRecoveryTest", "JsonUserDataFileTest",
         "UpdateChannelsTest", "DataStoreJsonReaderTest", "DandanplayCredentialsTest", "SealedAppConfigTest",
         "DanmakuExtraSourcesTest", "MediaSourceSubscriptionUpdaterTest", "BundledSubscriptionsTest",
@@ -29,7 +32,7 @@ SUITES = {
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
     "app/shared/ui-tv": [
-        "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest",
+        "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest", "RemotePhoneLibraryTest",
         "RemoteControlPageSourcesTabTest", "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
         "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest",
     ],

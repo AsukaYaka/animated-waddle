@@ -680,6 +680,33 @@ class SubscriptionCoordinatorTest {
         assertEquals(1, loads)
     }
 
+    // 验收 A299
+    @Test
+    fun `A299 T2a an episode whose broadcast time moved earlier is looked for as soon as the new times arrive`() = runTest {
+        fun airing(day: Int) = CoordinatorBench.info.copy(
+            episodes = CoordinatorBench.info.episodes.map {
+                if (it.episodeInfo.episodeId == 1003) it.copy(episodeInfo = it.episodeInfo.copy(airDate = PackedDate(1970, 1, day))) else it
+            },
+        )
+        var info = airing(day = 31)
+        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val bench = coordinatorBench(
+            subject(version = onMeow, episodes = mapOf(1003 to episodeRecord(state = EpisodeState.WANT))),
+            info = info, collectionOf = { info }, timesChanges = changes,
+        )
+        bench.fixture.results = listOf(media("m3", episode = 3))
+        bench.coordinator.start()
+        advanceTimeBy(1.minutes)
+        suspend fun downloading() = bench.supervisor.downloads.filterNotNull().first().any { it.episodeId == 1003 }
+        // 改早到昨天: 没有别的事叫醒时照旧等着
+        info = airing(day = 27)
+        advanceTimeBy(2.minutes)
+        runCurrent()
+        assertFalse(downloading())
+        changes.emit(Unit)
+        until(limit = 1.minutes) { downloading() }
+    }
+
     /** dmhy 以外再有一个源 mikan, 它所在的站这一小时后台的次数用完了: 后台的查询被它自己的挡拦着 */
     private suspend fun TestScope.benchWithHeldSource(subject: RecordedSubject): CoordinatorBench {
         val mikan = QuerySource("mikan", "蜜柑", SourceCategory.BT, webView = false)
@@ -839,6 +866,31 @@ class SubscriptionCoordinatorTest {
         bench.fixture.results = listOf(media("m2"))
         // 最近一集播出后 1 天的那个点在 3 小时处
         until(limit = 3.hours) { bench.records.subject.version.auto != null }
+    }
+
+    @Test
+    fun `A300 J3_3 a selection started without network picks as soon as the sources answer after it is back`() = runTest {
+        // 断网时开始选, 25 分钟后网络回来: 动漫花园先答 (还没人发), 蜜柑慢 10 秒、有满足偏好的. 第一个答了时不当成过了 10 分钟, 等蜜柑答了选上
+        val mikan = QuerySource("mikan", "蜜柑", SourceCategory.BT, webView = false)
+        val bench = coordinatorBench(subject(), sources = listOf(QuerySource("dmhy", "动漫花园", SourceCategory.BT, webView = false), mikan))
+        val slow = TestHttpMediaSource(
+            mediaSourceId = "mikan",
+            fetch = {
+                delay(10.seconds)
+                val matches = listOf(MediaMatch(media("m2"), MatchKind.EXACT))
+                batchedSizedSource(flowOf(matches), flowOf(true), flowOf(matches.size))
+            },
+        )
+        bench.fixture.others = listOf(createTestMediaSourceInstance(slow, instanceId = "mikan"))
+        bench.fixture.results = emptyList()
+        bench.fixture.online.value = false
+        bench.coordinator.start()
+        advanceTimeBy(25.minutes)
+        runCurrent()
+        assertTrue(bench.coordinator.selection.value.current.isNotEmpty(), "still choosing while there is no network")
+        bench.fixture.online.value = true
+        until(limit = 1.minutes) { bench.records.subject.version.auto != null }
+        assertEquals(0, bench.coordinator.decisions.value.count { it.action == "pick-unreachable" })
     }
 
     @Test

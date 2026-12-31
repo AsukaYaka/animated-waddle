@@ -12,14 +12,12 @@ package me.him188.ani.app.ui.settings
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import io.ktor.client.request.get
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.models.danmaku.DanmakuFilterConfig
 import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.app.data.models.preference.PikPakConfig
@@ -43,7 +41,6 @@ import me.him188.ani.app.data.repository.media.MediaSourceInstanceRepository
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
 import me.him188.ani.app.data.repository.user.AccessTokenSession
-import me.him188.ani.app.data.repository.user.SettingsBackupCodec
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.data.repository.user.TokenRepository
 import me.him188.ani.app.data.repository.user.UserRepository
@@ -88,7 +85,6 @@ import me.him188.ani.app.ui.settings.tabs.network.toDataSettings
 import me.him188.ani.app.ui.settings.tabs.network.toUIConfig
 import me.him188.ani.app.ui.user.SelfInfoStateProducer
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
-import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.coroutines.SingleTaskExecutor
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -202,17 +198,6 @@ open class SettingsViewModel : AbstractSettingsViewModel(), KoinComponent {
     val cacheDirectoryGroupState = CacheDirectoryGroupState(
         mediaCacheSettingsState,
         permissionManager,
-        onGetBackupData = {
-            withContext(Dispatchers.IO_) {
-                backupCodec.export()
-            }
-        },
-        onRestoreSettings = {
-            withContext(Dispatchers.IO_) {
-                backupCodec.restore(it)
-                true
-            }
-        },
     )
 
     internal val mediaSelectorSettingsState: SettingsState<MediaSelectorSettings> =
@@ -363,10 +348,6 @@ open class SettingsViewModel : AbstractSettingsViewModel(), KoinComponent {
         loopTasker.invoke {
             launch { proxyTester.testRunnerLoop() }
         }
-    }
-
-    private val backupCodec by lazy {
-        SettingsBackupCodec(settingsRepository, danmakuRegexFilterRepository)
     }
 }
 

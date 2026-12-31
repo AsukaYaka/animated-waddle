@@ -17,8 +17,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.rules.withDevice
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.platform.currentTimeMillis
 
 /*
  * 手机 (平板) 与电视之间同步订阅 (产品设计 4b; 跟哪台、哪个用户、什么时候见 docs/contributing/code/tv-sync.md). 只同步「订了哪几部」与本机记的看过 (R11):
@@ -172,20 +174,34 @@ class SubscriptionSync internal constructor(
     }
 
     /**
+     * 导入设置备份里的 [theirs]: 这台还没订的都当成此刻在这台上订的, 照这台的默认设置排队; 备份里没有的不动, 不算跟别的设备同步过.
+     * 写不进为 false.
+     */
+    suspend fun addAll(theirs: SyncedSubscriptions): Boolean = lock.withLock {
+        val now = currentTimeMillis()
+        val change = store.state().device.mergeOf(theirs.subjects, first = true, mine())
+        if (store.readFailed || !commands.subscribeSynced(change.subscribe.mapValues { now })) return@withLock false
+        val names = theirs.subjects.associate { it.subjectId to it.name }
+        followSeries.changedElsewhere(change.subscribe.mapValues { (id, _) -> names[id].orEmpty() }, emptySet())
+        logger.info { "Subscriptions: added ${change.subscribe.keys} from a settings backup" }
+        store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
+            state.copy(profile = state.profile.withSyncedWatchedHere(theirs.watchedHere))
+        }.written
+    }
+
+    /**
      * 这个用户档换了 Bangumi 账号: 上一个账号的订阅与本机记的看过拿掉 (调用方已经照 [read] 的另存了, 登录回去时 [merge] 回来), 之后算没同步过。
-     * 开着自动下载的留着: 取消会把没下完的删掉。
+     * 开着自动下载的留着: 取消会把没下完的删掉。排着队的先去掉, 正在办的那一部就不会再订上 (见 [SubscriptionImports])。
      */
     internal suspend fun leave() = lock.withLock {
         val mine = mine()
+        store.write(SubscriptionOrigin.UserElsewhere) { state, _ -> state.withDevice { it.copy(imports = it.imports.filterNot { queued -> mine(queued.profileId) }) } }
         val leaving = store.state().device.subjects.filterValues { mine(it.subscribedBy) && !it.download.on }.keys
         for (subjectId in leaving) commands.unsubscribe(subjectId, SubscriptionOrigin.UserElsewhere)
         followSeries.changedElsewhere(emptyMap(), leaving)
         store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
             state.copy(
-                device = state.device.copy(
-                    ended = state.device.ended.filterValues { !mine(it.subscribedBy) },
-                    imports = state.device.imports.filterNot { mine(it.profileId) },
-                ),
+                device = state.device.copy(ended = state.device.ended.filterValues { !mine(it.subscribedBy) }),
                 profile = state.profile.copy(watchedHere = emptyMap(), watchedHereAt = emptyMap(), synced = false),
             )
         }

@@ -92,6 +92,7 @@ import me.him188.ani.app.domain.mediasource.profile.SourceProfiles
 import me.him188.ani.app.domain.mediasource.search.AnimeNames
 import me.him188.ani.app.domain.mediasource.subscription.BundledSubscriptions
 import me.him188.ani.app.data.repository.repositoryModules
+import me.him188.ani.app.data.repository.subject.BroadcastTimesSync
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.subject.SubjectNsfw
 import me.him188.ani.app.data.repository.torrent.TrackerSubscriptionRepository
@@ -130,6 +131,7 @@ import me.him188.ani.app.domain.foundation.GlobalHttpEventBus
 import me.him188.ani.app.domain.foundation.GlobalHttpEvents
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.MaxRequestsPerHostFeatureHandler
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.app.domain.foundation.SourcePageCacheFeatureHandler
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
@@ -221,6 +223,8 @@ import me.him188.ani.app.domain.update.UpdateManager
 import me.him188.ani.app.domain.usecase.useCaseModules
 import me.him188.ani.app.domain.subscription.schedule.startSubscriptions
 import me.him188.ani.app.domain.subscription.schedule.subscriptionModule
+import me.him188.ani.app.domain.tvremote.TvRemoteLink
+import me.him188.ani.app.domain.tvremote.downloadSources
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.recoveries
 import me.him188.ani.app.ui.subject.details.state.DefaultSubjectDetailsStateFactory
@@ -351,11 +355,16 @@ private fun KoinApplication.otherModules(
     // 数据源发请求时用得到本机浏览器 UA; 数据源由工厂创建拿不到 Context, 在这里装进去
     DeviceBrowserUserAgentHolder.install { getContext().deviceBrowserUserAgent() }
 
-    // 本项目的各份清单合在清单分支的一份文件里, 一次取完分给下面各份清单
-    single<RepoHostedListFile> {
-        // 惰性: HttpClientProvider 反过来要经镜像清单、TMDB 入口清单装换地址的处理器, 见 RepoHostedListFile 的构造参数
-        RepoHostedListFile.endpoints(client = { get<HttpClientProvider>().get() }, scope = coroutineScope)
+    // 仓库里的文件 (清单、数据表、加密配置) 变了没有, 都问这一份
+    single<RepoFileUpdates> {
+        // 惰性: HttpClientProvider 反过来要经镜像清单、TMDB 入口清单装换地址的处理器, 见 RepoFileUpdates 的构造参数
+        RepoFileUpdates.forApp(
+            client = { get<HttpClientProvider>().get() },
+            mirrorsOf = { url -> get<GitHubDownloadMirrors>().sourcesOf(url) - url },
+        )
     }
+    // 本项目的各份清单合在清单分支的一份文件里, 一次取完分给下面各份清单
+    single<RepoHostedListFile> { RepoHostedListFile.endpoints(updates = get(), scope = coroutineScope) }
     single<BangumiMirrorListRepository> {
         BangumiMirrorListRepository(cache = get<SettingsRepository>().bangumiMirrorCache, file = get())
     }
@@ -384,6 +393,7 @@ private fun KoinApplication.otherModules(
     single<SubjectFeedbackService> {
         SubjectFeedbackService(
             listCache = get<SettingsRepository>().feedbackEndpointCache,
+            updates = get(),
             client = { get<HttpClientProvider>().get() },
             scope = coroutineScope,
             transport = get(),
@@ -590,6 +600,10 @@ private fun KoinApplication.otherModules(
             store = getContext().dataStores.animeScheduleCacheStore,
         )
     }
+    // 放送时刻改了以后跟上: 重读月文件、改条目表里存着的; 启动就建, 先对一遍条目表
+    single<BroadcastTimesSync>(createdAtStart = true) {
+        BroadcastTimesSync(source = get(), updates = get(), subjects = get<AniDatabase>().subjectCollection(), scope = coroutineScope)
+    }
     single<BangumiCommentService> { BangumiBangumiCommentServiceImpl(bangumiApiProvider.subjectApi) }
     single<AniEpisodeCommentService> { AniEpisodeCommentService(bangumiApiProvider.episodeApi, bangumiApiProvider.miscApi) }
     single(createdAtStart = true) {
@@ -617,7 +631,7 @@ private fun KoinApplication.otherModules(
         SeriesGraphTableRepository(
             cache = getContext().dataStores.seriesGraphTableStore,
             tableFile = getContext().files.dataDir.resolve("bgm-series-graph.tsv"),
-            client = { get<HttpClientProvider>().get() },
+            updates = get(),
             scope = coroutineScope,
             // 续作换季原先单独下的「续作 → 候选季」表, 换季改由系列关系图在本地算
             obsoleteFiles = listOf(getContext().files.dataDir.resolve("bgm-sequel-seasons.tsv")),
@@ -627,7 +641,7 @@ private fun KoinApplication.otherModules(
     single<DoublePremiereTableRepository>(createdAtStart = true) {
         DoublePremiereTableRepository(
             file = getContext().files.cacheDir.resolve("double-premieres.json"),
-            client = { get<HttpClientProvider>().get() },
+            updates = get(),
             scope = coroutineScope,
         ).also { table -> EpisodeTimeHints.attach(coroutineScope, getContext().dataStores.animeScheduleCacheStore.data.map { it.siteTimes() }, table.subjectIds) }
     }
@@ -635,7 +649,7 @@ private fun KoinApplication.otherModules(
     single<RecommendationCatalogRepository>(createdAtStart = true) {
         RecommendationCatalogRepository(
             dir = getContext().files.dataDir.resolve("rec-catalog"),
-            client = { get<HttpClientProvider>().get() },
+            updates = get(),
             seriesGraph = { get<SeriesGraphTableRepository>().current() },
             scope = coroutineScope,
         )
@@ -644,7 +658,7 @@ private fun KoinApplication.otherModules(
     single<RemoteAppConfigRepository>(createdAtStart = true) {
         RemoteAppConfigRepository(
             file = getContext().files.cacheDir.resolve("app-config.json"),
-            client = { get<HttpClientProvider>().get() },
+            updates = get(),
             scope = coroutineScope,
         )
     }
@@ -661,7 +675,7 @@ private fun KoinApplication.otherModules(
         TmdbSubjectMapRepository(
             cache = getContext().dataStores.tmdbSubjectMapStore,
             mapFile = getContext().files.dataDir.resolve("tmdb-subject-map.tsv"),
-            client = { get<HttpClientProvider>().get() },
+            updates = get(),
             enabled = get<SettingsRepository>().tmdbImagesDisabled.flow.map { !it },
             scope = coroutineScope,
         )
@@ -769,6 +783,7 @@ private fun KoinApplication.otherModules(
     together(coroutineScope)
     // 手机与电视同步观看数据 (两边都要, 见 TvSyncKoin)
     tvSync(getContext, coroutineScope)
+    settingsBackup(getContext)
     tvRemote(getContext, coroutineScope)
     // 换人之前给对方垫上首页轮播那几部 (热度榜手上那份; 没有就算了, 不为这个等网络)
     single<UserProfileSeeder> {
@@ -964,6 +979,7 @@ private fun KoinApplication.otherModules(
             additionalSources = {
                 get<MediaDownloadManager>().storages.map { it.cacheMediaSource }
             },
+            pairedTvSources = { get<TvRemoteLink>().downloadSources() },
         )
     }
     single<MediaSourceSubscriptionUpdater> {

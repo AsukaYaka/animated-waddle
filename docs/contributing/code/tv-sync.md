@@ -21,7 +21,7 @@
 | `app-data/.../domain/tvremote/sync/TvSyncItem.kt` | 有哪几项可以勾选 (`TvSyncItem`); 观看数据以外的内容一条的写法 (`TvSyncEntry`)、`api/sync/items` 的请求与回包 |
 | `app-data/.../domain/tvremote/sync/TvSyncAccount.kt` | 一个账号的那份说明 (`TvSyncAccount`: 什么时候开启的、最近在哪台设备上选了哪几项) 与两台设备怎么取齐; 这台设备上的内容归谁 (`TvSyncOwner`) |
 | `app-data/.../domain/tvremote/sync/TvSyncRound.kt` | 手机这一头对一轮 (`syncWith`: 读、合并、各写各的)、电视那一头怎么答 (`answer`) |
-| `app-data/.../domain/tvremote/sync/TvSyncPart.kt` | 一项怎么读出一条一条的、怎么写回去 (`TvSyncPart`); 每项一个实现: `TvSyncDanmakuPart`、`TvSyncMediaSourcesPart`、`TvSyncMediaPreferencePart` / `TvSyncPlaybackPart` (`TvSyncSettingsParts.kt`)、`TvSyncSubjectChoicesPart`、`TvSyncDriveAccountsPart`, 列在 `TvSyncParts.kt` |
+| `app-data/.../domain/tvremote/sync/TvSyncPart.kt` | 一项怎么读出一条一条的、怎么写回去 (`TvSyncPart`); 每项一个实现: `TvSyncDanmakuPart`、`TvSyncMediaSourcesPart`、`TvSyncMediaPreferencePart` / `TvSyncPlaybackPart` (`TvSyncSettingsParts.kt`)、`TvSyncSubjectChoicesPart`、`TvSyncDriveAccountsPart`, 列在 `TvSyncParts.kt`。[设置备份](settings-backup.md)也用它们读写 (`readWhole`、`TvSyncItems.readDirectly` / `writeDirectly`: 不经账本与合并) |
 | `app-data/.../domain/tvremote/sync/TvSyncMerge.kt` | 合并规则 (`mergeTvSync`, 纯函数, 只在手机上跑) |
 | `app-data/.../domain/tvremote/sync/TvSyncItems.kt` | 两边共用: 读出各项并比出哪几条在这台上改过 (`export`)、照合并结果写 (`apply`)、这台设备的勾选 (`chosen` / `choose` / `choice`)、两本账 (每人一份的 `tv-sync-items.json` 与几个用户共用的 `tv-sync-shared-items.json`)、归谁与换账号 (`claim`, 收起来的在 `…-shelf.json`) |
 | `app-data/.../domain/tvremote/sync/TvSyncSourceKeys.kt` | 两边怎么认出是同一个数据源 (各设备的编号是随机的) |
@@ -180,7 +180,7 @@ JSON 里认不出的字段跳过、默认值不写 (`TvSyncJson`)。两边的 An
   电视上删的以墓碑合到手机, 手机的观看记录本来就不列删掉的。所以这一项不另传数据。
 - 本地用户的收藏与看过的集 (只在两边都是本地用户时; Bangumi 用户的这些本来就经 Bangumi 同步): 按部合并, 每部一条: 收藏类型 (含「取消追番」后的未收藏)、
   评分 (分数、短评、标签、仅自己可见)、看过的集 (状态不是未看的那些集), 带这一部的最后修改时间 (`subject_collection.lastUpdated`)。
-  **谁的修改时间晚就整部用谁的** (收藏类型、评分、各集状态一起换; 对方没列的集改回未看)。修改时间 0 的 (只是浏览时缓存的、从没收藏过) 不发。
+  **谁的修改时间晚就整部用谁的** (收藏类型、评分、各集状态一起换; 对方没列的集改回未看)。修改时间 0 的 (只是浏览时缓存的、从没收藏过; 改成本地用户时选了清除的) 不发。
   本地用户改评分、标单集看过 / 全部看过时也更新这一部的修改时间 (`SubjectCollectionDao.touchSelfUpdated`; 原来只有改收藏类型时更新), 不然这几样合不过去;
   Bangumi 上标进度同样会更新收藏时间, 收藏页按时间排的顺序跟着变是一样的。
   合进来的修改时间照对方的写 (不写成此刻, 不然两边来回覆盖)。这边库里还没有那一部 (没打开过) 或缺对方列的集时先取一次公开信息、各集, 再写; 取不到、取过仍缺集 (刚播的新集这会儿还取不到) 的整部这次跳过, 修改时间也不照对方的记, 下次同步再来。
@@ -258,18 +258,18 @@ JSON 里认不出的字段跳过、默认值不写 (`TvSyncJson`)。两边的 An
 
 ### 互相记住
 
-只在手机与平板之间 (安卓与 iOS 都算); 电视不列连过它的手机。代码在 `TvPeers` (接口与答的一头)、`TvRemoteLink.settlePeer` (发起的一头)。
+只在手机与平板之间 (安卓与 iOS 都算); 电视不列连过它的手机, 只记下能给它播下好的视频的那几台 (见 [tv-remote.md](tv-remote.md)「从电视播下好的文件」)。代码在 `TvPeers` (接口与答的一头)、`TvRemoteLink.settlePeer` (发起的一头)。
 
-发起的那台每次同步之前、连着它时每次轮询, 读对面的 `api/notice`, 带上自己的设备编号 (`?peer=<编号>`)。对面回 `peer`:
+发起的那台每次同步之前、连着它时每次轮询, 读对面的 `api/notice`, 带上自己的设备编号 (`?peer=<编号>`; 给下好的视频的安卓设备再带 `downloads=1`)。对面回 `peer`:
 
 | `peer` | 意思 | 发起的那台怎么做 |
 |---|---|---|
 | `known` | 记着它 | 直接同步 |
-| `unknown` | 没记着 | 把自己的地址交给对面, 然后同步 |
+| `unknown` | 没记着, 或还不知道能从它播下好的视频 | 把自己的地址交给对面, 然后同步 |
 | `removed` | 用户在对面删掉了它 | 用户刚在这台上连了对面 (连上以后还没碰过): 同 `unknown`, 重新记上。否则在这台上也删掉对面, 不同步 |
-| 没有 | 对面是电视或电脑版 | 直接同步 |
+| 没有 | 对面是电脑版, 或对面是电视而自己不给下好的视频 | 直接同步 |
 
-交地址: `POST <token>/api/sync/device`, 表单字段 `data` = `TvPeerRequest`: `id`、`name`、`root` (连自己用的 `http://IP:端口/token/`)、`paired` (用户刚连的, 对面删过它也重新记上)。
+交地址: `POST <token>/api/sync/device`, 表单字段 `data` = `TvPeerRequest`: `id`、`name`、`root` (连自己用的 `http://IP:端口/token/`)、`paired` (用户刚连的, 对面删过它也重新记上)、`downloads` (给下好的视频)。
 对面记成只能同步的 (`KnownTv.syncOnly`): 只多一台一起同步的设备, 不会多出「播放到电视」与 Web 控制台, 也不会成为连着的那台; 本来就记着的 (含连得上控制台的) 不动。
 
 - 自己的地址与编号由 `platformTvRemoteSelf` 给: 安卓手机与平板是 Web 控制台 (`ConsoleRemoteSelf.kt`), iPhone 与 iPad 是下面的小服务 (交出地址以后它就一直开着)。没连局域网时这一次不交, 下次同步再交。
