@@ -427,8 +427,8 @@ class TvRemotePlayer(
             if (next == null) {
                 failures++
                 if (failures >= UNREACHABLE_AFTER && _reachable.value != false) {
-                    _reachable.value = false
                     holdPosition()
+                    _reachable.value = false
                 }
             } else {
                 failures = 0

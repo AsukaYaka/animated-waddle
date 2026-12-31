@@ -9,11 +9,9 @@
 
 package me.him188.ani.app.domain.tvremote
 
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.http.HttpStatusCode
@@ -46,11 +44,15 @@ class TvPeersTest {
     private val dir = SystemPaths.createTempDirectory("tv-peers-test")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val devices = mutableListOf<Device>()
+    private val clients = TvRemoteTestClients()
 
     @AfterTest
     fun cleanup() {
         // 等后台写文件的停下再删目录: 还开着的文件在 Windows 上删不掉
-        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+        runBlocking {
+            scope.coroutineContext.job.cancelAndJoin()
+            clients.close()
+        }
         dir.deleteRecursively()
         LanSourceWait.reset()
     }
@@ -83,7 +85,7 @@ class TvPeersTest {
         fun newLink() = TvRemoteLink(
             dir.resolve("$name.json"), dir.resolve("$name-known.json"), dir.resolve("$name-prefs.json"), scope,
             self = { me.takeIf { remembers } },
-            newClient = { HttpClient(MockEngine { request -> answer(request) }) { install(HttpTimeout) } },
+            newClient = { clients.create(MockEngine { request -> answer(request) }) },
         )
 
         init {

@@ -9,16 +9,15 @@
 
 package me.him188.ani.app.domain.tvremote
 
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -27,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -35,6 +35,7 @@ import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.openani.mediamp.features.PlaybackSpeed
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -45,6 +46,13 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class TvRemotePlayerTest {
+    // Player state and UI commands share one execution lane, as they do on Dispatchers.Main.
+    private val dispatcher = Dispatchers.Default.limitedParallelism(1)
+    private val clients = TvRemoteTestClients()
+
+    @AfterTest
+    fun cleanup() = runBlocking { clients.close() }
+
     private val root = "http://192.168.1.5:41894/abcd2345ef/"
 
     /** 电视在播别的番 (第 99 部第 1 集), 暂停着 */
@@ -84,17 +92,17 @@ class TvRemotePlayerTest {
                 else -> respond(state)
             }
         }
-        val console = TvRemoteConsole(root, HttpClient(engine) { install(HttpTimeout) })
+        val console = TvRemoteConsole(root, clients.create(engine))
         val job = Job()
-        withContext(Dispatchers.Default) {
-            val player = TvRemotePlayer(console, job, Dispatchers.Default, sourceOf)
+        withContext(dispatcher) {
+            val player = TvRemotePlayer(console, job, dispatcher, sourceOf)
             try {
                 player.endSwitch(12, 34)
                 withTimeout(5.seconds) { player.snapshot.first { it != null } }
                 block(player)
             } finally {
                 player.close()
-                job.cancel()
+                job.cancelAndJoin()
             }
         }
     }
@@ -227,10 +235,10 @@ class TvRemotePlayerTest {
                 respond(otherShow)
             }
         }
-        val console = TvRemoteConsole(root, HttpClient(engine) { install(HttpTimeout) })
+        val console = TvRemoteConsole(root, clients.create(engine))
         val job = Job()
-        withContext(Dispatchers.Default) {
-            val player = TvRemotePlayer(console, job, Dispatchers.Default)
+        withContext(dispatcher) {
+            val player = TvRemotePlayer(console, job, dispatcher)
             try {
                 // 手机这一页是第 12 部第 34 集
                 player.endSwitch(12, 34)
@@ -246,7 +254,7 @@ class TvRemotePlayerTest {
                 assertEquals(listOf("api/player/play?subject=12&episode=34"), posts.value)
             } finally {
                 player.close()
-                job.cancel()
+                job.cancelAndJoin()
             }
         }
     }
@@ -294,10 +302,10 @@ class TvRemotePlayerTest {
             if (down.value) throw IOException("TV powered off")
             respond(thisEpisode)
         }
-        val console = TvRemoteConsole(root, HttpClient(engine) { install(HttpTimeout) })
+        val console = TvRemoteConsole(root, clients.create(engine))
         val job = Job()
-        withContext(Dispatchers.Default) {
-            val player = TvRemotePlayer(console, job, Dispatchers.Default)
+        withContext(dispatcher) {
+            val player = TvRemotePlayer(console, job, dispatcher)
             try {
                 player.endSwitch(12, 34)
                 withTimeout(5.seconds) { player.currentPositionMillis.first { it >= 1000 } }
@@ -309,7 +317,7 @@ class TvRemotePlayerTest {
                 assertEquals(held, player.currentPositionMillis.value)
             } finally {
                 player.close()
-                job.cancel()
+                job.cancelAndJoin()
             }
         }
     }
@@ -318,10 +326,10 @@ class TvRemotePlayerTest {
     fun `the TV player is reported gone once it disappears after showing this episode`() = runTest {
         val state = MutableStateFlow(thisEpisode)
         val engine = MockEngine { respond(state.value) }
-        val console = TvRemoteConsole(root, HttpClient(engine) { install(HttpTimeout) })
+        val console = TvRemoteConsole(root, clients.create(engine))
         val job = Job()
-        withContext(Dispatchers.Default) {
-            val player = TvRemotePlayer(console, job, Dispatchers.Default)
+        withContext(dispatcher) {
+            val player = TvRemotePlayer(console, job, dispatcher)
             try {
                 player.endSwitch(12, 34)
                 withTimeout(5.seconds) { player.snapshot.first { it?.available == true } }
@@ -332,7 +340,7 @@ class TvRemotePlayerTest {
                 withTimeout(15.seconds) { player.tvPlayerGone().first { it } }
             } finally {
                 player.close()
-                job.cancel()
+                job.cancelAndJoin()
             }
         }
     }
