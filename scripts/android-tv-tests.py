@@ -26,6 +26,8 @@ SUITES = {
         "TvSyncLoginTest", "BangumiWebLoginTest", "WakeupGuardTest",
         "TvPairingResponderTest", "TvPeersTest", "TvRemoteAppUpdateTest",
         "TvRemoteNearbyTest", "TvRemoteConsoleTest", "SettingsBackupFromDeviceTest",
+        "StaleKeyedFetcherTest", "SettingsBackupLoginTest", "PairedDeviceGoneExtensionTest",
+        "PlaybackLineageSelectionTest", "SourceSelectionExtensionTest", "RevisionMemoTest", "SelectionRunsTest",
     ],
     "danmaku/dandanplay": ["DandanplaySigningClockTest"],
     "app/shared/ui-settings": [
@@ -38,7 +40,7 @@ SUITES = {
         "WifiArrivalJobsTest", "TvReadyNoticesTest", "TvDetailsEpisodesPeekTest", "TvDetailsPageSwapTest",
         "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest", "RemoteNoticesForPhoneTest", "RemotePhoneLibraryTest",
         "RemoteControlPageSourcesTabTest", "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
-        "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest",
+        "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest", "RemoteFileStreamTest", "TvBackgroundServicesTest",
     ],
     "app/shared/video-player": ["ThrottledSourceLoadControlTest"],
 }

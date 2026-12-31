@@ -160,7 +160,9 @@ internal data class SettingsBackupFile(
                         key, SettingsBackupSource.Kind.DANMAKU_SERVER,
                         name?.takeIf { it.isNotBlank() } ?: hostOf(url),
                         // 自己搭的弹幕服务器把访问令牌写在域名后面
-                        hasLogin = url.substringAfter("://").substringAfter('/', "").isNotEmpty(),
+                        hasLogin = '@' in url.substringAfter("://").substringBefore('/') ||
+                                url.substringAfter("://").substringAfter('/', "").isNotEmpty() ||
+                                url.substringAfter('?', "").split('&').any { SECRET_QUERY.matches(it.substringBefore('=')) },
                     )
                 }
 

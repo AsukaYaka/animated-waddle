@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -50,6 +51,12 @@ class BackgroundRefreshJobService : JobService() {
 
     /** 在跑的: 任务编号 → 那一次 (定时的与刚连上 Wi-Fi 的可能同时跑). 只在主线程上动 */
     private val running = HashMap<Int, Job>()
+
+    override fun onDestroy() {
+        scope.cancel()
+        running.clear()
+        super.onDestroy()
+    }
 
     override fun onStartJob(params: JobParameters): Boolean {
         if (!TvInterfaceModeGate.isTabletMode(this)) {

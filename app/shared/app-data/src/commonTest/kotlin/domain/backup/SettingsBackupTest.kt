@@ -130,6 +130,26 @@ class SettingsBackupTest {
     // region 导出
 
     @Test
+    fun `private server credentials stay out of scanned backups`() = runBackupTest {
+        old.servers.update {
+            it.copy(servers = listOf(
+                DanmakuServerEntry("public", "https://public.example.org"),
+                DanmakuServerEntry("basic", "https://user:private-basic@basic.example.org"),
+                DanmakuServerEntry("query", "https://query.example.org?token=private-query"),
+            ))
+        }
+        val here = old.animated.read()
+        assertEquals(setOf("basic", "query"), here.sources.filter { it.hasLogin }.mapTo(HashSet()) { it.name })
+        val scanned = old.animated.exportForOtherDevice()
+        assertTrue("public.example.org" in scanned)
+        assertFalse("private-basic" in scanned)
+        assertFalse("private-query" in scanned)
+        val manual = old.animated.export(here, SettingsBackupPick(here.items))
+        assertTrue("private-basic" in manual)
+        assertTrue("private-query" in manual)
+    }
+
+    @Test
     fun `sign-in details are listed but not chosen by default`() = runBackupTest {
         old.signInToDrive()
         old.tokens.restoreFromTokenSave(token)
