@@ -78,6 +78,33 @@ class PairedDeviceGoneExtensionTest {
     fun unregister() = PlaybackLinks.unregister(uri, link)
 
     @Test
+    fun pausingDuringTheBufferCheckDoesNotProbeOrMarkTheDeviceGone() = runTest {
+        start()
+        answersAfter = null
+        advanceTimeBy(1.seconds)
+        state.value = playing(playWhenReady = false)
+        advanceTimeBy(1.minutes)
+        assertEquals(0, asked)
+        assertFalse(link.unreachable.value)
+    }
+
+    @Test
+    fun pausingDuringTheFirstProbeDoesNotMarkTheDeviceGone() = pauseDuringProbe(1.seconds)
+
+    @Test
+    fun pausingDuringTheSecondProbeDoesNotMarkTheDeviceGone() = pauseDuringProbe(3.seconds)
+
+    private fun pauseDuringProbe(pauseAfter: Duration) = runTest {
+        state.value = playing(buffering = true)
+        answersAfter = null
+        start()
+        advanceTimeBy(pauseAfter)
+        state.value = playing(playWhenReady = false)
+        advanceTimeBy(10.seconds)
+        assertFalse(link.unreachable.value)
+    }
+
+    @Test
     fun `a silent device is found gone within seconds of waiting for data`() = runTest {
         start()
         answersAfter = null

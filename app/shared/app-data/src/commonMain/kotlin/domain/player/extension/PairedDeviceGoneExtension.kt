@@ -69,8 +69,13 @@ class PairedDeviceGoneExtension(
             // 转圈时马上问
             val waiting = withTimeoutOrNull(CHECK_INTERVAL) { state.first { it.playWhenReady && it.isBuffering } } != null
             if (!waiting && bufferedPositionMillis() != before) continue
+            if (!state.first().playWhenReady) continue
 
-            if (isAround(FIRST_TIMEOUT) || isAroundAfterAll(isAround)) {
+            val firstAnswer = isAround(FIRST_TIMEOUT)
+            if (!state.first().playWhenReady) continue
+            val reachable = firstAnswer || isAroundAfterAll(isAround)
+            if (!state.first().playWhenReady) continue
+            if (reachable) {
                 if (marked) {
                     marked = false
                     logger.info { "The paired device being played from is back" }
