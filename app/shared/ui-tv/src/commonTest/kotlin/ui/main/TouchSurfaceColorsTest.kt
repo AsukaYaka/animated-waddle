@@ -96,7 +96,7 @@ class TouchSurfaceColorsTest {
         assertEquals(Color(0xFF3A3A3C), AniSurfacePalette.Touch.dark.panelPressed)
         assertEquals(Color(0xFF3A3A3C), AniSurfacePalette.Touch.grouped().dark.panelPressed)
         assertEquals(SYSTEM_GRAY5, AniSurfacePalette.Touch.light.panelPressed)
-        assertEquals(null, AniSurfacePalette.Tv.dark.panelPressed)
+        assertTrue(AniSurfacePalette.Tv.dark.panelPressed!!.luminance() > AniSurfacePalette.Tv.dark.panelBlock!!.luminance())
         assertEquals(null, AniSurfacePalette.Tv.light.panelPressed)
     }
 
@@ -164,20 +164,20 @@ class TouchSurfaceColorsTest {
     }
 
     @Test
-    fun `tv dark values stay the same`() {
+    fun `tv dark surfaces separate posters and controls while preserving theme accent`() {
         val scheme = tvPosterWallColorScheme(darkColorScheme())
-        assertEquals(Color(0xFF2C2C2E), TV_POSTER_WALL_BACKGROUND_DARK)
+        assertEquals(Color(0xFF10141D), TV_POSTER_WALL_BACKGROUND_DARK)
         assertEquals(TV_POSTER_WALL_BACKGROUND_DARK, scheme.background)
         assertEquals(TV_POSTER_WALL_BACKGROUND_DARK, scheme.surfaceContainerLowest)
-        assertEquals(Color(0xFF3A3A3C), scheme.surfaceContainerLow)
-        assertEquals(Color(0xFF414143), scheme.surfaceContainer)
-        assertEquals(Color(0xFF48484A), scheme.surfaceContainerHigh)
-        assertEquals(Color(0xFF565658), scheme.surfaceContainerHighest)
-        assertEquals(Color(0xFF48484A), scheme.surfaceBright)
-        assertEquals(Color(0xFF3A3A3C), scheme.surfaceVariant)
-        assertEquals(Color(0xFF19191A), AniSurfacePalette.Tv.dark.panel)
-        // 电视深色只换海报墙页, 面板里不另换
-        assertEquals(null, AniSurfacePalette.Tv.dark.panelBlock)
+        val layers = listOf(scheme.background, scheme.surfaceContainerLow, scheme.surfaceContainer, scheme.surfaceContainerHigh, scheme.surfaceContainerHighest)
+        assertTrue(layers.zipWithNext().all { (below, above) -> above.luminance() > below.luminance() })
+        assertEquals(darkColorScheme().primary, scheme.primary)
+        assertEquals(darkColorScheme().onPrimary, scheme.onPrimary)
+        assertEquals(scheme.surfaceContainerLow, scheme.surfaceVariant)
+        val panel = AniSurfacePalette.Tv.dark
+        assertTrue(panel.panel.luminance() > scheme.background.luminance())
+        assertTrue(panel.panelBlock!!.luminance() > panel.panel.luminance())
+        assertTrue(panel.panelPressed!!.luminance() > panel.panelBlock!!.luminance())
         assertEquals(false, AniSurfacePalette.Tv.darkEverywhere)
         // 电视的面板略透; 触屏的面板实底 (同 iOS)
         assertEquals(false, AniSurfacePalette.Tv.solidPanels)

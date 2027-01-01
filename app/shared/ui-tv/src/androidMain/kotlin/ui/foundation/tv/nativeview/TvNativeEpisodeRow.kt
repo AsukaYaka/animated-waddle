@@ -26,6 +26,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.LocalImageCrossfade
@@ -241,13 +242,15 @@ data class TvNativeEpisodeStyle(
     val marqueeRepeat: Int,
     val crossfade: Boolean,
     /**
-     * 看完的集在集号后画的勾 (触屏的全部选集弹窗, 同平板的 TvPadEpisodeCard: 看完打勾、进度条只给看到一半的); null = 不画
-     * (电视上看完的给满条, 见调用方给的 progress).
+     * 看完的集在集号后画的勾; null = 不画. 电视在各选集入口显示, 触屏的全部选集弹窗也显示
+     * (同平板的 TvPadEpisodeCard). 进度条由调用方给的 progress 决定.
      */
     val watchedCheck: Bitmap? = null,
     val watchedCheckPx: Int = 0,
     /** 看完的有剧照的卡在图上再盖的一层黑 (ARGB, 正在播的不盖); 0 = 不盖. */
     val watchedStillDim: Int = 0,
+    /** TV artwork cards keep the episode number and title on separate lines. */
+    val stackedImageText: Boolean = false,
 ) {
     fun colors(playing: Boolean, watched: Boolean): TvNativeEpisodeColors =
         palette[(if (playing) 2 else 0) + (if (watched) 1 else 0)]
@@ -267,6 +270,8 @@ fun rememberTvNativeEpisodeStyle(
     val density = LocalDensity.current
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val television = !LocalTvTouchInputEnabled.current
+    val stackedImageText = television && cellHeight >= 96.dp
     val visualEffects = LocalThemeSettings.current.visualEffects
     val crossfade = LocalImageCrossfade.current
     val palette = listOf(
@@ -285,6 +290,7 @@ fun rememberTvNativeEpisodeStyle(
     return remember(
         density, colorScheme, typography, visualEffects, crossfade, palette, playIcon, playingIcon, checkIcon,
         cellWidth, cellHeight, cellSpacing, monochrome, watchedCheck,
+        television, stackedImageText,
     ) {
         with(density) {
             val ringWidthPx = (cellWidth + TvFocusRing.Gap * 2).roundToPx()
@@ -296,12 +302,15 @@ fun rememberTvNativeEpisodeStyle(
                 spacingPx = cellSpacing.roundToPx(),
                 cornerPx = EPISODE_CARD_CORNER.toPx(),
                 palette = palette,
-                imageNameColor = Color.White.copy(alpha = EPISODE_IMAGE_NAME_ALPHA).toArgb(),
+                imageNameColor = Color.White.copy(alpha = if (television) 0.94f else EPISODE_IMAGE_NAME_ALPHA).toArgb(),
                 imageTrackColor = Color.White.copy(alpha = EPISODE_IMAGE_TRACK_ALPHA).toArgb(),
-                scrimStart = EPISODE_STILL_SCRIM_START,
-                scrimColor = Color.Black.copy(alpha = EPISODE_STILL_SCRIM_ALPHA).toArgb(),
-                sort = typography.titleSmall.toTvNativeTextStyle(density, Color.White),
-                name = typography.bodySmall.toTvNativeTextStyle(density, Color.White),
+                scrimStart = if (stackedImageText) 0.25f else EPISODE_STILL_SCRIM_START,
+                scrimColor = Color.Black.copy(alpha = if (television) 0.92f else EPISODE_STILL_SCRIM_ALPHA).toArgb(),
+                sort = typography.titleSmall
+                    .let { if (television) it.copy(fontWeight = FontWeight.SemiBold) else it }
+                    .toTvNativeTextStyle(density, Color.White),
+                name = (if (stackedImageText) typography.bodyMedium else typography.bodySmall)
+                    .toTvNativeTextStyle(density, Color.White),
                 textSidePx = EPISODE_IMAGE_TEXT_SIDE_PADDING.roundToPx(),
                 textGapPx = EPISODE_CARD_TEXT_GAP.roundToPx(),
                 textTopPx = EPISODE_TEXT_CARD_TOP_PADDING.roundToPx(),
@@ -337,9 +346,14 @@ fun rememberTvNativeEpisodeStyle(
                     else -> TV_REDUCED_MARQUEE_ITERATIONS
                 },
                 crossfade = crossfade,
-                watchedCheck = checkIcon.takeIf { watchedCheck },
-                watchedCheckPx = if (watchedCheck) TV_NATIVE_WATCHED_CHECK_SIZE.roundToPx() else 0,
-                watchedStillDim = if (watchedCheck) Color.Black.copy(alpha = TV_NATIVE_WATCHED_STILL_DIM_ALPHA).toArgb() else 0,
+                watchedCheck = checkIcon.takeIf { watchedCheck || television },
+                watchedCheckPx = if (watchedCheck || television) TV_NATIVE_WATCHED_CHECK_SIZE.roundToPx() else 0,
+                watchedStillDim = when {
+                    watchedCheck -> Color.Black.copy(alpha = TV_NATIVE_WATCHED_STILL_DIM_ALPHA).toArgb()
+                    television -> Color.Black.copy(alpha = 0.22f).toArgb()
+                    else -> 0
+                },
+                stackedImageText = stackedImageText,
             )
         }
     }

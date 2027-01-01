@@ -68,8 +68,8 @@ import me.him188.ani.app.ui.foundation.blockTouchBelow
  * 尺寸照 Apple TV: 1080p 一屏 6 张 (TV App 海报行、资料库网格、官方 tvOS 示例都是一屏 6 张; 设计规范 6 列网格每张
  * 260 pt = 130 dp, 列距 40 pt = 20 dp). 本应用左边有 48 dp 侧边栏, 内容区 848 dp 排 6 列约 124.7 dp.
  *
- * 底色: 卡片墙铺 Apple 系统灰阶里的 Gray 5 ([tvPosterWallBackground]) —— 深色是 Apple TV App 那种深灰, 不是纯黑; 浅色是同一档的
- * 浅灰, 不是纯白. 深色下 hero 态与探索页的热门轮播换成近黑 (hero 背景图按黑底羽化), 浅色下不换色 (见 [TvPosterWallTone]).
+ * 底色由所在设备的 [AniSurfacePalette] 提供。电视深色是墨蓝底, 按钮和面板逐层提亮; 浅色为柔和灰。
+ * 深色下 hero 态与探索页的热门轮播换成近黑, 浅色下不换色 (见 [TvPosterWallTone])。
  */
 
 /**
@@ -107,9 +107,8 @@ val TV_POSTER_WALL_BOTTOM_BLEED: Dp = 64.dp
 val TV_POSTER_WALL_END_MARGIN: Dp = 30.dp
 
 /**
- * 电视深色主题下海报墙页面的底色: Android TV 上 Apple TV App 的页面底色 (44, 44, 46) —— 它界面包里 `BackgroundWidget` 默认
- * 用的 `Color.Background`, 与 Apple 深色系统灰 Gray 5 同值. 不是纯黑; 网页版 tv.apple.com 深色的 #1F1F1F 在电视上跟纯黑
- * 分不出来. 手机与平板是另一套 (iOS 系统色, 深色墙页的底跟外壳), 页面按所在设备取 ([LocalAniSurfacePalette], 见 [AniSurfacePalette]).
+ * 电视深色海报墙的墨蓝底色。手机与平板的深色墙页底跟外壳, 页面按所在设备取
+ * ([LocalAniSurfacePalette], 见 [AniSurfacePalette])。
  */
 val TV_POSTER_WALL_BACKGROUND_DARK: Color = AniSurfacePalette.TvDarkPage
 
@@ -141,19 +140,18 @@ fun tvPosterWallHeroBackground(default: Color): Color =
     if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) default else LocalAniSurfacePalette.current.light.page ?: default
 
 /*
- * 电视深色海报墙页面上比底色亮的几档灰, 取自 Android TV 版 Apple TV App 的深色主题 (app.js 的 SystemGray 表; 按钮 / 卡片底板
- * 未聚焦是"白 10%"叠在页面底上, 聚焦加到 20%). 页面上的块一律从底色往上亮, 不出现比底色更黑的. 值在 [AniSurfacePalette.Tv].
+ * 电视深色海报墙页面上的底板逐层提亮, 值在 [AniSurfacePalette.Tv]。常量名供现有组件共享。
  */
-/** SystemGray4 (58, 58, 60). */
+/** 海报占位与次操作底板。 */
 val TV_POSTER_WALL_GRAY4: Color = AniSurfacePalette.Tv.dark.platter
 
-/** 白 10% 叠在 [TV_POSTER_WALL_BACKGROUND_DARK] 上: Apple 按钮 / 卡片底板未聚焦的那一档. */
+/** 浮起一层的按钮与卡片底板。 */
 val TV_POSTER_WALL_PLATTER: Color = AniSurfacePalette.Tv.dark.raised
 
-/** SystemGray3 (72, 72, 74). */
+/** 按下与聚焦态的底板。 */
 val TV_POSTER_WALL_GRAY3: Color = AniSurfacePalette.Tv.dark.pressed
 
-/** 白 20% 叠在 [TV_POSTER_WALL_BACKGROUND_DARK] 上: Apple 底板聚焦那一档. */
+/** 对比度最高一档的底板。 */
 val TV_POSTER_WALL_PLATTER_HIGH: Color = AniSurfacePalette.Tv.dark.sunken
 
 /*
@@ -304,7 +302,7 @@ fun tvPosterWallCardWidth(availableWidth: Dp, columns: Int): Dp =
  */
 @Composable
 fun tvPosterWallLabelHeight(): Dp =
-    TV_POSTER_WALL_TITLE_TOP_GAP + with(LocalDensity.current) { TV_POSTER_WALL_TITLE_LINE_HEIGHT.toDp() } * 2
+    TV_POSTER_WALL_TITLE_TOP_GAP + with(LocalDensity.current) { tvPosterWallTitleStyle().lineHeight.toDp() } * 2
 
 /**
  * 滚到底时末行番名底边离视口底边留多少: 聚焦放大后海报底边往下伸 (倍数 − 1) × 封面高 / 2, 番名跟着下移同样多 ——
@@ -668,11 +666,13 @@ private val TOUCH_GLASS_COLORS_LIGHT = TvGlassColors(
 internal fun tvPosterWallTitleStyle(): TextStyle = MaterialTheme.typography.bodyMedium.copy(
     fontSize = TV_POSTER_WALL_TITLE_FONT_SIZE,
     lineHeight = TV_POSTER_WALL_TITLE_LINE_HEIGHT,
-)
+).tvLivingRoomTitle(LocalTvTouchInputEnabled.current)
 
 /** 番名下面那行小字的排版: 同番名, 字号小一档 ([TV_POSTER_WALL_SUBTITLE_FONT_SIZE]). */
 @Composable
-internal fun tvPosterWallSubtitleStyle(): TextStyle = tvPosterWallTitleStyle().copy(fontSize = TV_POSTER_WALL_SUBTITLE_FONT_SIZE)
+internal fun tvPosterWallSubtitleStyle(): TextStyle = tvPosterWallTitleStyle()
+    .copy(fontSize = TV_POSTER_WALL_SUBTITLE_FONT_SIZE)
+    .tvLivingRoomSubtitle(LocalTvTouchInputEnabled.current)
 
 /**
  * 玻璃顶栏控件上的字 (追番页的标签、新番时间表的日期、搜索页结果态的搜索词): tvOS 标签栏的 Body 粗体 (29 pt = 14.5 dp), 各状态同一档
@@ -689,9 +689,10 @@ internal fun tvGlassLabelStyle(): TextStyle = MaterialTheme.typography.titleMedi
 internal fun tvPosterWallHeaderStyle(): TextStyle = MaterialTheme.typography.titleMedium.copy(
     fontSize = TV_POSTER_WALL_HEADER_FONT_SIZE,
     lineHeight = TV_POSTER_WALL_HEADER_LINE_HEIGHT,
-)
+).tvLivingRoomHeader(LocalTvTouchInputEnabled.current)
 
 /** 次要文字的不透明度 ([TV_POSTER_WALL_SECONDARY_LABEL_ALPHA]), 按当前主题的深浅取. */
 @Composable
 internal fun tvPosterWallSecondaryLabelAlpha(): Float =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) TV_POSTER_WALL_SECONDARY_LABEL_ALPHA else TV_POSTER_WALL_SECONDARY_LABEL_ALPHA_LIGHT
+    if (!LocalTvTouchInputEnabled.current) 0.78f
+    else if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) TV_POSTER_WALL_SECONDARY_LABEL_ALPHA else TV_POSTER_WALL_SECONDARY_LABEL_ALPHA_LIGHT

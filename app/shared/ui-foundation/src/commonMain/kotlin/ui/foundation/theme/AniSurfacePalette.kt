@@ -60,8 +60,8 @@ class AniSurfaceTones(
 
 /**
  * 页面与底板的那几档底色, 深浅两组 ([light] / [dark]), 按设备各一套:
- * - 电视 ([Tv]): 照 Apple TV App 的电视版 —— 浅色是关掉透明效果时的实色 (页面 #BFC4C7, 底板是白 / 黑按比例叠在页面上的几档;
- *   不用白底: 电视上大片亮底刺眼), 深色页面 #2C2C2E、底板是白 10% / 20% 叠上去的几档。深色只有海报墙页换, 别的页照应用主题。
+ * - 电视 ([Tv]): 浅色页面 #BFC4C7, 底板是白 / 黑按比例叠在页面上的几档; 深色页面 #10141D,
+ *   卡片、按钮与面板逐层提亮, 由 [tvLivingRoomDarkTones] 统一提供。深色只有海报墙页换, 别的页照应用主题。
  * - 手机与平板: 照 iOS 的系统色。浅色: 卡片墙页白底, 小块 systemGray6 (#F2F2F7), 按下 systemGray5 (#E5E5EA);
  *   分组列表页 systemGroupedBackground (#F2F2F7) 底加白色行; 面板白底, 分组列表那一类面板 #F2F2F7 底加白行。深色按主题选的是「纯黑」还是「深色」
  *   ([rememberTouchSurfacePalette]) 两份: 纯黑 ([Touch]) 是 iOS 深色的样子 —— 卡片墙页与分组列表页的底跟外壳 (纯黑), 小块与分组的行 #1C1C1E, 按下 #2C2C2E;
@@ -84,8 +84,8 @@ class AniSurfacePalette(
         /** 电视浅色的页面底 (191, 196, 199), 也是浅色外壳的底 */
         val TvLightPage: Color = Color(0xFFBFC4C7)
 
-        /** 电视深色海报墙页面的底 (44, 44, 46): Apple TV App 的页面底色, 同 Apple 深色系统灰 Gray 5 */
-        val TvDarkPage: Color = Color(0xFF2C2C2E)
+        /** 电视深色海报墙页面的墨蓝底色, 与 [tvLivingRoomDarkTones] 的页面底保持一致。 */
+        val TvDarkPage: Color = Color(0xFF10141D)
 
         /** 电视 (见类说明) */
         val Tv: AniSurfacePalette = AniSurfacePalette(
@@ -108,25 +108,7 @@ class AniSurfacePalette(
                 groupedPanel = Color(0xFFC8C7CA),
                 groupedPanelRow = Color(0xFFC5CACD),
             ),
-            dark = AniSurfaceTones(
-                page = TvDarkPage,
-                // SystemGray4 (58, 58, 60)
-                platter = Color(0xFF3A3A3C),
-                // 白 10% 叠在页面上: Apple 按钮 / 卡片底板未聚焦的那一档
-                raised = Color(0xFF414143),
-                // SystemGray3 (72, 72, 74)
-                bright = Color(0xFF48484A),
-                pressed = Color(0xFF48484A),
-                // 白 20% 叠在页面上: Apple 底板聚焦那一档
-                sunken = Color(0xFF565658),
-                groupedPage = TvDarkPage,
-                groupedRow = Color(0xFF3A3A3C),
-                panel = Color(0xFF19191A),
-                panelBlock = null,
-                panelPressed = null,
-                groupedPanel = Color(0xFF19191A),
-                groupedPanelRow = Color(0xFF3A3A3C),
-            ),
+            dark = tvLivingRoomDarkTones(),
             darkEverywhere = false,
             solidPanels = false,
         )
