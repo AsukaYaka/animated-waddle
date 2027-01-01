@@ -660,4 +660,68 @@ class DeviceMigrationTest {
         assertEquals("""["one"]""", new.subjectPreference("user3/search_keywords:100"))
         assertTrue("剧透" in new.filtersOf(3))
     }
+    private suspend fun transferAll(from: Tv, label: String): List<Pair<DeviceMigrationProfile, SystemPath>> =
+        from.exporter.manifest().profiles.map { summary ->
+            val database = File(dir, label + "-" + summary.id + ".db").toKtPath().inSystem
+            assertTrue(from.exporter.snapshotDatabase(summary.id, database))
+            requireNotNull(from.exporter.profile(summary.id)) to database
+        }
+
+    @Test
+    fun auditBatchRejectsSecondCorruptDatabaseBeforeWritingLocalData() = realTimeTest {
+        val old = oldTv()
+        val new = Tv("new", listOf(UserProfile(1, name = "original")))
+        new.setPreference("uiSettings", "own-ui")
+        val profiles = transferAll(old, "corrupt")
+        profiles[1].second.writeBytes(byteArrayOf(1, 2, 3))
+        assertFailsWith<IllegalArgumentException> { new.importer.applyAll(old.exporter.shared(), profiles) }
+        assertEquals(listOf(1), new.registry.state.value.profiles.map { it.id })
+        assertEquals("own-ui", new.preference("uiSettings"))
+        assertFalse(File(new.root, "db/" + UserProfile(2).databaseFileName).exists())
+    }
+
+    @Test
+    fun auditBatchRollsBackPreparedUsersAndAllowsACompleteRetry() = realTimeTest {
+        val old = oldTv()
+        val new = Tv("new", listOf(UserProfile(1, name = "original")))
+        new.setPreference("uiSettings", "own-ui")
+        val shared = old.exporter.shared()
+        var prepared = emptyList<UserProfile>()
+        assertFailsWith<IllegalStateException> {
+            new.importer.applyAll(shared, transferAll(old, "fail")) { moved ->
+                prepared = moved.map { it.second }
+                assertEquals(listOf(1), new.registry.state.value.profiles.map { it.id })
+                new.importer.applyShared(shared)
+                assertEquals("old-ui", new.preference("uiSettings"))
+                error("Simulated write failure after both users were prepared")
+            }
+        }
+        assertEquals(listOf(1), new.registry.state.value.profiles.map { it.id })
+        assertEquals("own-ui", new.preference("uiSettings"))
+        for (profile in prepared) {
+            assertFalse(File(new.root, "db/" + profile.databaseFileName).exists())
+        }
+        assertFalse(File(new.files, DeviceMigrationDataFiles.STAGED_DIR).exists())
+        val moved = new.importer.applyAll(shared, transferAll(old, "retry"))
+        assertEquals(3, new.registry.state.value.profiles.size)
+        assertEquals(2, moved.size)
+        assertEquals("original", new.registry.find(1)?.name)
+    }
+
+    @Test
+    fun auditBatchPreservesRecordsWrittenWhileTheTransferWasDownloading() = realTimeTest {
+        val old = oldTv()
+        val new = Tv("new", listOf(UserProfile(1, name = "original")))
+        assertTrue(new.importer.canTakeOverPrimary())
+        val profiles = transferAll(old, "late-local")
+        new.current.subjectCollection().upsert(testSubjectCollectionEntity(301, WISH))
+        new.current.playbackHistoryDao().upsertRecord(record(3001, 301))
+        val moved = new.importer.applyAll(old.exporter.shared(), profiles)
+        assertEquals(listOf(2, 3), moved.map { it.second.id })
+        assertEquals("original", new.registry.find(1)?.name)
+        assertEquals(listOf(301), new.current.playbackHistoryDao().getActiveRecords().map { it.subjectId })
+        assertEquals(1, new.current.subjectCollection().countSelfCollected())
+        assertEquals(TokenSave.Initial, new.stores.tokens.data.first())
+    }
+
 }

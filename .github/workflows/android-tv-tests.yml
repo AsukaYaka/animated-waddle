@@ -17,6 +17,13 @@ jobs:
           persist-credentials: false
       - name: Test release version and download links
         run: python3 scripts/test_tv_release.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test remote console gestures and asynchronous responses
+        run: |
+          npm install --prefix "$RUNNER_TEMP/remote-console-tests" --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+          NODE_PATH="$RUNNER_TEMP/remote-console-tests/node_modules" node --test scripts/test_*.cjs
       - uses: android-actions/setup-android@v3
         with:
           accept-android-sdk-licenses: 'true'
@@ -41,6 +48,13 @@ jobs:
           EOF
       - name: Run Android host tests and check suite coverage
         run: python3 scripts/android-tv-tests.py
+      - name: Test migration rollback with SQLite databases
+        run: >-
+          bash scripts/gradle-lock.sh :app:shared:app-data:desktopTest
+          --tests '*DeviceMigrationTest' --tests '*DeviceMigrationMergeTest'
+          --tests '*DeviceMigrationRewatchTest'
+          -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process
+          -Dorg.gradle.jvmargs=-Xmx5g --console=plain
       - name: Upload Android host test reports
         if: always()
         uses: actions/upload-artifact@v4

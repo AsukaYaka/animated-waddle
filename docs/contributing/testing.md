@@ -2,6 +2,12 @@
 
 本文说明如何编写和运行自动化测试。如需运行和调试 APP，请参考[运行和调试 APP](running.md)。
 
+Web 控制台的浏览器模拟回归使用 Node.js 24 和 jsdom 26.1.0，直接执行 `RemoteControlPage.kt` 中的脚本。
+运行 `npm install --prefix /tmp/animated-console-tests --ignore-scripts jsdom@26.1.0`，再运行
+`NODE_PATH=/tmp/animated-console-tests/node_modules node --test scripts/test_*.cjs`。
+用例覆盖手势取消、请求乱序、缓存勾选、业务失败重试和评分草稿；不连接真实电视或 Bangumi，不构建应用。
+Android TV 回归工作流同时执行这些用例，并在 GitHub Actions 上执行 SQLite 迁移完整性测试。
+
 ## 单元测试
 
 测试数量取决于平台、启用的目标和任务过滤条件。

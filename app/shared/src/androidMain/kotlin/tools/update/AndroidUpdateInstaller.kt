@@ -69,12 +69,14 @@ class AndroidUpdateInstaller(
         // 下载前已经问过一次 (见 AppUpdateViewModel.startDownload), 走到这里没授权说明用户选了「直接安装」,
         // 或者这台电视打不开授权页
         logger.info { "Requesting install APK, canInstallNow=${canInstallNow()}" }
-        runCatching {
+        return runCatching {
             installApk(context, file.toFile())
+            InstallationResult.Succeed
         }.onFailure {
             logger.warn(it) { "Failed to install update APK using installApkLegacy" }
+        }.getOrElse {
+            InstallationResult.Failed(InstallationFailureReason.FAILED_TO_COPY, it.message)
         }
-        return InstallationResult.Succeed
     }
 
 

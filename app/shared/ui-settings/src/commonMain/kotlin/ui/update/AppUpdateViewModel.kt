@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.update
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.platform.UriHandler
+import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,8 +122,7 @@ open class AppUpdateViewModel(
 
     private val installPermissionRequestFlow = MutableStateFlow<InstallPermissionRequest?>(null)
     private val ciTokenRequiredFlow = MutableStateFlow(false)
-    @Volatile
-    private var pendingCiVersion: NewVersion? = null
+    private val pendingCiVersion = atomic<NewVersion?>(null)
 
     /**
      * 等着安装授权才开始下载的版本 (见 [UpdateInstaller.canInstallNow]), 界面据此问用户要不要去授权.
@@ -137,13 +137,7 @@ open class AppUpdateViewModel(
                 .map { it.devBuildGitHubToken.trim().isNotBlank() }
                 .distinctUntilChanged()
                 .collect { hasToken ->
-                    if (hasToken && ciTokenRequiredFlow.value) {
-                        ciTokenRequiredFlow.value = false
-                        pendingCiVersion?.let { ver ->
-                            pendingCiVersion = null
-                            startDownload(ver, null)
-                        }
-                    }
+                    if (hasToken) resumePendingCiDownload()
                 }
         }
     }
@@ -271,11 +265,12 @@ open class AppUpdateViewModel(
             if (ver.isCiArtifact()) {
                 // CI 包只在应用内下载: 先确认 Token (缺 Token 时弹扫码引导, 填好后 init 监听自动续下), 再确认安装授权, 最后下载.
                 if (ciUpdateSupport.token().isBlank()) {
-                    pendingCiVersion = ver
                     ciTokenRequiredFlow.value = true
+                    pendingCiVersion.value = ver
+                    if (ciUpdateSupport.token().isNotBlank()) resumePendingCiDownload()
                     return@launch
                 }
-                pendingCiVersion = null
+                pendingCiVersion.value = null
                 ciTokenRequiredFlow.value = false
                 if (!updateInstaller.canInstallNow()) {
                     installPermissionRequestFlow.value = InstallPermissionRequest(
@@ -326,6 +321,8 @@ open class AppUpdateViewModel(
         val ci = ver.isCiArtifact()
         if (ci && ciUpdateSupport.token().isBlank()) {
             ciTokenRequiredFlow.value = true
+            pendingCiVersion.value = ver
+            if (ciUpdateSupport.token().isNotBlank()) resumePendingCiDownload()
             return
         }
         val dir = updateManager.saveDir
@@ -429,16 +426,22 @@ open class AppUpdateViewModel(
         }
     }
 
+    private fun resumePendingCiDownload() {
+        val version = pendingCiVersion.getAndSet(null) ?: return
+        ciTokenRequiredFlow.value = false
+        startDownload(version, null)
+    }
+
     fun saveCiToken(token: String) {
         installationTasker.launch {
             ciUpdateSupport.saveToken(token)
-            ciTokenRequiredFlow.value = false
+            if (ciUpdateSupport.token().isNotBlank()) resumePendingCiDownload()
         }
     }
 
     fun dismissCiTokenRequest() {
         ciTokenRequiredFlow.value = false
-        pendingCiVersion = null
+        pendingCiVersion.value = null
     }
 
     /** 最近一次自动安装的文件, 见 [autoInstall]. */

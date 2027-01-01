@@ -295,17 +295,25 @@ class UpdateChecker(
         currentVersion: String,
         releaseClass: ReleaseClass,
     ): NewVersion? {
-        val releases = client.use {
-            val response = get("https://api.github.com/repos/$FORK_OWNER/$FORK_REPO/releases") {
-                expectSuccess = true
-                parameter("per_page", 20)
-                header(HttpHeaders.UserAgent, getAniUserAgent())
-                mirrorTimeout()
+        val releases = mutableListOf<GitHubRelease>()
+        var page = 1
+        while (true) {
+            val (items, hasNext) = client.use {
+                val response = get("https://api.github.com/repos/$FORK_OWNER/$FORK_REPO/releases") {
+                    expectSuccess = true
+                    parameter("per_page", 100)
+                    parameter("page", page)
+                    header(HttpHeaders.UserAgent, getAniUserAgent())
+                    mirrorTimeout()
+                }
+                check(response.call.request.url.isGitHubApi()) { "Unexpected release metadata redirect" }
+                json.decodeFromString<List<GitHubRelease>>(response.bodyAsText()) to
+                        (response.headers[HttpHeaders.Link]?.contains("rel=\"next\"") == true)
             }
-            check(response.call.request.url.isGitHubApi()) { "Unexpected release metadata redirect" }
-            response.bodyAsText()
-        }.let {
-            json.decodeFromString<List<GitHubRelease>>(it)
+            releases += items
+            if (!hasNext) break
+            check(page < 20) { "Too many release pages; update metadata is incomplete" }
+            page++
         }
 
         val android = currentPlatform() as? Platform.Android

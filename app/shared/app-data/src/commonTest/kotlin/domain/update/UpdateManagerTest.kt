@@ -36,6 +36,19 @@ class UpdateManagerTest {
     private fun file(path: SystemPath): SystemPath = path.apply { writeText("x") }
 
     @Test
+    fun remoteDownloadsSurviveTvCleanupAndAreCleanedAfterInstallation() {
+        manager.saveDir.createDirectories()
+        manager.remoteSaveDir.createDirectories()
+        val remote = file(manager.remoteSaveDir.resolve("animated-1.0.7-legacy-universal.apk"))
+        val tv = file(manager.saveDir.resolve("animated-1.0.7-legacy-universal.apk"))
+        manager.deleteStaleInstallers(emptyList())
+        assertFalse(tv.exists())
+        assertTrue(remote.exists())
+        manager.deleteInstalledFiles("1.0.7")
+        assertFalse(remote.exists())
+    }
+
+    @Test
     fun `dev builds dir is a sibling of the auto update save dir`() {
         assertEquals(rootDir.resolve("download"), manager.saveDir)
         assertEquals(rootDir.resolve("dev-builds"), manager.devBuildsDir)

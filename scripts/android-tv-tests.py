@@ -29,12 +29,15 @@ SUITES = {
         "TvRemoteNearbyTest", "TvRemoteConsoleTest", "SettingsBackupFromDeviceTest",
         "StaleKeyedFetcherTest", "SettingsBackupLoginTest", "PairedDeviceGoneExtensionTest",
         "PlaybackLineageSelectionTest", "SourceSelectionExtensionTest", "RevisionMemoTest", "SelectionRunsTest",
+        "UserProfileRegistryTest",
+        "UpdateManagerTest",
     ],
     "danmaku/dandanplay": ["DandanplaySigningClockTest"],
     "app/shared/ui-settings": [
         "PickInstallableApksTest", "SelectUsableReleaseTest", "TestPackageApksTest", "UpdatePackagesTest",
         "ParallelDownloadTest", "CiUpdateCheckerTest", "CiUpdateCheckerNetworkTest", "CiArtifactArchiveTest",
         "UpdateCheckerLegacyReleaseSelectionTest", "VersionComparisonTest", "UpdateIntegrityTest",
+        "UpdateCheckerPaginationTest",
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
     "app/shared/ui-tv": [
@@ -42,6 +45,7 @@ SUITES = {
         "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest", "RemoteNoticesForPhoneTest", "RemotePhoneLibraryTest",
         "RemoteControlPageSourcesTabTest", "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
         "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest", "RemoteFileStreamTest", "TvBackgroundServicesTest",
+        "RemoteReviewSubjectTest",
     ],
     "app/shared/video-player": ["ThrottledSourceLoadControlTest"],
 }

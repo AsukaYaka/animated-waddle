@@ -12,6 +12,8 @@ package me.him188.ani.app.ui.remote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,6 +95,7 @@ import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import org.koin.mp.KoinPlatform
 import java.net.URLDecoder
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -162,10 +165,7 @@ internal object RemoteCache {
     private class Batch(
         val subjectId: Int,
         val total: Int,
-        /** 这一批要处理的剧集; 撤销时据此兜底找回没记上的那些 (见 [autoCancel]). */
-        val episodeIds: Set<Int> = emptySet(),
-        /** 开工前这个条目已有的下载 id: 之后多出来的才是这一批建的. */
-        val beforeIds: Set<String> = emptySet(),
+        val id: String = UUID.randomUUID().toString(),
     ) {
         @Volatile
         var done = 0
@@ -179,9 +179,6 @@ internal object RemoteCache {
         /** 这一批的协程, 取消用 (误触「全部用合集缓存」时要能停下). */
         @Volatile
         var job: Job? = null
-
-        /** 这一批已经建起来的缓存 id: 取消时可以连它们一起撤掉. */
-        val created = CopyOnWriteArrayList<String>()
 
         val failures = CopyOnWriteArrayList<String>()
 
@@ -330,8 +327,7 @@ internal object RemoteCache {
                 put("running", b.running)
                 put("done", b.done)
                 put("total", b.total)
-                // 已经建起来的集数: 网页问"取消时要不要连这些一起删"时用
-                put("created", b.created.size)
+                put("id", b.id)
                 b.current?.let { put("current", it) }
                 putJsonArray("failures") { b.failures.forEach { add(it) } }
                 // 当前这一集在等哪些数据源 (一集最长等两分钟, 不说的话这段时间列表上什么都不动)
@@ -704,73 +700,43 @@ internal object RemoteCache {
         val info = loadSubject(subjectId) ?: return result(false, tr("读取剧集失败，请重试"))
         val targets = info.episodes.filter { it.episodeId in ids }
         if (targets.isEmpty()) return result(false, tr("没有找到这些剧集"))
-        val beforeIds = runBlocking {
-            withTimeoutOrNull(STATUS_TIMEOUT) { cacheManager.downloadsForSubject(subjectId).first().map { it.id }.toSet() }
-        }.orEmpty()
-        val b = Batch(subjectId, targets.size, targets.mapTo(HashSet()) { it.episodeId }, beforeIds)
-        batch = b
-        // LAZY + 先存 job 再启动: 否则一批很快跑完时 job 还没赋上, 取消就找不到它
-        b.job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                for (ep in targets) {
-                    b.current = episodeLabel(ep)
-                    autoCacheOne(info, ep, b)?.let { b.failures += "${episodeLabel(ep)}：$it" }
-                    b.done++
+        synchronized(lock) {
+            if (batch?.running == true) return result(false, tr("上一批还在进行，稍等一下"))
+            val b = Batch(subjectId, targets.size)
+            batch = b
+            // LAZY + 先存 job 再启动: 否则一批很快跑完时 job 还没赋上, 取消就找不到它
+            b.job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    for (ep in targets) {
+                        currentCoroutineContext().ensureActive()
+                        b.current = episodeLabel(ep)
+                        autoCacheOne(info, ep, b)?.let { b.failures += "${episodeLabel(ep)}：$it" }
+                        b.done++
+                    }
+                } finally {
+                    b.current = null
+                    b.running = false
                 }
-            } finally {
+            }
+            b.job?.invokeOnCompletion {
                 b.current = null
                 b.running = false
             }
+            b.job?.start()
+            return result(true, tr("开始为 {0} 集自动挑资源缓存", targets.size) + tvBackgroundNote(null))
         }
-        b.job?.start()
-        return result(true, tr("开始为 {0} 集自动挑资源缓存", targets.size) + tvBackgroundNote(null))
     }
 
-    /**
-     * 取消正在进行的自动批量 (误触「全部用合集缓存」之类): 停掉还没开始的那些; `remove=1` 时把这一批**已经建起来的**
-     * 也删掉 —— 误触时用户要的是整批撤销, 否则只能一条条去缓存列表里删.
-     */
-    private fun autoCancel(request: LanHttpRequest): JsonObject {
+    /** 批次标识与作品必须匹配；创建层没有明确的创建归属，停止时保留已经创建的下载。 */
+    private fun autoCancel(request: LanHttpRequest): JsonObject = synchronized(lock) {
+        val f = request.formFields()
         val b = batch?.takeIf { it.running } ?: return result(false, tr("现在没有正在进行的自动缓存"))
+        if (f["batch"] != b.id || f["subject"]?.toIntOrNull() != b.subjectId) {
+            return result(false, tr("自动缓存批次已变化，请刷新后重试"))
+        }
         b.job?.cancel()
-        b.running = false
-        b.current = null
-        val remaining = (b.total - b.done).coerceAtLeast(0)
-        // 记录由会话在**应用作用域**里建 (上游 createAll: 已开始持久化的那一集在会话被取消后仍会完成),
-        // 而 [recordCreated] 挂在这一批自己的协程上 —— 取消正好落在两者之间时, 那一集就建起来了却没记上。
-        // 所以再按"这一批的剧集 + 开工前的快照"兜一遍底, 否则撤销后会留下垃圾 (2026-09-20 真机撞到: 建了 3 条只撤掉 2 条)。
-        val strays = runBlocking {
-            withTimeoutOrNull(STATUS_TIMEOUT) {
-                cacheManager.downloadsForSubject(b.subjectId).first()
-                    .filter { it.id !in b.beforeIds && it.metadata.episodeId.toIntOrNull() in b.episodeIds }
-                    .map { it.id }
-            }
-        }.orEmpty()
-        val created = (b.created + strays).distinct()
-        logger.info {
-            "Remote auto cache cancelled: subject=${b.subjectId} done=${b.done}/${b.total} " +
-                    "created=${b.created.size} strays=${strays.count { it !in b.created }}"
-        }
-        if (request.formFields()["remove"] != "1" || created.isEmpty()) {
-            return result(true, tr("已取消，尚未开始的 {0} 集不再缓存", remaining))
-        }
-        val removed = RemoteCacheList.deleteByCacheIds(created)
-        b.created.clear()
-        // 撤销当下扫一遍还不够: 上游把持久化交给应用作用域 (createAll), 手上那一集在会话取消后**仍会建完**,
-        // 它是撤销之后才出现在列表里的 —— 隔一会儿再扫一次, 否则撤销完仍留一条 (2026-09-20 真机: 连扫两次才干净)。
-        scope.launch {
-            delay(LATE_SWEEP_DELAY)
-            val late = withTimeoutOrNull(STATUS_TIMEOUT) {
-                cacheManager.downloadsForSubject(b.subjectId).first()
-                    .filter { it.id !in b.beforeIds && it.metadata.episodeId.toIntOrNull() in b.episodeIds }
-                    .map { it.id }
-            }.orEmpty()
-            if (late.isNotEmpty()) {
-                logger.info { "Remote auto cache cancel: ${late.size} more created after the cancel, removing them too" }
-                RemoteCacheList.deleteByCacheIds(late)
-            }
-        }
-        return result(true, tr("已取消，并删除了这一批已经开始的 {0} 集", removed))
+        // running 由 job 的 finally 清除：持久化仍在收尾时不允许另一批进入。
+        result(true, tr("已停止后续自动缓存，已经开始的下载保留在缓存列表中"))
     }
 
     /**
@@ -785,13 +751,10 @@ internal object RemoteCache {
             val existing = cacheManager.downloadsForSubject(subjectId).first().map { it.cache }
             val pinned = pinnedSourceFor(subjectId, ep.episodeInfo, existing)
             val started = System.currentTimeMillis()
-            val before = cacheManager.downloadsForSubject(subjectId).first().map { it.id }.toSet()
             val (session, state) = openRequest(subjectId, ep.episodeId) ?: return tr("查询超时，请点「选资源」手动选择。").also { errors[key] = it }
             // 会话自己复用了已缓存的合集: 这一集已经建起来了
             if (state is DownloadRequestState.Finished) {
                 state.error?.let { throw it }
-                // 会话已经把记录建好了, 这一下不能被取消打断, 否则撤销时找不到它 (见 autoCancel 的兜底)
-                withContext(NonCancellable) { recordCreated(subjectId, before, batch) }
                 errors.remove(key)
                 return null
             }
@@ -820,10 +783,9 @@ internal object RemoteCache {
                 (why ?: tr("没有找到可缓存的资源，请点「选资源」手动选择。")).also { errors[key] = it }
             } else {
                 logger.info { "Remote auto cache subject $subjectId episode ${ep.episodeId}: source ${media.mediaSourceId} (pinned=$pinned)" }
-                // 建缓存与记下它的 id 必须一起完成: 取消正好落在两者之间的话, 这一集就建起来了却撤不掉
+                // 等当前这集的持久化结束，再释放批次。
                 withContext(NonCancellable) {
                     selectAndCreate(session, ep.episodeId, media)?.let { throw it }
-                    recordCreated(subjectId, before, batch)
                 }
                 errors.remove(key)
                 null
@@ -836,17 +798,6 @@ internal object RemoteCache {
         } finally {
             batch?.fetchSession = null
         }
-    }
-
-    /**
-     * 记下这一集新建的下载 id, 供「取消自动批量」整批撤销 ([autoCancel]).
-     *
-     * 记录由会话建 (上游 `createAll`), 拿不到返回值, 所以比对建之前的那份 id —— 会话一次只管一集, 多出来的就是它。
-     */
-    private suspend fun recordCreated(subjectId: Int, before: Set<String>, batch: Batch?) {
-        if (batch == null) return
-        val after = cacheManager.downloadsForSubject(subjectId).first()
-        batch.created += after.map { it.id }.filter { it !in before }
     }
 
     /**
@@ -1075,7 +1026,6 @@ internal object RemoteCache {
     private val SUBJECT_TIMEOUT = 15.seconds
     private val STATUS_TIMEOUT = 5.seconds
     /** 撤销后等这么久再扫一遍: 覆盖"取消时正在持久化的那一集"落库的时间 (见 autoCancel). */
-    private val LATE_SWEEP_DELAY = 6.seconds
     private val REQUEST_TIMEOUT = 15.seconds
     private val AUTO_SELECT_TIMEOUT = 2.minutes
 
