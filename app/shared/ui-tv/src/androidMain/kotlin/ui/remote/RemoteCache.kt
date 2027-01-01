@@ -751,7 +751,8 @@ internal object RemoteCache {
             val existing = cacheManager.downloadsForSubject(subjectId).first().map { it.cache }
             val pinned = pinnedSourceFor(subjectId, ep.episodeInfo, existing)
             val started = System.currentTimeMillis()
-            val (session, state) = openRequest(subjectId, ep.episodeId) ?: return tr("查询超时，请点「选资源」手动选择。").also { errors[key] = it }
+            val (session, state) = openRequest(subjectId, ep.episodeId, requestScope = CoroutineScope(currentCoroutineContext()))
+                ?: return tr("查询超时，请点「选资源」手动选择。").also { errors[key] = it }
             // 会话自己复用了已缓存的合集: 这一集已经建起来了
             if (state is DownloadRequestState.Finished) {
                 state.error?.let { throw it }
@@ -939,8 +940,13 @@ internal object RemoteCache {
      * @return 停在选源时给 [DownloadRequestState.AwaitingSelection]; 会话自己复用了已有合集 (见
      *   `DownloadRequestSession.processEpisode`) 或出错时给 [DownloadRequestState.Finished]; 超时为 null
      */
-    private suspend fun openRequest(subjectId: Int, episodeId: Int, timeout: Duration = REQUEST_TIMEOUT): Pair<DownloadRequestSession, DownloadRequestState>? {
-        val session = sessionFactory.create(subjectId, listOf(episodeId), scope)
+    private suspend fun openRequest(
+        subjectId: Int,
+        episodeId: Int,
+        timeout: Duration = REQUEST_TIMEOUT,
+        requestScope: CoroutineScope = scope,
+    ): Pair<DownloadRequestSession, DownloadRequestState>? {
+        val session = sessionFactory.create(subjectId, listOf(episodeId), requestScope)
         session.start()
         val state = withTimeoutOrNull(timeout) {
             session.state.first { it is DownloadRequestState.AwaitingSelection || it is DownloadRequestState.Finished }

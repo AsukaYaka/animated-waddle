@@ -54,6 +54,7 @@ import me.him188.ani.datasources.api.source.MediaSourceConfig
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DOING
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.WISH
 import me.him188.ani.utils.io.SystemPath
+import me.him188.ani.utils.io.absolutePath
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.inSystem
 import me.him188.ani.utils.io.toKtPath
@@ -678,6 +679,23 @@ class DeviceMigrationTest {
         assertEquals(listOf(1), new.registry.state.value.profiles.map { it.id })
         assertEquals("own-ui", new.preference("uiSettings"))
         assertFalse(File(new.root, "db/" + UserProfile(2).databaseFileName).exists())
+    }
+
+    @Test
+    fun auditBatchRejectsDatabaseVersionsThatRoomWouldDestructivelyRecreate() = realTimeTest {
+        val old = oldTv()
+        val new = Tv("new", listOf(UserProfile(1, name = "original")))
+        new.setPreference("uiSettings", "own-ui")
+        val profiles = transferAll(old, "unsupported-version")
+        val connection = BundledSQLiteDriver().open(profiles[1].second.absolutePath)
+        try {
+            connection.prepare("PRAGMA user_version = 25").use { it.step() }
+        } finally {
+            connection.close()
+        }
+        assertFailsWith<IllegalArgumentException> { new.importer.applyAll(old.exporter.shared(), profiles) }
+        assertEquals(listOf(1), new.registry.state.value.profiles.map { it.id })
+        assertEquals("own-ui", new.preference("uiSettings"))
     }
 
     @Test

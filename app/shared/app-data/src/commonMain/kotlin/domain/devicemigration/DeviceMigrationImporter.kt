@@ -26,6 +26,7 @@ import me.him188.ani.app.data.models.user.SelfInfo
 import me.him188.ani.app.data.repository.media.ManualBrowseMemories
 import me.him188.ani.app.data.persistent.DataStoreJson
 import me.him188.ani.app.data.persistent.database.AniDatabase
+import me.him188.ani.app.data.persistent.database.OLDEST_UPGRADABLE_DATABASE_VERSION
 import me.him188.ani.app.data.persistent.removeAllOf
 import me.him188.ani.app.data.repository.player.EpisodeHistories
 import me.him188.ani.app.data.repository.user.TokenSave
@@ -280,6 +281,7 @@ class DeviceMigrationImporter(
         } catch (e: Exception) {
             throw IllegalArgumentException("The transferred database is not readable", e)
         }
+        require(version >= OLDEST_UPGRADABLE_DATABASE_VERSION) { "The transferred database is too old for a lossless migration ($version)" }
         require(version <= databaseVersion()) { "The transferred database is newer ($version) than this one" }
     }
 
