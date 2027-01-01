@@ -16,11 +16,11 @@ import kotlin.test.assertEquals
 class UpdateCheckerPaginationTest {
     @Test
     fun stableReleaseBehindMoreThanTwentyPrereleasesIsStillFound() = runTest {
-        val pages = mutableListOf<String?>()
+        val pages = mutableListOf<String>()
         val engine = MockEngine { request ->
             assertEquals("api.github.com", request.url.host)
             assertEquals("100", request.url.parameters["per_page"])
-            val page = request.url.parameters["page"]
+            val page = requireNotNull(request.url.parameters["page"])
             pages += page
             if (page == "1") {
                 val releases = (1..21).joinToString(",") {

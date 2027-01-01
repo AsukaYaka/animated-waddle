@@ -292,7 +292,12 @@ internal object RemoteDeviceMigration {
                 apply(shared, profiles)
                 logger.info { "Device migration finished: ${profiles.size} user profiles" }
                 state = State.Finished(true, tr("迁移完成，正在重启 Animated"))
-                restart()
+                try {
+                    restart()
+                } catch (e: Exception) {
+                    logger.warn(e) { "Device migration committed but automatic restart failed" }
+                    state = State.Finished(true, tr("迁移完成，请在电视上退出 Animated 后重新打开"))
+                }
             }
         } catch (e: CancellationException) {
             state = State.Finished(false, tr("已停止，这台电视上没有任何更改"))
@@ -329,10 +334,14 @@ internal object RemoteDeviceMigration {
         importer.applyAll(shared, profiles.map { (payload, database) -> payload to database.toKtPath().inSystem }) { moved ->
             for ((payload, target) in moved) RemoteHistory.setHiddenEntries(target, payload.hiddenHistory)
         }
-        // 设置换成了做完引导的那台的, 这台不用再走一遍
-        TvOnboardingGate.markDoneNow(context)
-        if (shared.appLanguage != AppLocales.languageTags(context)) {
-            AppLocales.setLanguageTags(context, shared.appLanguage)
+        // 用户登记成功后，界面准备失败也应保留「迁移完成」，避免重试时重复添加用户。
+        try {
+            TvOnboardingGate.markDoneNow(context)
+            if (shared.appLanguage != AppLocales.languageTags(context)) {
+                AppLocales.setLanguageTags(context, shared.appLanguage)
+            }
+        } catch (e: Exception) {
+            logger.warn(e) { "Device migration committed but UI setup failed" }
         }
     }
 

@@ -63,5 +63,7 @@ jobs:
           path: |
             **/build/test-results/testAndroidHostTest/TEST-*.xml
             **/build/reports/tests/testAndroidHostTest/
+            app/shared/app-data/build/test-results/desktopTest/TEST-*.xml
+            app/shared/app-data/build/reports/tests/desktopTest/
           if-no-files-found: ignore
           retention-days: 7
