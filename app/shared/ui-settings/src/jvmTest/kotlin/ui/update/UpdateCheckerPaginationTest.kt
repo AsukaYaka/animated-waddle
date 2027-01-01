@@ -30,7 +30,7 @@ class UpdateCheckerPaginationTest {
             } else {
                 val name = "animated-1.0.7-legacy-universal.apk"
                 val digest = "a".repeat(64)
-                respond("""[{"tag_name":"v1.0.7","assets":[{"name":"$name","browser_download_url":"https://example.test/$name","digest":"sha256:$digest"}]}]""")
+                respond("""[{"tag_name":"v1.0.7","body":"<!-- animated-android-version-code: 29980801 -->","assets":[{"name":"$name","browser_download_url":"https://example.test/$name","digest":"sha256:$digest"}]}]""")
             }
         }
         val checker = UpdateChecker(HttpClient(engine) { install(HttpTimeout) }.asScopedHttpClient()) { listOf(it) }

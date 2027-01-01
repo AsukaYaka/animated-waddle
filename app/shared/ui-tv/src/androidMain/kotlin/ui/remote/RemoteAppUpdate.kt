@@ -58,6 +58,7 @@ import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.update.UpdateManager
 import me.him188.ani.app.tools.update.AndroidUpdateInstaller
+import me.him188.ani.app.tools.update.requireCompatibleAndroidUpdate
 import me.him188.ani.app.tools.update.DefaultFileDownloader
 import me.him188.ani.app.tools.update.DownloadPackage
 import me.him188.ani.app.tools.update.SourceOutcome
@@ -1094,6 +1095,9 @@ internal actual object RemoteAppUpdate {
         if (theirs != signersOf(pm.getPackageInfo(ctx.packageName, SIGNATURE_FLAGS))) {
             logger.warn { "Remote update: rejected ${archive.versionName}, signature differs from the installed app" }
             return Checked(error = tr("安装包的签名与已安装的 Animated 不一致，无法安装"))
+        }
+        runCatching { requireCompatibleAndroidUpdate(ctx, archive) }.onFailure {
+            return Checked(error = tr("安装包无法覆盖当前版本：{0}", it.message.orEmpty()))
         }
         return Checked(pkg, archive.versionName)
     }

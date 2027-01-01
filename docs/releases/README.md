@@ -8,5 +8,6 @@
 2. **自动生成（默认）**：优先使用 GitHub `releases/generate-notes` 汇总自上一个正式版以来的 PR 与贡献者变更；接口失败时回退到 `git log <上一正式版tag>..HEAD --no-merges` 的提交列表。
 3. **下载区**：自动附上对应版本 `animated-<版本>-legacy-*.apk` 的 GitHub 下载链接表，方便浏览器直接下载。
 4. **应用内显示**：正文包含 `## 本次更新` 小节，应用内「设置 → 软件更新」的更新详情会从该标题开始展示更新内容。
+5. **Android 覆盖安装**：正文保留 `<!-- animated-android-version-code: 数字 -->` 元数据，数值来自本次构建并通过四个 APK 的清单校验。客户端据此跳过版本码较低的跨渠道候选，支持较高系列 Beta 与较低系列正式补丁并行发布。
 
 已有同名 Release 或草稿时，工作流会停止。只有指向本次提交的同名标签可复用。签名和安装迁移见[打包说明](../contributing/building.md#android-tv-构建与签名)。

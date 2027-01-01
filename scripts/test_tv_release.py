@@ -8,6 +8,7 @@ import unittest
 scripts = Path(__file__).parent
 validate = runpy.run_path(str(scripts / "tv-release-version.py"))["validate"]
 downloads = runpy.run_path(str(scripts / "generate-release-notes.py"))["build_download_section"]
+with_version_code = runpy.run_path(str(scripts / "generate-release-notes.py"))["with_android_version_code"]
 
 
 def published(version, draft=False):
@@ -15,6 +16,17 @@ def published(version, draft=False):
 
 
 class TvReleaseTest(unittest.TestCase):
+    def test_release_notes_carry_verified_android_code(self):
+        for code in (1, 29980800, 2**31 - 1):
+            body = with_version_code("## 本次更新\n修复", code)
+            self.assertTrue(body.startswith(f"<!-- animated-android-version-code: {code} -->\n"))
+            self.assertIn("## 本次更新\n修复", body)
+        for code in (0, -1, 2**31, True, "29980800"):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                with_version_code("notes", code)
+        with self.assertRaises(ValueError):
+            with_version_code(with_version_code("notes", 1), 2)
+
     def test_versions(self):
         releases = [published("1.0.3"), published("1.0.4-beta.9")]
         self.assertEqual(validate("prerelease", "1.0.4-beta.10", releases), "v1.0.4-beta.10")

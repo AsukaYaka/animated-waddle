@@ -38,6 +38,7 @@ SUITES = {
         "ParallelDownloadTest", "CiUpdateCheckerTest", "CiUpdateCheckerNetworkTest", "CiArtifactArchiveTest",
         "UpdateCheckerLegacyReleaseSelectionTest", "VersionComparisonTest", "UpdateIntegrityTest",
         "UpdateCheckerPaginationTest",
+        "AndroidReleaseVersionTest", "UpdateCheckerVersionCodeTest",
     ],
     "app/shared": ["ThemeSettingsPerformanceDefaultTest"],
     "app/shared/ui-tv": [

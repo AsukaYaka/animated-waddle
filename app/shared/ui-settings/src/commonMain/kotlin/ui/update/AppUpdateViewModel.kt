@@ -628,7 +628,8 @@ private fun cleanReleaseBody(
     .let { if (keepPreamble) it.dropUndisplayableParts() else it.substringAfter(CHANGES_HEADING, it) }
     .lineSequence()
     .filterNot {
-        it.startsWith("**Full Changelog**: ", ignoreCase = true)
+        it.trimStart().startsWith("<!-- animated-android-version-code:")
+                || it.startsWith("**Full Changelog**: ", ignoreCase = true)
                 || it.startsWith("Full Changelog:", ignoreCase = true)
     }
     // 引用块只从**气泡**那份里丢: 气泡是逐行纯文本, 那一段带 markdown 链接

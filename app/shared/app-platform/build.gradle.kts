@@ -185,6 +185,7 @@ buildConfig {
     // Android platform configuration
     platform("android") {
         stringField("versionName", project.version.toString())
+        expressionField("androidVersionCode", "${getIntProperty("android.version.code")}L")
         expressionField("isDebug", "me.him188.ani.buildconfig.AndroidBuildConfig.DEBUG")
         stringField("dandanplayAppId", dandanplayAppId)
         stringField("dandanplayAppSecret", dandanplayAppSecret)

@@ -216,6 +216,7 @@ jobs:
           python3 scripts/generate-release-notes.py \
             --tag "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
+            --android-version-code "${{ needs.version.outputs.code }}" \
             --out release-notes.md
           cat release-notes.md
       - name: Publish tagged APKs

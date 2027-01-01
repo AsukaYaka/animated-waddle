@@ -131,11 +131,21 @@ def normalize_manual_notes(text: str) -> str:
     return "## 本次更新\n\n" + text
 
 
+def with_android_version_code(body: str, code: int) -> str:
+    """Attach the version code verified against every published APK."""
+    if type(code) is not int or not 1 <= code <= 2**31 - 1:
+        raise ValueError("Android version code must be a positive signed 32-bit integer")
+    if "<!-- animated-android-version-code:" in body:
+        raise ValueError("Release notes already contain Android version code metadata")
+    return f"<!-- animated-android-version-code: {code} -->\n\n{body}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", required=True, help="Release 标签，如 v1.0.3")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "AsukaYaka/animated-waddle"))
     parser.add_argument("--out", required=True, help="输出的 Markdown 文件路径")
+    parser.add_argument("--android-version-code", type=int, help="四个发布 APK 经校验的 versionCode")
     parser.add_argument("--notes-dir", default="docs/releases", help="手动更新日志目录")
     args = parser.parse_args()
 
@@ -192,6 +202,8 @@ def main() -> None:
     parts.append("")
 
     body = "\n".join(parts)
+    if args.android_version_code is not None:
+        body = with_android_version_code(body, args.android_version_code)
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(body)
     print(f"Wrote {args.out} ({len(body)} chars), previous_tag={previous_tag}")

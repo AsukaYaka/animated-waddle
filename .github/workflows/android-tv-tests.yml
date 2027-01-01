@@ -64,9 +64,9 @@ jobs:
             --tests '*DeviceMigrationTest' --tests '*DeviceMigrationMergeTest' \
             --tests '*DeviceMigrationRewatchTest' \
             -Dorg.gradle.java.home="$JAVA_HOME" \
-            -Dorg.gradle.java.installations.paths="$JAVA_HOME" \
-            -Dorg.gradle.java.installations.auto-detect=false \
-            -Dorg.gradle.java.installations.auto-download=false \
+            -Porg.gradle.java.installations.paths="$JAVA_HOME" \
+            -Porg.gradle.java.installations.auto-detect=false \
+            -Porg.gradle.java.installations.auto-download=false \
             -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process \
             -Dorg.gradle.jvmargs=-Xmx5g --console=plain
       - name: Upload Android host test reports
