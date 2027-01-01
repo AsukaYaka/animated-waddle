@@ -13,14 +13,19 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -38,11 +43,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.concurrent.Volatile
 
 /** 配对一次互相记住 ([TvPeers]): 几台设备各有自己的 [TvRemoteLink] 与答的那一头, 之间的请求走假的局域网 */
 class TvPeersTest {
     private val dir = SystemPaths.createTempDirectory("tv-peers-test")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val failures = MutableStateFlow<List<Throwable>>(emptyList())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, failure ->
+        failures.update { it + failure }
+    })
     private val devices = mutableListOf<Device>()
     private val clients = TvRemoteTestClients()
 
@@ -55,6 +64,7 @@ class TvPeersTest {
         }
         dir.deleteRecursively()
         LanSourceWait.reset()
+        assertEquals(emptyList(), failures.value, "Unexpected background device failure")
     }
 
     /**
@@ -65,7 +75,21 @@ class TvPeersTest {
         val host = "10.0.0.${devices.size + 2}"
         var token = "token-$name"
         val root get() = "http://$host:8792/$token/"
-        var online = true
+        @Volatile var online = true
+        @Volatile var offlineRemovalAttempt: CompletableDeferred<Unit>? = null
+
+        suspend fun offlineUntilRemovalAttempt(remove: suspend () -> Unit) {
+            val attempted = CompletableDeferred<Unit>()
+            online = false
+            offlineRemovalAttempt = attempted
+            try {
+                remove()
+                attempted.await()
+            } finally {
+                online = true
+                offlineRemovalAttempt = null
+            }
+        }
 
         /** 回不回答身份查询 (连上后靠它问来编号) */
         var tellsId = true
@@ -113,12 +137,15 @@ class TvPeersTest {
         val id get() = "id-$name"
     }
 
-    private suspend fun MockRequestHandleScope.answer(request: HttpRequestData) =
-        devices.first { it.host == request.url.host }.takeIf { it.online }.let { device ->
-            if (device == null) throw IOException("unreachable")
-            val body = device.respond(request)
-            if (body == null) respond("", HttpStatusCode.NotFound) else respond(body)
+    private suspend fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
+        val device = devices.first { it.host == request.url.host }
+        if (!device.online) {
+            if (request.url.encodedPath.endsWith(TvPeers.PATH)) device.offlineRemovalAttempt?.complete(Unit)
+            throw IOException("unreachable")
         }
+        val body = device.respond(request)
+        return if (body == null) respond("", HttpStatusCode.NotFound) else respond(body)
+    }
 
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(20_000) { block() } }
 
@@ -285,9 +312,7 @@ class TvPeersTest {
         val tablet = Device("tablet")
         phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
         phone.link.meet(tablet.root)
-        phone.online = false
-        tablet.link.forget(phone.root)
-        phone.online = true
+        phone.offlineUntilRemovalAttempt { tablet.link.forget(phone.root) }
         assertEquals(mapOf("tablet" to true), phone.knows())
         assertEquals(false, phone.link.meet(tablet.root))
         assertEquals(emptyMap(), phone.knows())
@@ -300,9 +325,7 @@ class TvPeersTest {
         val tablet = Device("tablet")
         phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
         phone.link.meet(tablet.root)
-        phone.online = false
-        tablet.link.forget(phone.root)
-        phone.online = true
+        phone.offlineUntilRemovalAttempt { tablet.link.forget(phone.root) }
         // 手机还没来过, 用户在手机上又连了一次: 平板上删过它的不算数
         phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
         assertEquals(true, phone.link.meet(tablet.root))

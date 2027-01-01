@@ -1031,7 +1031,6 @@ internal object RemoteCache {
 
     private val SUBJECT_TIMEOUT = 15.seconds
     private val STATUS_TIMEOUT = 5.seconds
-    /** 撤销后等这么久再扫一遍: 覆盖"取消时正在持久化的那一集"落库的时间 (见 autoCancel). */
     private val REQUEST_TIMEOUT = 15.seconds
     private val AUTO_SELECT_TIMEOUT = 2.minutes
 
