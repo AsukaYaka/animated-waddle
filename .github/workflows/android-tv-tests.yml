@@ -48,11 +48,19 @@ jobs:
           EOF
       - name: Run Android host tests and check suite coverage
         run: python3 scripts/android-tv-tests.py
+      - name: Prepare JBR with JCEF for SQLite migration tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: jetbrains
+          java-version: '21'
+          java-package: jdk+jcef
       - name: Test migration rollback with SQLite databases
         run: >-
           bash scripts/gradle-lock.sh :app:shared:app-data:desktopTest
           --tests '*DeviceMigrationTest' --tests '*DeviceMigrationMergeTest'
           --tests '*DeviceMigrationRewatchTest'
+          -Pjvm.toolchain.vendor=JetBrains
+          -Dorg.gradle.java.home="$JAVA_HOME"
           -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process
           -Dorg.gradle.jvmargs=-Xmx5g --console=plain
       - name: Upload Android host test reports
