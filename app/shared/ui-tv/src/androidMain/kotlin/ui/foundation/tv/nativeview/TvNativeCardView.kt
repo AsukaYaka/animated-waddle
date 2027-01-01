@@ -78,6 +78,7 @@ internal val TvNativeCard.coverKey: TvNativeCoverKey? get() = imageUrl?.let { Tv
 class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) : FrameLayout(context) {
     private val idleShadow = TvNativeCardShadowView(context, style)
     private val cover = TvNativeCoverView(context, style)
+    private val focusOutline = TvNativePosterFocusOutline(style)
 
     /** 聚焦提示 (高光、停手压暗), 见 [TvNativeFocusCues]. */
     internal val cues = TvNativeCardCues(
@@ -214,7 +215,10 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
                 },
             )
         }
-        cover.overlay = { canvas, w, h -> cues.draw(canvas, w, h, appliedFocus) }
+        cover.overlay = { canvas, w, h ->
+            cues.draw(canvas, w, h, appliedFocus)
+            focusOutline.draw(canvas, w, h, appliedFocus)
+        }
         addView(
             cover,
             LayoutParams(style.coverWidthPx, style.coverHeightPx).apply {
@@ -344,7 +348,7 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
     }
 
     private fun applyText(card: TvNativeCard) {
-        contentDescription = card.title
+        contentDescription = listOfNotNull(card.title, card.subtitle?.takeIf { it.isNotBlank() }).joinToString("，")
         title.text = card.title
         val sub = card.subtitle
         hasSubtitle = sub != null
@@ -577,7 +581,7 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         subtitle.alpha = labelAlpha
         if (p != appliedFocus) {
             appliedFocus = p
-            if (cues.enabled) cover.invalidate()
+            if (cues.enabled || style.focusOutlineWidthPx > 0f) cover.invalidate()
         }
     }
 
