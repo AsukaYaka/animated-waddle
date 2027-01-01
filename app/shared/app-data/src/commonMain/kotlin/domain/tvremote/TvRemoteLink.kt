@@ -226,28 +226,6 @@ class TvRemoteLink(
 
     private val client: HttpClient by lazy(newClient)
 
-    init {
-        scope.launch {
-            lock.withLock {
-                val target = cache.read()
-                _target.value = target
-                // 只记过当前这台的 (还没有列表时) 也把它放进列表
-                _known.value = knownCache.read().orEmpty()
-                    .let { list -> if (target != null && list.none { it.root == target.root }) list + KnownTv(target.root) else list }
-                prefsCache.read()?.let {
-                    prefs = it
-                    _launchQrMode.value = it.launchQr
-                    _sharers.value = it.sharers
-                }
-                _loaded.value = true
-            }
-            // 先看一眼它们在不在: 不在的, 打开播放页时不等它
-            for (device in _sharers.value) launch { console(device.root).isAround(within = 0.seconds, timeout = SHARER_CHECK_TIMEOUT) }
-            // 这个功能之前绑的电视还没有设备编号: 连得上时补上 (之后换了 IP 才找得回来)
-            _target.value?.root?.let { root -> if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root) }
-        }
-    }
-
     /** [root] 那台电视写给用户看的名字: 它报的名字, 不知道时是 `IP:端口` */
     fun nameOf(root: String): String = (_known.value.firstOrNull { it.root == root } ?: KnownTv(root)).let { it.name.ifBlank { it.host } }
 
@@ -605,6 +583,29 @@ class TvRemoteLink(
 
     private fun TvRemoteTarget?.describe(): String =
         if (this == null) "none" else "${SettingsBackupFromDevice.hostOf(root)} (${if (enabled) "on" else "off"})"
+
+    // 启动协程可能在构造函数返回前运行: 它访问的所有状态必须已经初始化.
+    init {
+        scope.launch {
+            lock.withLock {
+                val target = cache.read()
+                _target.value = target
+                // 只记过当前这台的 (还没有列表时) 也把它放进列表
+                _known.value = knownCache.read().orEmpty()
+                    .let { list -> if (target != null && list.none { it.root == target.root }) list + KnownTv(target.root) else list }
+                prefsCache.read()?.let {
+                    prefs = it
+                    _launchQrMode.value = it.launchQr
+                    _sharers.value = it.sharers
+                }
+                _loaded.value = true
+            }
+            // 先看一眼它们在不在: 不在的, 打开播放页时不等它
+            for (device in _sharers.value) launch { console(device.root).isAround(within = 0.seconds, timeout = SHARER_CHECK_TIMEOUT) }
+            // 这个功能之前绑的电视还没有设备编号: 连得上时补上 (之后换了 IP 才找得回来)
+            _target.value?.root?.let { root -> if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root) }
+        }
+    }
 
     private companion object {
         private val logger = logger<TvRemoteLink>()
