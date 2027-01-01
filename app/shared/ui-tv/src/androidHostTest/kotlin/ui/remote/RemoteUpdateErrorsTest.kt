@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.remote
 import kotlinx.serialization.SerializationException
 import me.him188.ani.app.tools.update.ChecksumMismatchException
 import me.him188.ani.app.tools.update.SourceOutcome
+import me.him188.ani.app.ui.update.AndroidReleaseMetadataException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketException
@@ -26,6 +27,14 @@ import kotlin.test.assertEquals
  * 异常原文 (英文, 带地址) 不出现. 测试里 [tr] 用简体原文.
  */
 class RemoteUpdateErrorsTest {
+    @Test
+    fun missingAndroidMetadataExplainsWhyTheUpdateCannotBeOffered() {
+        assertEquals(
+            "暂时无法确认更新包能覆盖当前版本，请稍后重试",
+            updateErrorReason(IOException("wrapped", AndroidReleaseMetadataException())),
+        )
+    }
+
     @Test
     fun `network errors read as short reasons`() {
         assertEquals("连接超时", updateErrorReason(SocketTimeoutException("Read timed out")))

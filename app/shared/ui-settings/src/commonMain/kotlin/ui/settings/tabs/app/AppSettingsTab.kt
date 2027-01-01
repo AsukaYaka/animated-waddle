@@ -239,6 +239,7 @@ import me.him188.ani.app.ui.update.AppUpdateState
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.NewVersion
 import me.him188.ani.app.ui.update.UpdateCheckProgress
+import me.him188.ani.app.ui.update.androidReleaseMetadataMessage
 import me.him188.ani.app.ui.update.UpdateSettingsNotifier
 import me.him188.ani.utils.platform.annotations.TestOnly
 import me.him188.ani.utils.platform.isAndroid
@@ -635,7 +636,7 @@ fun SettingsScope.SoftwareUpdateGroup(
                     }
 
                     updatePresentation.checkUpdateError != null -> {
-                        Text(stringResource(Lang.settings_update_check_failed))
+                        Text(updatePresentation.checkUpdateError.androidReleaseMetadataMessage() ?: stringResource(Lang.settings_update_check_failed))
                     }
 
                     updatePresentation.state is AppUpdateState.HasNewVersion -> {

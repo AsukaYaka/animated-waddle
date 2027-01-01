@@ -185,7 +185,7 @@ internal fun selectUsableRelease(
             release to installable
         }
         .firstOrNull()
-    check(selected != null || !missingVersionCode) { "无法核对候选更新的 Android 版本码，请等待发布方补充元数据或发布较新构建" }
+    if (selected == null && missingVersionCode) throw AndroidReleaseMetadataException()
     return selected
 }
 

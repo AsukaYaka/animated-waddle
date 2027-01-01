@@ -46,7 +46,7 @@ SUITES = {
         "SubscriptionWakeSlotTest", "TvCarouselTouchHoldTest", "RemoteNoticesTest", "RemoteNoticesForPhoneTest", "RemotePhoneLibraryTest",
         "RemoteControlPageSourcesTabTest", "RemoteDeviceMigrationTest", "RemoteSettingsBackupTest", "RemoteProfilesTest",
         "TvUpdateNoticeVersionTest", "TvUpdateSystemNoticeTest", "RemoteFileStreamTest", "TvBackgroundServicesTest",
-        "RemoteReviewSubjectTest",
+        "RemoteReviewSubjectTest", "RemoteUpdateErrorsTest",
     ],
     "app/shared/video-player": ["ThrottledSourceLoadControlTest"],
 }

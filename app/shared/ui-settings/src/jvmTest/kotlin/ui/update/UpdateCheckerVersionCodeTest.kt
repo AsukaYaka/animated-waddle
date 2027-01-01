@@ -48,6 +48,6 @@ class UpdateCheckerVersionCodeTest {
 
     @Test
     fun unknownMetadataDoesNotBecomeNoUpdates() = runTest {
-        assertFailsWith<IllegalStateException> { check(published("1.1.0-beta.1", null)) }
+        assertFailsWith<AndroidReleaseMetadataException> { check(published("1.1.0-beta.1", null)) }
     }
 }

@@ -2,6 +2,7 @@
 package me.him188.ani.app.ui.update
 
 import me.him188.ani.app.data.network.protocol.ReleaseClass
+import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.tools.update.canReplaceAndroidVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +48,7 @@ class AndroidReleaseVersionTest {
     @Test
     fun missingMetadataReportsUncertaintyUnlessAnotherCandidateIsInstallable() {
         val unknown = release("1.1.0-beta.1", null)
-        assertFailsWith<IllegalStateException> { select(unknown) }
+        assertFailsWith<AndroidReleaseMetadataException> { select(unknown) }
         assertEquals("v1.0.7", select(unknown, release("1.0.7", 201)))
     }
 
@@ -90,5 +91,12 @@ class AndroidReleaseVersionTest {
         val changelog = Changelog("1.0.7", "", "<!-- animated-android-version-code: 201 -->\n\n## 本次更新\n修复")
         assertFalse(changelog.detailedChanges.contains("animated-android-version-code"))
         assertFalse(changelog.changes.contains("animated-android-version-code"))
+    }
+
+    @Test
+    fun missingMetadataHasSpecificUserFeedback() {
+        val error = AndroidReleaseMetadataException()
+        assertEquals(error.message, LoadError.fromException(error).androidReleaseMetadataMessage())
+        assertNull(LoadError.UnknownError(IllegalStateException("private diagnostic")).androidReleaseMetadataMessage())
     }
 }
