@@ -55,14 +55,20 @@ jobs:
           java-version: '21'
           java-package: jdk+jcef
       - name: Test migration rollback with SQLite databases
-        run: >-
-          bash scripts/gradle-lock.sh :app:shared:app-data:desktopTest
-          --tests '*DeviceMigrationTest' --tests '*DeviceMigrationMergeTest'
-          --tests '*DeviceMigrationRewatchTest'
-          -Pjvm.toolchain.vendor=JetBrains
-          -Dorg.gradle.java.home="$JAVA_HOME"
-          -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process
-          -Dorg.gradle.jvmargs=-Xmx5g --console=plain
+        run: |
+          set -euo pipefail
+          # local.properties has priority over command-line project properties.
+          sed -i 's/^jvm.toolchain.vendor=.*/jvm.toolchain.vendor=JetBrains/' local.properties
+          test -f "$JAVA_HOME/jmods/jcef.jmod"
+          bash scripts/gradle-lock.sh :app:shared:app-data:desktopTest \
+            --tests '*DeviceMigrationTest' --tests '*DeviceMigrationMergeTest' \
+            --tests '*DeviceMigrationRewatchTest' \
+            -Dorg.gradle.java.home="$JAVA_HOME" \
+            -Dorg.gradle.java.installations.paths="$JAVA_HOME" \
+            -Dorg.gradle.java.installations.auto-detect=false \
+            -Dorg.gradle.java.installations.auto-download=false \
+            -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process \
+            -Dorg.gradle.jvmargs=-Xmx5g --console=plain
       - name: Upload Android host test reports
         if: always()
         uses: actions/upload-artifact@v4
