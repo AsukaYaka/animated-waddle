@@ -5111,13 +5111,13 @@ private fun TvPlayButton(
                     .padding(horizontal = 8.dp)
                     .height(2.dp)
                     .clip(CircleShape)
-                    .background((if (television) contentColor else onSurface).copy(alpha = 0.25f)),
+                    .background(onSurface.copy(alpha = 0.25f)),
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(progress)
-                        .background(if (television) contentColor else onSurface),
+                        .background(onSurface),
                 )
             }
         }
