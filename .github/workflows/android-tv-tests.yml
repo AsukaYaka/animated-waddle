@@ -32,6 +32,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Test Android 6 TV APK verification
+        run: python3 scripts/test_verify_tv_apks.py -v
       - uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: true

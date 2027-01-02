@@ -36,6 +36,7 @@ import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvScrollActivity
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_FOCUS_TRANSITION_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_PROGRESS_BAR_BOTTOM_GAP
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_PROGRESS_BAR_HEIGHT
@@ -203,6 +204,9 @@ data class TvNativeWallStyle(
     val labelVibrancy: Boolean = false,
     /** 聚焦提示 (高光、停手压暗、取色光晕, 见 [TvNativeFocusCues]); 默认不做. */
     val focusCues: TvNativeFocusCueStyle = TvNativeFocusCueStyle.None,
+    /** Television focus is also outlined so that it does not depend on motion or shadow. */
+    val focusOutlineWidthPx: Float = 0f,
+    val focusOutlineColor: Int = 0,
 ) {
     val coverWidthPx: Int get() = cardWidthPx - gapPx * 2
     val coverHeightPx: Int get() = cardHeightPx - gapPx * 2
@@ -252,6 +256,7 @@ fun rememberTvNativeWallStyle(
     val light = colors.surface.luminance() >= 0.5f
     val visualEffects = LocalThemeSettings.current.visualEffects
     val idleDim = LocalThemeSettings.current.tvPosterIdleDim
+    val touch = LocalTvTouchInputEnabled.current
     SideEffect { TvNativeFocusCues.dimming = idleDim }
     // 方向键自动连发、列表还在滚的时候封面只查内存缓存, 停下补齐 (见 TvNativeCoverDefer); 「连发」「在滚」沿用全局的按键追踪与滚动状态
     val navKeys = LocalTvNavKeyTracker.current
@@ -267,7 +272,7 @@ fun rememberTvNativeWallStyle(
     val subtitleStyle = tvPosterWallSubtitleStyle()
     val labelHeight = tvPosterWallLabelHeight()
     val cardScale = LocalTvPosterWallScale.current
-    return remember(density, cardScale, colors, light, visualEffects, crossfade, titleColor, titleStyle, subtitleStyle, labelHeight, cardWidth, columns, badge, columnSpacing, cardHeight, labelVibrancy, countBadge, fixedAnchor, corner) {
+    return remember(density, cardScale, colors, light, visualEffects, crossfade, titleColor, titleStyle, subtitleStyle, labelHeight, cardWidth, columns, badge, columnSpacing, cardHeight, labelVibrancy, countBadge, fixedAnchor, corner, touch) {
         val cardWidthPx = with(density) { cardWidth.roundToPx() }
         val cardHeightPx = with(density) { (cardHeight ?: (cardWidth / TV_PORTRAIT_CARD_COVER_RATIO)).roundToPx() }
         // 卡片自己的尺寸按海报墙大小换算 (卡宽卡高已经由调用方按它算好)
@@ -299,7 +304,7 @@ fun rememberTvNativeWallStyle(
                 idleShadowBlurPx = TV_POSTER_WALL_IDLE_SHADOW_BLUR.toPx(),
                 focusedElevationPx = TV_POSTER_WALL_FOCUSED_ELEVATION.toPx(),
                 titleShiftPx = (focusScale - 1f) * cardHeightPx / 2f,
-                labelIdleAlpha = if (light) TV_POSTER_WALL_SECONDARY_LABEL_ALPHA_LIGHT else TV_POSTER_WALL_SECONDARY_LABEL_ALPHA,
+                labelIdleAlpha = if (!touch) 0.86f else if (light) TV_POSTER_WALL_SECONDARY_LABEL_ALPHA_LIGHT else TV_POSTER_WALL_SECONDARY_LABEL_ALPHA,
                 focusMillis = TV_CARD_FOCUS_TRANSITION_MILLIS.toLong(),
                 shadowColor = (if (light) TV_POSTER_WALL_SHADOW_COLOR_LIGHT else Color.Black).toArgb(),
                 placeholderColor = colors.surfaceContainerHigh.toArgb(),
@@ -332,6 +337,8 @@ fun rememberTvNativeWallStyle(
                     null
                 },
                 labelVibrancy = labelVibrancy && !light,
+                focusOutlineWidthPx = if (touch || fixedAnchor) 0f else 2.dp.toPx(),
+                focusOutlineColor = colors.primary.toArgb(),
                 focusCues = if (fixedAnchor) {
                     TvNativeFocusCueStyle.None
                 } else {

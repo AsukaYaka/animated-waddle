@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -38,11 +39,13 @@ import me.him188.ani.utils.io.SystemPaths
 import me.him188.ani.utils.io.createTempDirectory
 import me.him188.ani.utils.io.deleteRecursively
 import me.him188.ani.utils.io.resolve
+import me.him188.ani.utils.io.writeBytes
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.concurrent.Volatile
 
 /** 配对一次互相记住 ([TvPeers]): 几台设备各有自己的 [TvRemoteLink] 与答的那一头, 之间的请求走假的局域网 */
@@ -151,6 +154,53 @@ class TvPeersTest {
 
     private suspend fun Device.untilKnows(expected: Map<String, Boolean>) {
         link.known.first { list -> list.associate { it.name to it.syncOnly } == expected }
+    }
+
+    @Test
+    fun `saved download sharers can be checked by an immediate startup scope`() = test {
+        val root = "http://10.0.0.9:8792/startup-tablet/"
+        val prefs = dir.resolve("immediate-prefs.json")
+        prefs.writeBytes("""{"sharers":[{"root":"$root","name":"tablet","tvId":"id-tablet","syncOnly":true}]}""".encodeToByteArray())
+        val failures = MutableStateFlow<List<Throwable>>(emptyList())
+        val checked = CompletableDeferred<Boolean>()
+        val job = SupervisorJob()
+        val immediate = CoroutineScope(
+            job + Dispatchers.Unconfined + CoroutineExceptionHandler { _, failure ->
+                failures.update { it + failure }
+                checked.complete(false)
+            },
+        )
+        val requests = MutableStateFlow<List<String>>(emptyList())
+        val mockClients = TvRemoteTestClients()
+        try {
+            val link = TvRemoteLink(
+                dir.resolve("immediate-target.json"), dir.resolve("immediate-known.json"), prefs, immediate,
+                self = { null },
+                newClient = {
+                    mockClients.create(
+                        MockEngine { request ->
+                            requests.update { it + request.url.toString() }
+                            checked.complete(true)
+                            respond("""{"app":"izuko","id":"id-tablet"}""")
+                        },
+                    )
+                },
+            )
+            withTimeout(10_000) {
+                assertTrue(checked.await(), failures.value.joinToString())
+                link.loaded.first { it }
+                // appState 的 WhileSubscribed 共享协程常驻; 文件读取与存在检查那一支须已全部结束.
+                while (job.children.count() > 1) delay(1)
+            }
+            assertEquals(emptyList(), failures.value)
+            assertEquals(listOf("tablet"), link.sharers.value.map { it.name })
+            assertEquals(listOf("http://10.0.0.9:8792/${TvRemoteDiscoveryProtocol.PATH_WHOAMI}"), requests.value)
+            assertEquals(root, link.console(root).root)
+            assertEquals(false, link.localNetworkDenied.value)
+        } finally {
+            job.cancelAndJoin()
+            mockClients.close()
+        }
     }
 
     @Test
