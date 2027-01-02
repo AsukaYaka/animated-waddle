@@ -61,6 +61,9 @@ class UpdateManager(
      */
     val saveDir: SystemPath = rootDir.resolve(SAVE_DIR_NAME)
 
+    /** 网页控制台下载独占；电视更新页的取消与旧包清理不会影响这个目录。 */
+    val remoteSaveDir: SystemPath = rootDir.resolve("remote-download")
+
     /**
      * 开发者设置「安装指定 commit」下载产物的目录. 安装包文件名包含 commit 的短 sha.
      */
@@ -117,6 +120,11 @@ class UpdateManager(
         deleteLegacyDevBuildsDir()
         deleteInstalledUpdate(currentVersion)
         deleteInstalledDevBuild(currentVersion)
+        if (remoteSaveDir.exists()) {
+            for (entry in remoteSaveDir.list()) {
+                if (entry.name.contains(currentVersion)) deleteInstaller(entry.inSystem)
+            }
+        }
     }
 
     private fun deleteInstalledUpdate(currentVersion: String) {

@@ -2,11 +2,19 @@
 
 本文说明如何编写和运行自动化测试。如需运行和调试 APP，请参考[运行和调试 APP](running.md)。
 
+Web 控制台的浏览器模拟回归使用 Node.js 24 和 jsdom 26.1.0，直接执行 `RemoteControlPage.kt` 中的脚本。
+运行 `npm install --prefix /tmp/animated-console-tests --ignore-scripts jsdom@26.1.0`，再运行
+`NODE_PATH=/tmp/animated-console-tests/node_modules node --test scripts/test_*.cjs`。
+用例覆盖手势取消、请求乱序、缓存勾选、业务失败重试和评分草稿；不连接真实电视或 Bangumi，不构建应用。
+Android TV 回归工作流同时执行这些用例，并在 GitHub Actions 上执行 SQLite 迁移完整性测试。
+
 ## 单元测试
 
 测试数量取决于平台、启用的目标和任务过滤条件。
 
 主分支 CI 和正式发布共用 [Android TV 回归测试](../../.github/workflows/android-tv-tests.yml)。它在 Linux 上运行 Android 主机测试，选中的模块和测试类见 [android-tv-tests.py](../../scripts/android-tv-tests.py)。脚本核对 JUnit XML，指定的每个测试类至少要有一项通过，任务本身也必须成功。构建任务另行核对 APK 数量、包名、签名证书、版本名、版本码、最低 SDK、原生库架构和兼容包的原生库依赖。
+
+设置 ANDROID_HOME 后，运行 python3 scripts/test_verify_tv_apks.py -v 可单独测试 APK 校验脚本。测试用临时证书签署最小 APK，检查包名、签名、版本、最低 SDK、包数量和架构目录，无需发布凭据或 Gradle。原生库依赖由构建任务在实际产物上检查。
 
 CI 覆盖文件替换、播放失败恢复、更新选包与校验、配对与备份、换机限制、简繁转换、订阅和弹幕等。它没有启动模拟器或真机。BT 动态加载、局域网遥控、焦点和覆盖安装还需要设备验证。
 我们建议你为所有新功能编写测试，不仅是为了验证功能的正确性，也是为了防止未来出现回溯问题。

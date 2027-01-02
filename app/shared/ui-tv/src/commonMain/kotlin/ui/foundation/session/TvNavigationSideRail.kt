@@ -98,6 +98,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,7 +155,7 @@ object TvNavigationRailDefaults {
  */
 val LocalTvRailEnter = staticCompositionLocalOf<FocusRequester?> { null }
 
-/** 侧边栏单个条目: 图标 + 文字, [selected] 时以次要容器色标记当前项. */
+/** 侧边栏单个条目: 当前页面的标记与遥控器焦点分别呈现. */
 @Immutable
 data class TvNavRailItem(
     val icon: ImageVector,
@@ -182,6 +185,8 @@ data class TvNavRailItem(
      */
     val badgeCount: (@Composable () -> Int)? = null,
     val badgeMax: Int = TV_RAIL_BADGE_MAX,
+    /** 当前显示的主页; 只标记位置, 不随遥控器焦点移动. */
+    val selected: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -247,6 +252,7 @@ fun buildTvRailItems(
                 badgeCount = if (entry == MainScreenPage.Subscriptions) ({ rememberTvSubscribeRailCount() }) else null,
                 badgeMax = TV_RAIL_BADGE_MAX_EPISODES,
                 defaultFocus = entry == MainScreenPage.Exploration,
+                selected = entry == currentPage,
                 onClick = { onNavigateToPage(entry) },
             ),
         )
@@ -522,10 +528,12 @@ internal fun TvNavigationRailColumn(
     val topReserve = maxOf(
         if (selfInfo != null && avatarActions.isNotEmpty()) floatingActionsStackHeight(avatarActions.size) else 0.dp,
         if (onBack != null) TV_RAIL_BACK_RESERVE else 0.dp,
+        if (!touchInput) TV_RAIL_IDENTITY_RESERVE else 0.dp,
     )
     // 垂直居中 (纵向位置由下面的 layout 自己算, 因此这里对齐到顶). iPad 上海报卡拖到这一条上松手在后台播 (落点见 TvTouchSidebar)
     CompositionLocalProvider(LocalTvRailLabelProgress provides labelProgress) {
         Box(modifier.fillMaxHeight(), contentAlignment = Alignment.TopStart) {
+            if (!touchInput) TvRailRestingScrim()
             AnimatedVisibility(expanded, enter = fadeIn(), exit = fadeOut()) {
                 // 展开底衬: 纯色面板 (取 TV 全屏背景色, 与主壳背景一致, 日夜自适应)
                 // + 右缘多色标平滑羽化融入内容.
@@ -546,6 +554,7 @@ internal fun TvNavigationRailColumn(
                         },
                 )
             }
+            if (!touchInput && expanded) TvRailIdentity()
             // 进入门控: 只有"按左"才能把焦点移进侧边栏 (从上/下/右方向的空间焦点搜索一律取消,
             // 否则详情页最上方按钮按上也会误入); 进入时焦点总是落到 defaultFocus 标记的条目
             // (如"探索"), 不随进入位置变化.
@@ -633,6 +642,7 @@ internal fun TvNavigationRailColumn(
                         label = item.label,
                         iconContent = item.iconContent,
                         expanded = labelsShown,
+                        selected = item.selected,
                         onExitFocus = onExitFocus,
                         focusRequester = if (item.defaultFocus) {
                             enterFocus
@@ -897,6 +907,7 @@ private fun TvRailIconItem(
     label: String,
     iconContent: (@Composable (focused: Boolean) -> Unit)?,
     expanded: Boolean,
+    selected: Boolean,
     onExitFocus: (() -> Unit)?,
     focusRequester: FocusRequester?,
     keepFocusOnClick: Boolean,
@@ -935,14 +946,19 @@ private fun TvRailIconItem(
             }
         }
     }
+    val touchInput = LocalTvTouchInputEnabled.current
     Box(modifier.focusRequester(anchor).onFocusChanged { clusterFocused = it.hasFocus }) {
         Row(
             Modifier
+                .tvRailNavigationSurface(focused, selected, expanded, touchInput)
+                .semantics {
+                    this.selected = selected
+                    contentDescription = label
+                }
                 .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .railExitKeys(onExitFocus)
-                // 自绘聚焦指示 (图标方块反色), 关掉默认 indication 避免整行水波.
-                // 只保留焦点高亮: 不标记"当前页", 否则聚焦项与当前页两处高亮会误导用户.
+                // 当前页用主题色侧标, 焦点用整行反色底; 导航状态与方向键位置各有明确标记.
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -960,17 +976,18 @@ private fun TvRailIconItem(
         ) {
             // 平板模式 (触屏) 不画焦点: 点了条目清掉焦点后, 页面里没有能接焦点的 (空的订阅页) 时兜底会落到「探索」上,
             // 画出来像是停在探索 (同 tvTouchRipple 触屏不画焦点态)
-            TvRailGlyphBox(
-                focused && !LocalTvTouchInputEnabled.current,
-                icon,
-                Modifier.railCountBadge(badgeCount?.invoke() ?: 0, badgeMax),
-                iconContent = iconContent,
-            )
+            val glyphModifier = Modifier.railCountBadge(badgeCount?.invoke() ?: 0, badgeMax)
+            if (touchInput) {
+                TvRailGlyphBox(false, icon, glyphModifier, iconContent)
+            } else {
+                TvRailNavigationGlyph(focused, selected, icon, glyphModifier, iconContent)
+            }
             if (expanded) {
                 Text(
                     label,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.labelMedium,
+                    color = if (touchInput) MaterialTheme.colorScheme.onSurface else tvRailNavigationContentColor(focused, selected),
+                    style = if (touchInput) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
+                    fontWeight = if (!touchInput && (focused || selected)) FontWeight.SemiBold else null,
                     softWrap = false,
                     modifier = Modifier.tvRailLabel(),
                     overflow = TextOverflow.Ellipsis,
@@ -1039,7 +1056,7 @@ private fun floatingActionsStackHeight(count: Int): Dp =
 private val TV_RAIL_FLOATING_ACTION_SPACING = 8.dp
 
 /** 侧边栏展开时的渐变遮罩宽度. */
-private val TV_RAIL_SCRIM_WIDTH = 180.dp
+private val TV_RAIL_SCRIM_WIDTH = 224.dp
 
 /** 单个图标按钮 (聚焦反色方块 / 头像) 的边长. */
 internal val TV_RAIL_ITEM_SIZE = 32.dp

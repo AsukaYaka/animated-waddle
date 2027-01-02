@@ -2378,17 +2378,24 @@ private val SCRIPT = """
     var a = sw.querySelector(':scope > .sw-acts.' + side);
     return a ? (side === 'r' ? a.firstElementChild : a.lastElementChild) : null;
   }
+  function swOffset(d, clientX) {
+    // 没有按钮的那一侧拖不动，最多拖一整行宽
+    return Math.max(d.r ? -d.w : 0, Math.min(d.l ? d.w : 0, d.base + clientX - d.x0));
+  }
+  function swFullSide(d, x) {
+    if (Math.abs(x) < d.w * 0.5) return null;
+    return x > d.l ? 'l' : x < -d.r ? 'r' : null;
+  }
   // 拖过按钮宽度: 边上那颗按钮跟着撑宽 (行与按钮之间不留空); 拖过行宽一半 = 「滑到底」, 按钮内容贴到行边上提示松手就执行
   function swStretch(d, x) {
     var side = x > 0 ? 'l' : 'r', btn = side === 'l' ? d.bl : d.br, other = side === 'l' ? d.br : d.bl;
     swReset(other);
     var over = btn ? Math.abs(x) - (side === 'l' ? d.l : d.r) : 0;
     if (btn) btn.style.width = over > 0 ? (btn._w + over) + 'px' : '';
-    var full = over > 0 && Math.abs(x) >= d.w * 0.5;
-    if (full !== d.full) {
-      d.full = full;
-      d.fullSide = side;
-      d.sw.classList.toggle('full', full);
+    var full = swFullSide(d, x);
+    if (full !== d.fullSide) {
+      d.fullSide = full;
+      d.sw.classList.toggle('full', !!full);
       try { if (full && navigator.vibrate) navigator.vibrate(10); } catch (e) {}
     }
     if (btn) swPad(btn, side, full ? Math.abs(x) - btn._w : 0);
@@ -2443,7 +2450,7 @@ private val SCRIPT = """
     if (t.closest('input, textarea, select')) return; // 在输入框里拖是选字、挪光标, 不是横滑
     var sw = row.parentNode;
     swDrag = { row: row, sw: sw, x0: e.clientX, y0: e.clientY, base: row._x || 0, id: e.pointerId, mode: 0,
-      l: swWidth(sw, 'l'), r: swWidth(sw, 'r'), w: sw.offsetWidth, bl: swEdge(sw, 'l'), br: swEdge(sw, 'r'), full: false };
+      l: swWidth(sw, 'l'), r: swWidth(sw, 'r'), w: sw.offsetWidth, bl: swEdge(sw, 'l'), br: swEdge(sw, 'r'), fullSide: null };
     [swDrag.bl, swDrag.br].forEach(function (b) { if (b) b._w = b.offsetWidth; });
   });
   document.addEventListener('pointermove', function (e) {
@@ -2460,11 +2467,7 @@ private val SCRIPT = """
       try { d.row.setPointerCapture(e.pointerId); } catch (x) {}
       if (swOpen && swOpen !== d.sw) swClose(swOpen);
     }
-    // 超过按钮宽度后照样跟手 (见 swStretch, 拖过一半松手直接执行); 没有按钮的那一侧拖不动, 最多拖一整行宽
-    var x = d.base + dx;
-    if (!d.l && x > 0) x = 0;
-    if (!d.r && x < 0) x = 0;
-    x = Math.max(-d.w, Math.min(d.w, x));
+    var x = swOffset(d, e.clientX);
     swSet(d.row, x);
     swStretch(d, x);
   });
@@ -2474,8 +2477,11 @@ private val SCRIPT = """
     swDrag = null;
     if (!d.mode) return;
     d.row.classList.remove('dragging');
-    d.sw.classList.remove('sw-drag');
-    if (d.full) {
+    d.sw.classList.remove('sw-drag', 'full');
+    if (e.type === 'pointercancel') { swClose(d.sw); return; }
+    // 松手位置可能和最后一次移动不同。只执行已经提示、松手时仍在同一侧的动作。
+    var x = swOffset(d, e.clientX);
+    if (d.fullSide && d.fullSide === swFullSide(d, x)) {
       swFire(d, d.fullSide); // 先执行 (那个 click 不能被下面的「吞掉拖完的点击」吞了)
       swSwallow = true;
       return;
@@ -2483,7 +2489,7 @@ private val SCRIPT = """
     swSwallow = true; // 拖完松手紧跟着的那个 click 不算
     swReset(d.bl);
     swReset(d.br);
-    var x = d.row._x || 0, to = 0;
+    var to = 0;
     if (d.l && x > d.l / 2) to = d.l;
     else if (d.r && x < -d.r / 2) to = -d.r;
     swSet(d.row, to);
@@ -4889,6 +4895,7 @@ private val SOURCES_SCRIPT = """
     });
   }
   function visibleSources() { return ((data && data.sources) || []).filter(matches); }
+  function canToggleSource(s) { return !s.loginRequired; }
   function groupOf(s) {
     if (view.group === 'origin') return { key: s.origin || '', label: s.origin || T('本地添加') };
     if (view.group === 'type') return { key: typeKey(s), label: typeLabel(s) };
@@ -5504,9 +5511,14 @@ private val SOURCES_SCRIPT = """
       ctl = '<label class="src-pickbox" title="' + pl + '"><input type="checkbox" aria-label="' + pl + '" data-gpick="' + esc(g.key) + '"' +
         (allPicked ? ' checked' : '') + (np > 0 && !allPicked ? ' data-partial' : '') + '></label>';
     } else {
-      var label = on === n ? T('整组停用') : T('整组启用');
+      // 数量显示整组的真实开关状态，勾选框只反映本次操作能改变的源。
+      var editable = g.items.filter(canToggleSource);
+      var enabled = editable.filter(function (s) { return s.enabled; }).length;
+      var allOn = editable.length > 0 && enabled === editable.length;
+      var label = !editable.length ? T('请先在电视的「设置 → 数据源管理」登录对应网站') :
+        allOn ? T('整组停用') : T('整组启用');
       ctl = '<label class="src-sw" title="' + label + '"><input type="checkbox" aria-label="' + label + '" data-gtoggle="' + esc(g.key) + '"' +
-        (on === n ? ' checked' : '') + (on > 0 && on < n ? ' data-partial' : '') + '></label>';
+        (!editable.length ? ' disabled' : '') + (allOn ? ' checked' : '') + (enabled > 0 && !allOn ? ' data-partial' : '') + '></label>';
     }
     return '<div class="src-gh' + (fold ? ' folded' : '') + (fold && allPicked ? ' picked' : '') + '">' + ctl +
       '<button type="button" class="src-gf" data-gfold="' + esc(g.key) + '"' +
@@ -5547,7 +5559,7 @@ private val SOURCES_SCRIPT = """
       '" data-i="' + i + '" data-id="' + esc(s.id) + '">' +
       '<div class="src-top">' +
       (picking ? '<label class="src-pickbox"><input type="checkbox" data-act="pick"' + (picked[s.id] ? ' checked' : '') + '></label>' : '') +
-      '<label class="src-sw"><input type="checkbox" data-act="enable"' + (s.enabled ? ' checked' : '') + (s.loginRequired ? ' disabled' : '') + '></label>' +
+      '<label class="src-sw"><input type="checkbox" data-act="enable"' + (s.enabled ? ' checked' : '') + (canToggleSource(s) ? '' : ' disabled') + '></label>' +
       window.srcIcon(s.id, s.name) +
       '<div class="src-name"><span class="t">' + esc(s.name) + '</span><small>' + tier + tags + '</small></div>' + ord + '</div>' +
       (loginHint ? '<div class="src-desc">' + esc(loginHint) + '</div>' : '') +
@@ -5615,7 +5627,7 @@ private val SOURCES_SCRIPT = """
       // 本来就是这个状态的跳过; 其余一次请求发完 —— 服务端一次改完, 数据源列表只重建一次
       // (逐个发的话每改一个, 电视上所有数据源实例都要重建一遍)
       var on = action === 'enable';
-      xs = xs.filter(function (x) { return !x.loginRequired; });
+      xs = xs.filter(canToggleSource);
       if (!xs.length) { toast(T('请先在电视的「设置 → 数据源管理」登录对应网站')); return; }
       var todo = xs.filter(function (x) { return !!x.enabled !== on; });
       var already = xs.length - todo.length;
@@ -5805,7 +5817,7 @@ private val SOURCES_SCRIPT = """
       // 整组开关: 勾上 = 整组启用 (一部分开着时也是), 去勾 = 整组停用; 本来就是这个状态的不发
       var grp = findGroup(gt);
       var turnOn = e.target.checked;
-      var todo = grp ? grp.items.filter(function (x) { return !x.loginRequired && !!x.enabled !== turnOn; }) : [];
+      var todo = grp ? grp.items.filter(function (x) { return canToggleSource(x) && !!x.enabled !== turnOn; }) : [];
       if (!todo.length) { renderList(); return; }
       e.target.disabled = true;
       post('api/sources/enable', { ids: todo.map(function (x) { return x.id; }).join('\n'), enabled: turnOn ? '1' : '0' })
@@ -6991,7 +7003,8 @@ private val CACHE_SCRIPT = """
   var sheet = document.getElementById('cache-sheet'), sb = document.getElementById('cache-body');
   var titleEl = document.getElementById('cache-title'), backBtn = document.getElementById('cache-back');
   var subject = null, subjectTitle = '', view = 'eps', ep = null, timer = null, lastData = null, epFails = 0;
-  var picked = {}, fRes = '', fSub = '', fAll = '', fEx = false;
+  var picked = {}, pickVersions = {}, pickVersion = 0, fRes = '', fSub = '', fAll = '', fEx = false;
+  function pick(id, on) { picked[id] = on; pickVersions[id] = ++pickVersion; }
   // 资源页的数据源胶囊 (null = 全部) 与「显示全部」, 同播放器标签; lastCands: 点胶囊时就地重画用
   // ccType: 「类型」一排选中的那一类 (同播放器标签的 srcType)
   var ccSrc = null, ccType = null, ccFull = false, lastCands = null;
@@ -7001,7 +7014,17 @@ private val CACHE_SCRIPT = """
   function pickAllSp() { try { return localStorage.getItem('ani-cache-pick-scope') === 'all'; } catch (e) { return false; } }
   function inScope(x) { return !x.sp || pickAllSp(); }
   window.refreshCachePick = function () { if (lastData && view === 'eps' && !sheet.hidden) renderEpisodes(lastData); };
-  function stop() { clearTimeout(timer); timer = null; }
+  // 同一页只接收最近一次轮询。提交操作可以跨轮询完成，但不能改动后来打开的页面。
+  var pollId = 0, pageId = 0;
+  function stop() { pollId++; clearTimeout(timer); timer = null; }
+  function postForPage(path, body, done, failed) {
+    var page = pageId;
+    post(path, body).then(function (r) {
+      if (page === pageId) done(r);
+    }).catch(function () {
+      if (page === pageId) (failed || fail)();
+    });
+  }
   function openSheet(id, title) {
     subject = id;
     subjectTitle = title || '';
@@ -7011,6 +7034,7 @@ private val CACHE_SCRIPT = """
   }
   // 关上时 sheetclose 事件让被盖住的列表 (「缓存」标签、挑番面板) 刷新一次
   function closeSheet() {
+    pageId++;
     stop();
     if (view === 'cands') post('api/cache/close', {}).catch(function () {});
     window.sheets.close(sheet);
@@ -7027,6 +7051,7 @@ private val CACHE_SCRIPT = """
 
   // ---- 剧集列表 ----
   function showEpisodes() {
+    pageId++;
     view = 'eps';
     backBtn.hidden = true;
     epFails = 0;
@@ -7036,14 +7061,16 @@ private val CACHE_SCRIPT = """
     pollEpisodes();
   }
   function pollEpisodes() {
-    stop();
     if (sheet.hidden || view !== 'eps') return;
+    stop();
+    var poll = pollId;
     window.getJson('api/cache?subject=' + subject).then(function (d) {
-      if (view !== 'eps') return;
+      if (poll !== pollId) return;
       epFails = 0;
       renderEpisodes(d);
       timer = setTimeout(pollEpisodes, 2000);
     }).catch(function () {
+      if (poll !== pollId) return;
       // 电视没回应时别一直停在「正在读取剧集…」: 连着两次都没读到就说一声, 后台照旧重试
       epFails++;
       if (epFails >= 2 && view === 'eps' && !lastData) setHtml(sb, '<p class="hint">' + T('电视没有响应，正在重试…') + '</p>');
@@ -7115,6 +7142,7 @@ private val CACHE_SCRIPT = """
 
   // ---- 某一集的资源 ----
   function showCandidates(id, label) {
+    pageId++;
     view = 'cands';
     ep = id;
     backBtn.hidden = false;
@@ -7130,17 +7158,20 @@ private val CACHE_SCRIPT = """
     pollCandidates();
   }
   function pollCandidates() {
-    stop();
     if (sheet.hidden || view !== 'cands') return;
+    stop();
+    var poll = pollId;
     window.getJson('api/cache/candidates?subject=' + subject + '&episode=' + ep + '&res=' + encodeURIComponent(fRes) +
       '&sub=' + encodeURIComponent(fSub) + '&all=' + encodeURIComponent(fAll) + '&ex=' + (fEx ? '1' : '') +
       // 第一次打开一集时服务端最长要 15 + 15 秒 (读条目 + 建请求, 见 RemoteCache.ensureBrowse), 别比它先放弃
       '&full=' + (ccFull && ccSrc ? encodeURIComponent(ccSrc) : ''), 35000)
       .then(function (d) {
-        if (view !== 'cands') return;
+        if (poll !== pollId) return;
         renderCandidates(d);
         timer = setTimeout(pollCandidates, d.loading ? 1500 : 5000);
-      }).catch(function () { timer = setTimeout(pollCandidates, 4000); });
+      }).catch(function () {
+        if (poll === pollId) timer = setTimeout(pollCandidates, 4000);
+      });
   }
   function dropdown(key, label, list, cur) {
     var h = '<label class="sel"><span>' + label + '</span><select data-cf="' + key + '"><option value="">' + T('全部') + '</option>';
@@ -7202,7 +7233,7 @@ private val CACHE_SCRIPT = """
     btn.disabled = true;
     data.subject = String(subject);
     data.episode = String(ep);
-    post('api/cache/names', data).then(function (r) {
+    postForPage('api/cache/names', data, function (r) {
       btn.disabled = false;
       toast(r.message);
       var box = document.getElementById('cc-names');
@@ -7210,7 +7241,7 @@ private val CACHE_SCRIPT = """
       box.removeAttribute('data-dirty');
       box.removeAttribute('data-key');
       pollCandidates();
-    }).catch(function () { btn.disabled = false; window.fail(); });
+    }, function () { btn.disabled = false; window.fail(); });
   }
   sb.addEventListener('input', function (e) {
     var box = document.getElementById('cc-names');
@@ -7290,7 +7321,7 @@ private val CACHE_SCRIPT = """
   sb.addEventListener('change', function (e) {
     var id = e.target.getAttribute('data-pick');
     if (id) {
-      picked[id] = e.target.checked;
+      pick(id, e.target.checked);
       if (lastData) renderEpisodes(lastData);
       return;
     }
@@ -7336,62 +7367,68 @@ private val CACHE_SCRIPT = """
     if (b.hasAttribute('data-pickall')) {
       if (!lastData || !lastData.ok) return;
       var on = b.getAttribute('data-pickall') === '1';
-      lastData.episodes.forEach(function (x) { if (x.status === 'none' && (!on || inScope(x))) picked[x.id] = on; });
+      lastData.episodes.forEach(function (x) { if (x.status === 'none' && (!on || inScope(x))) pick(x.id, on); });
       renderEpisodes(lastData);
       return;
     }
     if (b.id === 'cache-auto') {
       var ids = pickedIds();
       if (!ids.length) return;
+      var submittedVersions = {};
+      ids.forEach(function (id) { submittedVersions[id] = pickVersions[id]; });
       b.disabled = true;
       // 失败时 (r.ok=false / 网络错) 把按钮放回来: 列表内容没变不会重画, 不放的话按钮一直是灰的
-      post('api/cache/auto', { subject: String(subject), episodes: ids.join(',') }).then(function (r) {
+      postForPage('api/cache/auto', { subject: String(subject), episodes: ids.join(',') }, function (r) {
         toast(r.message);
-        if (r.ok) picked = {}; else b.disabled = false;
+        if (r.ok) ids.forEach(function (id) {
+          if (pickVersions[id] === submittedVersions[id]) delete picked[id];
+        });
+        b.disabled = false;
         pollEpisodes();
-      }).catch(function () { b.disabled = false; fail(); });
+      }, function () { b.disabled = false; fail(); });
     } else if (b.hasAttribute('data-pack')) {
       // 用已缓存的合集缓存这一集: 不进资源列表
       b.disabled = true;
-      post('api/cache/pack', { subject: String(subject), episode: b.getAttribute('data-pack') }).then(function (r) {
+      postForPage('api/cache/pack', { subject: String(subject), episode: b.getAttribute('data-pack') }, function (r) {
         toast(r.message);
         if (!r.ok) b.disabled = false;
         pollEpisodes();
-      }).catch(function () { b.disabled = false; fail(); });
+      }, function () { b.disabled = false; fail(); });
     } else if (b.hasAttribute('data-packall')) {
       b.disabled = true;
-      post('api/cache/auto', { subject: String(subject), episodes: b.getAttribute('data-packall') }).then(function (r) {
+      postForPage('api/cache/auto', { subject: String(subject), episodes: b.getAttribute('data-packall') }, function (r) {
         toast(r.message);
         if (!r.ok) b.disabled = false;
         pollEpisodes();
-      }).catch(function () { b.disabled = false; fail(); });
+      }, function () { b.disabled = false; fail(); });
     } else if (b.classList.contains('cache-front')) {
       b.disabled = true;
-      post('api/tv/front', {}).then(function (r) {
+      postForPage('api/tv/front', {}, function (r) {
         toast(r.message);
         b.disabled = false;
         pollEpisodes();
-      }).catch(function () { b.disabled = false; fail(); });
+      }, function () { b.disabled = false; fail(); });
     } else if (b.classList.contains('cache-cancel')) {
-      // 误触了自动缓存: 停掉还没开始的; 已经建起来的那几集问一声要不要一起删 (否则只能一条条去缓存列表删)
-      var bt = lastData && lastData.batch, made = bt && bt.created ? bt.created : 0;
-      if (!confirm(made ? T('取消自动缓存？已经开始的 {0} 集会一并删除。', made) : T('取消自动缓存？'))) return;
+      var bt = lastData && lastData.batch;
+      if (!bt || !bt.id) { pollEpisodes(); return; }
+      var cancelSubject = String(subject), cancelBatch = bt.id;
+      if (!confirm(T('停止后续自动缓存？已经开始的下载会保留，可到缓存列表管理。'))) return;
       b.disabled = true;
-      post('api/cache/auto-cancel', { remove: made ? '1' : '0' }).then(function (r) {
+      postForPage('api/cache/auto-cancel', { subject: cancelSubject, batch: cancelBatch }, function (r) {
         toast(r.message);
         b.disabled = false;
         pollEpisodes();
         if (window.loadCaches) window.loadCaches();
-      }).catch(function () { b.disabled = false; fail(); });
+      }, function () { b.disabled = false; fail(); });
     } else if (b.hasAttribute('data-ep')) {
       showCandidates(+b.getAttribute('data-ep'), b.getAttribute('data-label'));
     } else if (b.hasAttribute('data-mid')) {
       if (b.hasAttribute('data-blocked')) { toast(T('不能选：') + b.getAttribute('data-blocked')); return; }
       if (!confirm(T('缓存这个资源？') + '\n' + b.getAttribute('data-title'))) return;
-      post('api/cache/pick', { subject: String(subject), episode: String(ep), id: b.getAttribute('data-mid') }).then(function (r) {
+      postForPage('api/cache/pick', { subject: String(subject), episode: String(ep), id: b.getAttribute('data-mid') }, function (r) {
         toast(r.message);
         if (r.ok) showEpisodes();
-      }).catch(fail);
+      });
     }
   });
 })();
@@ -7406,7 +7443,7 @@ private val CACHE_LIST_SCRIPT = """
 (function () {
   var tab = document.getElementById('tab-cache');
   var sumBox = document.getElementById('cl-sum'), listBox = document.getElementById('cl-list');
-  var timer = null, busy = false, lastSum = '', lastList = '', fails = 0;
+  var timer = null, busy = false, lastSum = '', fails = 0;
   // 任何全屏面板盖着 (缓存面板、挑番、使用说明) 都不刷新; 面板关上时 (sheetclose) 刷新一次
   function active() { return !tab.hidden && !window.sheets.any() && !document.hidden; }
   function load() {
@@ -7414,7 +7451,8 @@ private val CACHE_LIST_SCRIPT = """
     timer = null;
     if (!active() || busy) return;
     busy = true;
-    fetch('api/caches').then(function (r) { return r.json(); }).then(function (d) {
+    // 电视读取缓存快照最多等 8 秒，另留取剩余空间和传输的时间。
+    window.getJson('api/caches', 15000).then(function (d) {
       busy = false;
       fails = 0;
       render(d);
@@ -7424,7 +7462,9 @@ private val CACHE_LIST_SCRIPT = """
       console.error(e);
       // 电视忙不过来 (服务端满负荷时直接回 503) 或连不上: 连着两次都没读到才说, 免得偶尔一次抖动就闪一下
       fails++;
-      if (fails >= 2) setHtml(listBox, '<p class="hint">' + T('电视没有响应，正在重试…') + '</p>');
+      if (fails >= 2 && setHtml(listBox, '<p class="hint">' + T('电视没有响应，正在重试…') + '</p>')) {
+        window.selSync(listBox);
+      }
       if (active()) timer = setTimeout(load, 4000);
     });
   }
@@ -7486,16 +7526,15 @@ private val CACHE_LIST_SCRIPT = """
       });
     }
     if (s !== lastSum) { sumBox.innerHTML = s; lastSum = s; }
-    // 有一集正滑开着 / 正在拖: 这一轮先不重画 (lastList 不更新, 收回后下一轮再画)
-    if (h !== lastList && !window.swBusy(listBox)) {
+    // 正在滑动时等下一轮。列表和断线提示共用 setHtml 的记录，重连后内容相同也能恢复。
+    if (h !== listBox._h && !window.swBusy(listBox)) {
       // 下载中每 2 秒就有字变 (速度 / 进度), 整块重画: 番名那块的封面 <img> 按 data-art 认出来原样挪回去, 不重新解码、不闪
       // 整张卡的模糊底 (.cl-group.amb) 同理
       var SEL = '.cl-top.cv, .cl-group.amb', keep = {};
       [].forEach.call(listBox.querySelectorAll(SEL), function (t) {
         keep[t.className + '|' + t.getAttribute('data-art')] = [].slice.call(t.querySelectorAll(':scope > img'));
       });
-      listBox.innerHTML = h;
-      lastList = h;
+      setHtml(listBox, h);
       [].forEach.call(listBox.querySelectorAll(SEL), function (t) {
         var old = keep[t.className + '|' + t.getAttribute('data-art')], fresh = t.querySelectorAll(':scope > img');
         if (!old) return;
@@ -7526,6 +7565,10 @@ private val CACHE_LIST_SCRIPT = """
       '<div class="cl-st">' + bits.join(' · ') + '</div>' +
       (x.progress != null ? '<div class="cl-bar"><div style="width:' + x.progress + '%"></div></div>' : '') + '</div>' + act + '</div>', 'flat');
   }
+  function restoreAction(button) {
+    button.disabled = false;
+    window.swClose(button.closest('.sw'));
+  }
   listBox.addEventListener('click', function (e) {
     // 多选中: 点一集只管勾选 (多选那边在捕获阶段接走), 番名那块等其余地方也不开详情 / 不删
     if (listBox.classList.contains('selecting')) return;
@@ -7540,9 +7583,10 @@ private val CACHE_LIST_SCRIPT = """
       all.disabled = true;
       // 只交确认框打开时列着的那几份 (data-cids): 确认框开着时新下好、新开始下的那几集电视不删
       post('api/caches/delete-subject', { subject: all.getAttribute('data-cdelall'), ids: all.getAttribute('data-cids') }).then(function (r) {
+        if (!r.ok) restoreAction(all);
         toast(r.message);
         load();
-      }).catch(function () { all.disabled = false; window.swClose(all.closest('.sw')); fail(); });
+      }).catch(function () { restoreAction(all); fail(); });
       return;
     }
     var b = e.target.closest('[data-cact]');
@@ -7591,9 +7635,11 @@ private val CACHE_LIST_SCRIPT = """
     }
     b.disabled = true;
     post('api/caches/' + act, { id: b.getAttribute('data-cid') }).then(function (r) {
+      if (!r.ok) restoreAction(b);
+      else if (act !== 'delete') b.disabled = false;
       toast(r.message);
       load();
-    }).catch(function () { b.disabled = false; window.swClose(b.closest('.sw')); fail(); });
+    }).catch(function () { restoreAction(b); fail(); });
   });
   // 选中的几份一共是几集 (一集的几份算一集, 见 RemoteCacheEpisodes.kt): 多选删除的确认只数集
   function episodesOf(ids) {
@@ -7645,7 +7691,7 @@ private val REVIEW_SCRIPT = """
   var hooks = window.remoteHooks;
   var box = document.getElementById('cm-box'), body = document.getElementById('cm-body'), sum = document.getElementById('cm-sum');
   // link: 播放器状态里本集评论的地址 (见 commentSec); seen: 上次看到的电视上的收藏与评分
-  var subject = null, loaded = false, link = null, seen = null;
+  var subject = null, loaded = false, link = null, seen = null, reviewRead = 0;
   var TYPES = [['NOT_COLLECTED', T('未收藏')], ['WISH', T('想看')], ['DOING', T('在看')], ['DONE', T('看过')], ['ON_HOLD', T('搁置')], ['DROPPED', T('抛弃')]];
   // 评价词同 App 的评分弹窗; 1 分和 10 分带「请谨慎评价」, 也跟 App 一样标红
   var WORDS = ['', T('不忍直视（请谨慎评价）'), T('很差'), T('差'), T('较差'), T('不过不失'), T('还行'), T('推荐'), T('力荐'), T('神作'), T('超神作（请谨慎评价）')];
@@ -7657,15 +7703,26 @@ private val REVIEW_SCRIPT = """
   try { box.open = localStorage.getItem('remote.cm') === '1'; } catch (e) {}
   box.addEventListener('toggle', function () {
     try { localStorage.setItem('remote.cm', box.open ? '1' : ''); } catch (e) {}
-    if (box.open && !loaded) load();
+    if (box.open && !loaded && subject != null) load();
   });
-  hooks.unavailable.push(function () { box.hidden = true; });
+  hooks.unavailable.push(function () {
+    box.hidden = true;
+    subject = null;
+    reviewRead++;
+    drag = null;
+    body.innerHTML = '';
+  });
   // 电视刚登录上 (多半是在手机上点了下面的「用手机登录」): 重新读, 表单里换成真实的收藏与评分
-  hooks.login.push(function () { if (box.open) load(); else loaded = false; });
+  hooks.login.push(function () {
+    reviewRead++;
+    if (box.open && subject != null) load(); else loaded = false;
+  });
   hooks.render.push(function (s) {
     box.hidden = false;
     var mine = (s.collection || '') + '/' + (s.score || 0);
     if (s.subjectId !== subject) {
+      reviewRead++;
+      drag = null;
       subject = s.subjectId;
       seen = mine;
       loaded = false;
@@ -7690,17 +7747,34 @@ private val REVIEW_SCRIPT = """
   }
   // quiet: 操作完重读时不先清成「正在读取」, 免得整块塌下去再撑开
   function load(quiet) {
+    var read = ++reviewRead;
     loaded = true;
     if (!quiet) body.innerHTML = '<p class="hint">' + T('正在读取…') + '</p>';
-    window.getJson('api/player/review').then(render).catch(function () {
+    window.getJson('api/player/review', 15000).then(function (d) {
+      if (read !== reviewRead) return;
+      // 电视可能在两次播放器轮询之间换番，表单必须和正在显示的条目一致。
+      if (d.ok && d.subjectId !== subject) {
+        loaded = false;
+        body.innerHTML = '<p class="hint">' + T('电视已切换到其他剧集，未执行操作') + '</p>';
+        window.poll(true);
+        return;
+      }
+      if (!d.ok && quiet && body.querySelector('#cm-rate')) { toast(d.message); return; }
+      render(d);
+    }).catch(function () {
+      if (read !== reviewRead) return;
       // 不能停在「正在读取…」: 给出失败, 并允许收起再展开时重读
+      if (quiet && body.querySelector('#cm-rate')) { failRead(); return; }
       loaded = false;
-      if (quiet) failRead();
-      else body.innerHTML = '<p class="hint">' + T('读取失败，收起再展开试试') + '</p>';
+      body.innerHTML = '<p class="hint">' + T('读取失败，收起再展开试试') + '</p>';
     });
   }
+  function ratingKey(form) {
+    var fields = form.elements;
+    return JSON.stringify([fields.score.value, fields.comment.value, fields.private.checked]);
+  }
   function render(d) {
-    if (!d.ok) { body.innerHTML = '<p class="hint">' + esc(d.message) + '</p>'; return; }
+    if (!d.ok) { loaded = false; body.innerHTML = '<p class="hint">' + esc(d.message) + '</p>'; return; }
     sum.textContent = (d.rewatching ? T('重温中') : typeLabel(d.collection)) + (d.score ? ' · ' + T('{0} 分', d.score) : '');
     // 没登录时收藏、评分做不了, 只放登录入口 (登录上以后 hooks.login 会重读); 去网页写评论不看电视登没登录
     if (!d.loggedIn) {
@@ -7718,11 +7792,19 @@ private val REVIEW_SCRIPT = """
     if (d.collection === 'DONE' || d.rewatching) {
       seg += '<button type="button" data-ctype="REWATCH"' + (d.rewatching ? ' class="on"' : '') + '>' + T('重温') + '</button>';
     }
-    for (var j = 0; j < 10; j++) stars += STAR;
-    body.innerHTML =
+    var collection =
       '<div class="cm-sec"><div class="cm-h"><span>' + T('收藏') + '</span></div>' +
         '<div class="seg cm-types">' + seg + '</div>' +
-        (collected ? '<p class="hint cm-tip">' + T('Bangumi 不能取消收藏，不想看了就选「抛弃」') + '</p>' : '') + '</div>' +
+        (collected ? '<p class="hint cm-tip">' + T('Bangumi 不能取消收藏，不想看了就选「抛弃」') + '</p>' : '') + '</div>';
+    // 同一部番的收藏状态与评分表单独立刷新。保留未保存的输入、光标和进行中的提交。
+    var form = body.querySelector('#cm-rate');
+    if (collected && form && !form.classList.contains('off') &&
+        (ratingKey(form) !== form.savedRating || form.querySelector('[type=submit]').disabled)) {
+      body.querySelector('.cm-types').parentNode.outerHTML = collection;
+      return;
+    }
+    for (var j = 0; j < 10; j++) stars += STAR;
+    body.innerHTML = collection +
       '<form id="cm-rate" class="cm-sec' + (collected ? '' : ' off') + '">' +
         '<div class="cm-h"><span>' + T('我的评分') + '</span><button type="button" class="cm-link" id="cm-clear">' + T('清除') + '</button></div>' +
         '<div class="cm-score" id="cm-score"><b></b><span></span></div>' +
@@ -7734,6 +7816,8 @@ private val REVIEW_SCRIPT = """
         '<button type="submit" class="primary"' + off + '>' + T('保存') + '</button></div></form>' +
       commentSec();
     setScore(collected ? d.score : 0);
+    form = body.querySelector('#cm-rate');
+    form.savedRating = ratingKey(form);
   }
   // 本集评论: 在手机浏览器里打开这一集的 Bangumi 页面去写. 电视还不知道是哪一集时留一个空的占位, 地址到了原地换上
   function commentSec() {
@@ -7800,21 +7884,33 @@ private val REVIEW_SCRIPT = """
     if (!type || b.classList.contains('on')) return;
     // 选中态先挪过去, 手感跟得上; 结果回来后重读, 失败了也会被重读纠正
     var all = body.querySelectorAll('.cm-types button');
+    var prior = body.querySelector('.cm-types .on');
     for (var i = 0; i < all.length; i++) { all[i].classList.toggle('on', all[i] === b); all[i].disabled = true; }
-    post('api/player/review/collect', { type: type }).then(function (r) {
-      toast(r.message);
+    function finish(ok) {
+      for (var i = 0; i < all.length; i++) {
+        all[i].disabled = false;
+        if (!ok) all[i].classList.toggle('on', all[i] === prior);
+      }
       load(true);
-    }).catch(function () { fail(); load(true); });
+    }
+    post('api/player/review/collect', { type: type, pageSubject: String(subject) }).then(function (r) {
+      if (!body.contains(b)) return;
+      toast(r.message);
+      finish(r.ok);
+    }).catch(function () { if (body.contains(b)) { fail(); finish(false); } });
   });
   body.addEventListener('submit', function (e) {
     e.preventDefault();
     var form = e.target, btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
-    post('api/player/review/rate', new FormData(form)).then(function (r) {
+    var data = new FormData(form), submitted = ratingKey(form);
+    data.append('pageSubject', String(subject));
+    post('api/player/review/rate', data).then(function (r) {
+      if (!body.contains(form)) return;
       btn.disabled = false;
       toast(r.message);
-      if (r.ok) load(true);
-    }).catch(function () { btn.disabled = false; fail(); });
+      if (r.ok) { form.savedRating = submitted; load(true); }
+    }).catch(function () { if (body.contains(form)) { btn.disabled = false; fail(); } });
   });
 })();
 """.trimIndent()
@@ -9276,27 +9372,25 @@ private val HISTORY_SCRIPT = """
 (function () {
   var entry = document.getElementById('set-history'), sheet = document.getElementById('hist-sheet'), hb = document.getElementById('hist-body');
   var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>';
-  var items = null, loading = false;
-  function fetchHistory(lite) {
-    return fetch('api/history' + (lite ? '?lite=1' : '')).then(function (r) { return r.ok ? r.json() : null; });
-  }
+  var items = null, entryRead = 0, listRead = 0;
   // 设置标签里的入口卡片: 只要条数和最近那部, 不带图 (后端找图要查缓存, 入口不等它)
   function load() {
-    fetchHistory(true).then(function (d) { if (d && d.ok) paintEntry(d.items || []); }).catch(function () {});
+    var read = ++entryRead;
+    window.getJson('api/history?lite=1').then(function (d) {
+      if (read === entryRead && d.ok) paintEntry(d.items || []);
+    }).catch(function () {});
   }
   window.loadHistory = load;
   function loadList() {
-    if (loading) return;
-    loading = true;
-    fetchHistory(false).then(function (d) {
-      loading = false;
-      if (!d || !d.ok) return;
+    var read = ++listRead, summary = ++entryRead;
+    window.getJson('api/history').then(function (d) {
+      if (read !== listRead) return;
+      if (!d.ok) throw new Error(d.message);
       items = d.items || [];
-      paintEntry(items);
+      if (summary === entryRead) paintEntry(items);
       if (!sheet.hidden) paintList();
     }).catch(function () {
-      loading = false;
-      if (!sheet.hidden && !items) hb.innerHTML = '<p class="hint">' + T('读取播放记录失败，请重新打开') + '</p>';
+      if (read === listRead && !sheet.hidden && !items) hb.innerHTML = '<p class="hint">' + T('读取播放记录失败，请重新打开') + '</p>';
     });
   }
   function paintEntry(list) {
@@ -9343,6 +9437,9 @@ private val HISTORY_SCRIPT = """
     return post('api/history/delete', { ids: ids.join(',') }).then(function (r) {
       toast(r.message);
       if (!r.ok) return false;
+      // 删除前读取的入口和列表可能仍包含这些记录，只有之后的读取能把重新观看的番加回来。
+      entryRead++;
+      listRead++;
       var gone = (r.deleted || ids).map(String);
       items = (items || []).filter(function (x) { return gone.indexOf(String(x.id)) < 0; });
       paintEntry(items);

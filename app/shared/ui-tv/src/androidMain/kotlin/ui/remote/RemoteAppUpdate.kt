@@ -58,6 +58,7 @@ import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.update.UpdateManager
 import me.him188.ani.app.tools.update.AndroidUpdateInstaller
+import me.him188.ani.app.tools.update.requireCompatibleAndroidUpdate
 import me.him188.ani.app.tools.update.DefaultFileDownloader
 import me.him188.ani.app.tools.update.DownloadPackage
 import me.him188.ani.app.tools.update.SourceOutcome
@@ -568,7 +569,7 @@ internal actual object RemoteAppUpdate {
      */
     private suspend fun downloadCiArtifact(ver: NewVersion): File {
         val support = AppCiUpdateSupport()
-        val saveDir = KoinPlatform.getKoin().get<UpdateManager>().saveDir
+        val saveDir = KoinPlatform.getKoin().get<UpdateManager>().remoteSaveDir
         saveDir.createDirectories()
         val sources = support.downloadSources(ver)
         val pkg = support.downloadPackage(ver, sources)
@@ -666,7 +667,7 @@ internal actual object RemoteAppUpdate {
     private class DownloadFailure(val text: String, cause: Throwable?) : Exception(text, cause)
 
     /**
-     * 同电视上的更新提示 (AppUpdateViewModel.downloadInApp): 同一个目录, 那边下好的这里直接用, 镜像与校验也一样.
+     * 同电视上的更新提示使用相同的镜像与校验规则，文件保存在控制台独占目录。
      * [line] 不空时只从这条线路下 (不测速, 也不换线路), 结果与原因都是这一条的.
      */
     private suspend fun download(ver: NewVersion, line: String): File {
@@ -680,7 +681,7 @@ internal actual object RemoteAppUpdate {
             DownloadPackage(fileName, sources, ver.sha256ByFileName[fileName])
         }.filter { it.sources.isNotEmpty() }
         if (packages.isEmpty()) throw DownloadFailure(tr("这条下载线路用不了了，换一条再试"), null)
-        return fetch(packages, koin.get<UpdateManager>().saveDir, rememberLines = true)
+        return fetch(packages, koin.get<UpdateManager>().remoteSaveDir, rememberLines = true)
     }
 
     /**
@@ -1094,6 +1095,9 @@ internal actual object RemoteAppUpdate {
         if (theirs != signersOf(pm.getPackageInfo(ctx.packageName, SIGNATURE_FLAGS))) {
             logger.warn { "Remote update: rejected ${archive.versionName}, signature differs from the installed app" }
             return Checked(error = tr("安装包的签名与已安装的 Animated 不一致，无法安装"))
+        }
+        runCatching { requireCompatibleAndroidUpdate(ctx, archive) }.onFailure {
+            return Checked(error = tr("安装包无法覆盖当前版本：{0}", it.message.orEmpty()))
         }
         return Checked(pkg, archive.versionName)
     }

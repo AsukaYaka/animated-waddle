@@ -31,8 +31,14 @@ for abi in arm64-v8a armeabi-v7a x86_64 universal; do
     exit 1
   fi
   info="$("$tools/aapt" dump badging "$apk")"
-  grep -Fq "package: name='$package' " <<< "$info"
-  grep -Fxq "sdkVersion:'$min_sdk'" <<< "$info"
+  if ! grep -Fq "package: name='$package' " <<< "$info"; then
+    echo "::error::Expected package $package in $apk"
+    exit 1
+  fi
+  if ! grep -Fxq "sdkVersion:'$min_sdk'" <<< "$info"; then
+    echo "::error::Expected minSdk $min_sdk in $apk"
+    exit 1
+  fi
   manifest=${info%%$'\n'*}
   if [[ "$manifest" != *" versionCode='$ANDROID_TV_VERSION_CODE'"* ||
         "$manifest" != *" versionName='${ANDROID_TV_VERSION_NAME}-tv'"* ]]; then

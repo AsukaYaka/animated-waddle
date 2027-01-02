@@ -34,6 +34,7 @@ import me.him188.ani.app.data.network.protocol.ReleaseClass
 import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.platform.getAniUserAgent
+import me.him188.ani.app.tools.update.canReplaceAndroidVersion
 import me.him188.ani.app.tools.update.githubSha256
 import me.him188.ani.app.tools.update.isGitHubApi
 import me.him188.ani.utils.ktor.ScopedHttpClient
@@ -129,6 +130,7 @@ internal fun isUpdateCandidate(
  *
  * @param abis 设备的完整 ABI 列表, 见 [pickInstallableApks]; `null` = 非 Android, 不按 ABI 挑
  * @param legacy Animated 在所有 Android 版本上都选兼容包, 见 [LEGACY_APK_MARKER]
+ * @param currentVersionCode Android 当前安装包的真实版本码；非 Android 为 null，不比较 APK 版本码。
  * @param ios iPad 上只认 IPA (`<前缀>-….ipa`), 没有 IPA 的版本不算: 安卓包在 iPad 上装不了, 提示了也没有东西可装
  */
 internal fun selectUsableRelease(
@@ -139,40 +141,53 @@ internal fun selectUsableRelease(
     abis: List<String>?,
     legacy: Boolean = true,
     ios: Boolean = false,
+    currentVersionCode: Long? = null,
     isNewer: (candidate: String, current: String) -> Boolean,
     onSkip: (GitHubRelease) -> Unit = {},
-): Pair<GitHubRelease, List<GitHubAsset>>? = releases
-    .asSequence()
-    .filter { !it.draft }
-    .filter { release ->
-        when (releaseClass) {
-            ReleaseClass.STABLE -> !release.prerelease && '-' !in release.tagName
-            ReleaseClass.BETA -> if (release.prerelease) BETA_TAG.matches(release.tagName) else '-' !in release.tagName
-            else -> true
+): Pair<GitHubRelease, List<GitHubAsset>>? {
+    var missingVersionCode = false
+    val selected = releases
+        .asSequence()
+        .filter { !it.draft }
+        .filter { release ->
+            when (releaseClass) {
+                ReleaseClass.STABLE -> !release.prerelease && '-' !in release.tagName
+                ReleaseClass.BETA -> if (release.prerelease) BETA_TAG.matches(release.tagName) else '-' !in release.tagName
+                else -> true
+            }
         }
-    }
-    .sortedWith { a, b -> compareAppVersions(b.tagName, a.tagName) }
-    .mapNotNull { release ->
-        val candidate = release.tagName.removePrefix("v")
-        if (!isUpdateCandidate(candidate, currentVersion, isNewer)) return@mapNotNull null
-        if (ios) {
-            val ipas = release.assets.filter { it.name.endsWith(".ipa") && it.name.startsWith("$assetPrefix-") }
-            if (ipas.isEmpty()) {
+        .sortedWith { a, b -> compareAppVersions(b.tagName, a.tagName) }
+        .mapNotNull { release ->
+            val candidate = release.tagName.removePrefix("v")
+            if (!isUpdateCandidate(candidate, currentVersion, isNewer)) return@mapNotNull null
+            if (ios) {
+                val ipas = release.assets.filter { it.name.endsWith(".ipa") && it.name.startsWith("$assetPrefix-") }
+                if (ipas.isEmpty()) {
+                    onSkip(release)
+                    return@mapNotNull null
+                }
+                return@mapNotNull release to ipas
+            }
+            val apks = release.assets.filter { it.name.endsWith(".apk") && it.name.startsWith("$assetPrefix-") }
+            val installable = if (abis == null) apks else apks.pickInstallableApks(abis, legacy)
+            if (abis != null && installable.isEmpty()) {
                 onSkip(release)
                 return@mapNotNull null
             }
-            return@mapNotNull release to ipas
+            if (currentVersionCode != null) {
+                val code = androidReleaseVersionCode(release.body)
+                if (code == null) missingVersionCode = true
+                if (code == null || !canReplaceAndroidVersion(currentVersionCode, code)) {
+                    onSkip(release)
+                    return@mapNotNull null
+                }
+            }
+            release to installable
         }
-        val apks = release.assets.filter { it.name.endsWith(".apk") && it.name.startsWith("$assetPrefix-") }
-        if (abis == null) return@mapNotNull release to apks
-        val installable = apks.pickInstallableApks(abis, legacy)
-        if (installable.isEmpty()) {
-            onSkip(release)
-            return@mapNotNull null
-        }
-        release to installable
-    }
-    .firstOrNull()
+        .firstOrNull()
+    if (selected == null && missingVersionCode) throw AndroidReleaseMetadataException()
+    return selected
+}
 
 private val BETA_TAG = Regex("""v?\d+\.\d+\.\d+-beta\.[1-9]\d*""")
 private val TAG_IN_RELEASE_URL = Regex("""/releases/tag/v?([^/?#]+)""")
@@ -242,11 +257,12 @@ class UpdateChecker(
     suspend fun checkLatestVersion(
         releaseClass: ReleaseClass,
         currentVersion: String = currentAniBuildConfig.versionName,
+        currentVersionCode: Long? = currentAniBuildConfig.androidVersionCode,
         onProgress: (UpdateCheckProgress) -> Unit = {},
     ): NewVersion? {
         onProgress(UpdateCheckProgress.GitHub)
         val gitHubError = try {
-            val version = getVersionFromGitHub(currentVersion, releaseClass)
+            val version = getVersionFromGitHub(currentVersion, releaseClass, currentVersionCode)
             // 连选中的安装包一起打出来: 装不上的报障 (架构不符) 只凭版本号看不出问题在哪,
             // 而选包发生在这一步, 到下载时才有日志就晚了 (用户不点下载就没有任何线索)
             logger.info { "Got latest version from GitHub: ${version?.name}, packages=${version?.packageNames()}" }
@@ -294,18 +310,27 @@ class UpdateChecker(
     private suspend fun getVersionFromGitHub(
         currentVersion: String,
         releaseClass: ReleaseClass,
+        currentVersionCode: Long?,
     ): NewVersion? {
-        val releases = client.use {
-            val response = get("https://api.github.com/repos/$FORK_OWNER/$FORK_REPO/releases") {
-                expectSuccess = true
-                parameter("per_page", 20)
-                header(HttpHeaders.UserAgent, getAniUserAgent())
-                mirrorTimeout()
+        val releases = mutableListOf<GitHubRelease>()
+        var page = 1
+        while (true) {
+            val (items, hasNext) = client.use {
+                val response = get("https://api.github.com/repos/$FORK_OWNER/$FORK_REPO/releases") {
+                    expectSuccess = true
+                    parameter("per_page", 100)
+                    parameter("page", page)
+                    header(HttpHeaders.UserAgent, getAniUserAgent())
+                    mirrorTimeout()
+                }
+                check(response.call.request.url.isGitHubApi()) { "Unexpected release metadata redirect" }
+                json.decodeFromString<List<GitHubRelease>>(response.bodyAsText()) to
+                        (response.headers[HttpHeaders.Link]?.contains("rel=\"next\"") == true)
             }
-            check(response.call.request.url.isGitHubApi()) { "Unexpected release metadata redirect" }
-            response.bodyAsText()
-        }.let {
-            json.decodeFromString<List<GitHubRelease>>(it)
+            releases += items
+            if (!hasNext) break
+            check(page < 20) { "Too many release pages; update metadata is incomplete" }
+            page++
         }
 
         val android = currentPlatform() as? Platform.Android
@@ -317,8 +342,9 @@ class UpdateChecker(
             abis = android?.supportedAbis,
             legacy = true,
             ios = currentPlatform() is Platform.Ios,
+            currentVersionCode = currentVersionCode,
             isNewer = ::isNewerThan,
-            onSkip = { logger.info { "Release ${it.tagName} has no package installable on this device, skipping" } },
+            onSkip = { logger.info { "Release ${it.tagName} has no compatible APK or verifiable non-downgrade version code, skipping" } },
         ) ?: return null
 
         val versionName = latest.tagName.removePrefix("v")

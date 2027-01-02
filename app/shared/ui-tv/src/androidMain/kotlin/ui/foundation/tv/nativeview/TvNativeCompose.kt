@@ -49,6 +49,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_SECONDARY_BUTTON_ALPHA
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_BUTTON_CORNER
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_BUTTON_ICON_GAP
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_BUTTON_ICON_SIZE
@@ -336,7 +337,8 @@ fun rememberTvNativeHeroButtonStyle(): TvNativeHeroButtonStyle {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val dark = colors.surface.luminance() < 0.5f
-    return remember(density, colors, typography, dark) {
+    val touch = LocalTvTouchInputEnabled.current
+    return remember(density, colors, typography, dark, touch) {
         with(density) {
             val scale = TV_HERO_BUTTON_SCALE
             val text = typography.titleSmall.let { it.copy(fontSize = it.fontSize * scale, lineHeight = it.lineHeight * scale) }
@@ -354,7 +356,7 @@ fun rememberTvNativeHeroButtonStyle(): TvNativeHeroButtonStyle {
                 focusedColor = colors.primary.toArgb(),
                 contentColor = colors.onSurface.toArgb(),
                 focusedContentColor = colors.onPrimary.toArgb(),
-            )
+            ).tvLivingRoomActions(colors, touch)
         }
     }
 }

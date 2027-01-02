@@ -13,14 +13,20 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -33,16 +39,22 @@ import me.him188.ani.utils.io.SystemPaths
 import me.him188.ani.utils.io.createTempDirectory
 import me.him188.ani.utils.io.deleteRecursively
 import me.him188.ani.utils.io.resolve
+import me.him188.ani.utils.io.writeBytes
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.concurrent.Volatile
 
 /** 配对一次互相记住 ([TvPeers]): 几台设备各有自己的 [TvRemoteLink] 与答的那一头, 之间的请求走假的局域网 */
 class TvPeersTest {
     private val dir = SystemPaths.createTempDirectory("tv-peers-test")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val failures = MutableStateFlow<List<Throwable>>(emptyList())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, failure ->
+        failures.update { it + failure }
+    })
     private val devices = mutableListOf<Device>()
     private val clients = TvRemoteTestClients()
 
@@ -55,6 +67,7 @@ class TvPeersTest {
         }
         dir.deleteRecursively()
         LanSourceWait.reset()
+        assertEquals(emptyList(), failures.value, "Unexpected background device failure")
     }
 
     /**
@@ -65,7 +78,21 @@ class TvPeersTest {
         val host = "10.0.0.${devices.size + 2}"
         var token = "token-$name"
         val root get() = "http://$host:8792/$token/"
-        var online = true
+        @Volatile var online = true
+        @Volatile var offlineRemovalAttempt: CompletableDeferred<Unit>? = null
+
+        suspend fun offlineUntilRemovalAttempt(remove: suspend () -> Unit) {
+            val attempted = CompletableDeferred<Unit>()
+            online = false
+            offlineRemovalAttempt = attempted
+            try {
+                remove()
+                attempted.await()
+            } finally {
+                online = true
+                offlineRemovalAttempt = null
+            }
+        }
 
         /** 回不回答身份查询 (连上后靠它问来编号) */
         var tellsId = true
@@ -113,17 +140,67 @@ class TvPeersTest {
         val id get() = "id-$name"
     }
 
-    private suspend fun MockRequestHandleScope.answer(request: HttpRequestData) =
-        devices.first { it.host == request.url.host }.takeIf { it.online }.let { device ->
-            if (device == null) throw IOException("unreachable")
-            val body = device.respond(request)
-            if (body == null) respond("", HttpStatusCode.NotFound) else respond(body)
+    private suspend fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
+        val device = devices.first { it.host == request.url.host }
+        if (!device.online) {
+            if (request.url.encodedPath.endsWith(TvPeers.PATH)) device.offlineRemovalAttempt?.complete(Unit)
+            throw IOException("unreachable")
         }
+        val body = device.respond(request)
+        return if (body == null) respond("", HttpStatusCode.NotFound) else respond(body)
+    }
 
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(20_000) { block() } }
 
     private suspend fun Device.untilKnows(expected: Map<String, Boolean>) {
         link.known.first { list -> list.associate { it.name to it.syncOnly } == expected }
+    }
+
+    @Test
+    fun `saved download sharers can be checked by an immediate startup scope`() = test {
+        val root = "http://10.0.0.9:8792/startup-tablet/"
+        val prefs = dir.resolve("immediate-prefs.json")
+        prefs.writeBytes("""{"sharers":[{"root":"$root","name":"tablet","tvId":"id-tablet","syncOnly":true}]}""".encodeToByteArray())
+        val failures = MutableStateFlow<List<Throwable>>(emptyList())
+        val checked = CompletableDeferred<Boolean>()
+        val job = SupervisorJob()
+        val immediate = CoroutineScope(
+            job + Dispatchers.Unconfined + CoroutineExceptionHandler { _, failure ->
+                failures.update { it + failure }
+                checked.complete(false)
+            },
+        )
+        val requests = MutableStateFlow<List<String>>(emptyList())
+        val mockClients = TvRemoteTestClients()
+        try {
+            val link = TvRemoteLink(
+                dir.resolve("immediate-target.json"), dir.resolve("immediate-known.json"), prefs, immediate,
+                self = { null },
+                newClient = {
+                    mockClients.create(
+                        MockEngine { request ->
+                            requests.update { it + request.url.toString() }
+                            checked.complete(true)
+                            respond("""{"app":"izuko","id":"id-tablet"}""")
+                        },
+                    )
+                },
+            )
+            withTimeout(10_000) {
+                assertTrue(checked.await(), failures.value.joinToString())
+                link.loaded.first { it }
+                // appState 的 WhileSubscribed 共享协程常驻; 文件读取与存在检查那一支须已全部结束.
+                while (job.children.count() > 1) delay(1)
+            }
+            assertEquals(emptyList(), failures.value)
+            assertEquals(listOf("tablet"), link.sharers.value.map { it.name })
+            assertEquals(listOf("http://10.0.0.9:8792/${TvRemoteDiscoveryProtocol.PATH_WHOAMI}"), requests.value)
+            assertEquals(root, link.console(root).root)
+            assertEquals(false, link.localNetworkDenied.value)
+        } finally {
+            job.cancelAndJoin()
+            mockClients.close()
+        }
     }
 
     @Test
@@ -285,9 +362,7 @@ class TvPeersTest {
         val tablet = Device("tablet")
         phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
         phone.link.meet(tablet.root)
-        phone.online = false
-        tablet.link.forget(phone.root)
-        phone.online = true
+        phone.offlineUntilRemovalAttempt { tablet.link.forget(phone.root) }
         assertEquals(mapOf("tablet" to true), phone.knows())
         assertEquals(false, phone.link.meet(tablet.root))
         assertEquals(emptyMap(), phone.knows())
@@ -300,9 +375,7 @@ class TvPeersTest {
         val tablet = Device("tablet")
         phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
         phone.link.meet(tablet.root)
-        phone.online = false
-        tablet.link.forget(phone.root)
-        phone.online = true
+        phone.offlineUntilRemovalAttempt { tablet.link.forget(phone.root) }
         // 手机还没来过, 用户在手机上又连了一次: 平板上删过它的不算数
         phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
         assertEquals(true, phone.link.meet(tablet.root))

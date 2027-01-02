@@ -114,6 +114,15 @@ class UserProfileRegistry private constructor(
         }
     }
 
+    /** 迁移准备完成后，在一次用户列表写入中登记全部用户。 */
+    suspend fun addReservedAll(profiles: List<UserProfile>) {
+        mutate { save ->
+            require(profiles.map { it.id }.distinct().size == profiles.size) { "Duplicate user profile ids" }
+            require(profiles.all { save.find(it.id) == null }) { "User profile already exists" }
+            save.copy(profiles = save.profiles + profiles, settingsSplit = true) to Unit
+        }
+    }
+
     suspend fun rename(id: Int, name: String) = update(id) { it.copy(name = name.trim()) }
 
     suspend fun update(id: Int, transform: (UserProfile) -> UserProfile) {

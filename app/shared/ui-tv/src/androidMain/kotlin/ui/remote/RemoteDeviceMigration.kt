@@ -40,7 +40,6 @@ import me.him188.ani.app.domain.devicemigration.DeviceMigrationManifest
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationProfile
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationProfileSummary
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationShared
-import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfileKind
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.tvremote.TvConsoleAddress
@@ -78,7 +77,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * - 新电视取数据 (`api/migrate/preview|start|status|cancel`): 手机上把旧电视控制台的地址粘给新电视, 新电视自己去取 ——
  *   手机网页跨不了两台电视的地址 (浏览器的跨域限制), 电视对电视直接传也不怕手机中途锁屏. 地址里的 token 就是旧电视的授权, 只用这一次, 不存.
  *
- * 新电视先全部下载完 (中途失败什么都没写), 再写进自己 ([DeviceMigrationImporter]), 然后重启 (1 号的库是开着时换的).
+ * 新电视先全部下载并校验，再准备新用户与共享设置；用户一次登记，写入异常时回滚，完成后重启。
  * 写之前要在前台: 重启要起界面, 不在前台时系统不许 (同控制台切换用户).
  */
 internal object RemoteDeviceMigration {
@@ -184,22 +183,19 @@ internal object RemoteDeviceMigration {
         val (source, error) = sourceOf(request)
         if (source == null) return result(false, error.orEmpty())
         return try {
-            val (manifest, takeOver) = runBlocking { inspect(source) }
+            val manifest = runBlocking { inspect(source) }
             buildJsonObject {
                 put("ok", true)
                 putJsonArray("profiles") {
                     for (profile in manifest.profiles) addJsonObject {
                         put("name", profile.name.ifBlank { tr("用户 {0}", profile.id) })
-                        put("detail", describe(profile, takeOver && profile.id == UserProfile.PRIMARY_ID))
+                        put("detail", describe(profile))
                     }
                 }
                 putJsonArray("notes") {
                     add(tr("旧电视：Animated {0}", manifest.appVersion))
                     add(tr("{0} 个数据源、{1} 个订阅，以及设置、网盘与 PikPak 账号、弹幕屏蔽词会一起迁移", manifest.mediaSources, manifest.subscriptions))
-                    add(
-                        if (takeOver) tr("这台电视还没有使用过，旧电视的 1 号用户会成为这台电视的 1 号用户。")
-                        else tr("保留这台电视原有的用户和收藏，旧电视的用户会添加为新用户。"),
-                    )
+                    add(tr("保留这台电视原有的用户和收藏，旧电视的用户会添加为新用户。"))
                     add(tr("这台电视的设置会换成旧电视的设置，两台电视的数据源和订阅会合并。缓存的视频不会迁移。"))
                     add(tr("迁移完成后，这台电视上的 Animated 会重启。旧电视上的数据保持不变；如果两台电视继续使用同一个 Bangumi 账号，其中一台过几天可能需要重新登录。"))
                 }
@@ -209,14 +205,14 @@ internal object RemoteDeviceMigration {
         }
     }
 
-    private fun describe(profile: DeviceMigrationProfileSummary, takeOver: Boolean): String {
+    private fun describe(profile: DeviceMigrationProfileSummary): String {
         val kind = when {
             profile.kind == UserProfileKind.LOCAL -> tr("本地用户")
             profile.loggedIn -> tr("Bangumi，已登录")
             else -> tr("Bangumi，没登录")
         }
         val counts = tr("收藏 {0} 部，播放记录 {1} 条", profile.collections, profile.playbackRecords)
-        val target = if (takeOver) tr("放进这台的 1 号用户") else tr("作为新用户加进来")
+        val target = tr("作为新用户加进来")
         return "$kind · $counts → $target"
     }
 
@@ -268,7 +264,7 @@ internal object RemoteDeviceMigration {
     private suspend fun migrate(source: String) {
         val dir = File(workDir(), "import-${System.nanoTime()}").apply { mkdirs() }
         try {
-            val (manifest, takeOver) = inspect(source)
+            val manifest = inspect(source)
             state = State.Running(tr("正在下载设置和数据源…"))
             val shared = fetch(source + EXPORT_PREFIX + "shared", DeviceMigrationShared.serializer())
             val databases = MigrationTransfer()
@@ -293,10 +289,15 @@ internal object RemoteDeviceMigration {
                 state = State.Running(tr("正在写入…"), cancellable = false)
             }
             withContext(NonCancellable) {
-                apply(shared, profiles, takeOver)
-                logger.info { "Device migration finished: ${profiles.size} user profiles, takeOver=$takeOver" }
+                apply(shared, profiles)
+                logger.info { "Device migration finished: ${profiles.size} user profiles" }
                 state = State.Finished(true, tr("迁移完成，正在重启 Animated"))
-                restart()
+                try {
+                    restart()
+                } catch (e: Exception) {
+                    logger.warn(e) { "Device migration committed but automatic restart failed" }
+                    state = State.Finished(true, tr("迁移完成，请在电视上退出 Animated 后重新打开"))
+                }
             }
         } catch (e: CancellationException) {
             state = State.Finished(false, tr("已停止，这台电视上没有任何更改"))
@@ -312,8 +313,8 @@ internal object RemoteDeviceMigration {
         }
     }
 
-    /** 取旧电视的清单并检查能不能搬; 顺带定下旧电视的 1 号放不放进这台的 1 号. */
-    private suspend fun inspect(source: String): Pair<DeviceMigrationManifest, Boolean> {
+    /** 取旧电视的清单并检查格式、版本和用户编号。 */
+    private suspend fun inspect(source: String): DeviceMigrationManifest {
         val manifest = fetch(source + EXPORT_PREFIX + "manifest", DeviceMigrationManifest.serializer())
         if (manifest.format != DeviceMigrationManifest.FORMAT || manifest.version > DeviceMigrationManifest.VERSION) {
             throw MigrationException(tr("旧电视上的 Animated 版本较新，请先在这台电视的控制台「维护 → 应用更新」中更新"))
@@ -326,31 +327,25 @@ internal object RemoteDeviceMigration {
         ) {
             throw MigrationException(tr("无法读取旧电视的数据，请把两台电视都更新到最新版后重试"))
         }
-        return manifest to importer.canTakeOverPrimary()
+        return manifest
     }
 
-    private suspend fun apply(shared: DeviceMigrationShared, profiles: List<Pair<DeviceMigrationProfile, File>>, takeOver: Boolean) {
-        importer.applyShared(shared)
-        val moved = mutableListOf<Pair<DeviceMigrationProfile, UserProfile>>()
-        for ((payload, database) in profiles) {
-            val target = importer.applyProfile(
-                payload,
-                database.toKtPath().inSystem,
-                takeOverPrimary = takeOver && payload.profile.isPrimary,
-                shared = shared,
-            )
-            RemoteHistory.setHiddenEntries(target, payload.hiddenHistory)
-            moved += payload to target
+    private suspend fun apply(shared: DeviceMigrationShared, profiles: List<Pair<DeviceMigrationProfile, File>>) {
+        importer.applyAll(shared, profiles.map { (payload, database) -> payload to database.toKtPath().inSystem }) { moved ->
+            for ((payload, target) in moved) RemoteHistory.setHiddenEntries(target, payload.hiddenHistory)
         }
-        importer.applyDataFiles(shared, moved)
-        // 设置换成了做完引导的那台的, 这台不用再走一遍
-        TvOnboardingGate.markDoneNow(context)
-        if (shared.appLanguage != AppLocales.languageTags(context)) {
-            AppLocales.setLanguageTags(context, shared.appLanguage)
+        // 用户登记成功后，界面准备失败也应保留「迁移完成」，避免重试时重复添加用户。
+        try {
+            TvOnboardingGate.markDoneNow(context)
+            if (shared.appLanguage != AppLocales.languageTags(context)) {
+                AppLocales.setLanguageTags(context, shared.appLanguage)
+            }
+        } catch (e: Exception) {
+            logger.warn(e) { "Device migration committed but UI setup failed" }
         }
     }
 
-    /** 重启 (1 号的库是开着时换的, 各处的内存缓存要重来). 叫不回前台就留给用户自己重开. */
+    /** 重启以加载迁移的设置与暂存数据文件。叫不回前台时由用户自己重开。 */
     private suspend fun restart() {
         // 先让网页读到「搬完了」
         delay(RESTART_DELAY)

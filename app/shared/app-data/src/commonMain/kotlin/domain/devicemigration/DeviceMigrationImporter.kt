@@ -15,6 +15,8 @@ import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -24,6 +26,7 @@ import me.him188.ani.app.data.models.user.SelfInfo
 import me.him188.ani.app.data.repository.media.ManualBrowseMemories
 import me.him188.ani.app.data.persistent.DataStoreJson
 import me.him188.ani.app.data.persistent.database.AniDatabase
+import me.him188.ani.app.data.persistent.database.OLDEST_UPGRADABLE_DATABASE_VERSION
 import me.him188.ani.app.data.persistent.removeAllOf
 import me.him188.ani.app.data.repository.player.EpisodeHistories
 import me.him188.ani.app.data.repository.user.TokenSave
@@ -41,6 +44,8 @@ import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.copyTo
 import me.him188.ani.utils.io.delete
+import me.him188.ani.utils.io.exists
+import me.him188.ani.utils.io.resolve
 import me.him188.ani.utils.io.moveTo
 import me.him188.ani.utils.io.writeText
 import me.him188.ani.utils.logging.info
@@ -71,6 +76,79 @@ class DeviceMigrationImporter(
     /** 数据目录: 搬来的文件暂存在这里, 重启时换上 (见 [DeviceMigrationDataFiles]). null = 不写 (测试). */
     private val dataDir: SystemPath? = null,
 ) {
+    private val importMutex = Mutex()
+
+    /**
+     * 整次迁移使用独立的新用户，原用户的库与登录状态保持可用，包括下载迁移文件期间写入的记录。
+     * 所有库先完成打开、升级与校验；文件和设置准备完成后统一登记用户。写入异常时回滚设置并清理新用户。
+     */
+    suspend fun applyAll(
+        shared: DeviceMigrationShared,
+        profiles: List<Pair<DeviceMigrationProfile, SystemPath>>,
+        configure: suspend (List<Pair<DeviceMigrationProfile, UserProfile>>) -> Unit = {},
+    ): List<Pair<DeviceMigrationProfile, UserProfile>> = importMutex.withLock {
+        require(profiles.map { it.first.profile.id }.distinct().size == profiles.size) { "Duplicate incoming profiles" }
+        check(dataDir?.resolve(DeviceMigrationDataFiles.STAGED_DIR)?.exists() != true) { "A migration is awaiting restart" }
+        // 无法解码的数据文件与坏库必须在写入任何本机用户或设置之前被发现。
+        for (file in shared.files + profiles.flatMap { it.first.files }) file.bytes
+        for ((_, database) in profiles) prepareDatabase(database)
+
+        val rollback = DeviceMigrationRollback().apply {
+            remember(stores.preferences)
+            remember(stores.subjectPreferences)
+            remember(stores.subscriptions)
+            remember(stores.mediaSources)
+            remember(stores.peerFilterSubscriptions)
+            remember(stores.nsfwSubjects)
+        }
+        val moved = mutableListOf<Pair<DeviceMigrationProfile, UserProfile>>()
+        try {
+            for ((incoming, database) in profiles) {
+                moved += incoming to addProfile(incoming.withSettingsOf(shared), database, publish = false)
+            }
+            applyDataFiles(shared, moved)
+            configure(moved)
+            applyShared(shared)
+            registry.addReservedAll(moved.map { it.second })
+            moved
+        } catch (failure: Throwable) {
+            withContext(NonCancellable + Dispatchers.IO_) {
+                for ((_, target) in moved) {
+                    deleteDatabaseFiles(target.databaseFileName)
+                    for (name in UserProfile.SCOPED_DATASTORE_NAMES) deleteQuietly(stores.scopedFile(target, name))
+                }
+                rollback.restore(failure)
+                dataDir?.let { dir ->
+                    try {
+                        DeviceMigrationDataFiles.clearStaged(dir)
+                    } catch (cleanup: Throwable) {
+                        failure.addSuppressed(cleanup)
+                    }
+                }
+            }
+            throw failure
+        }
+    }
+
+    private suspend fun prepareDatabase(database: SystemPath) {
+        checkDatabase(database)
+        try {
+            withContext(Dispatchers.IO_) {
+                deleteDatabaseFiles(STAGING_DATABASE)
+                database.copyTo(databaseFile(STAGING_DATABASE))
+            }
+            val opened = openDatabase(STAGING_DATABASE)
+            try {
+                DeviceMigrationDatabases.userVersion(opened)
+                DeviceMigrationDatabases.snapshot(opened, database)
+            } finally {
+                opened.close()
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO_) { deleteDatabaseFiles(STAGING_DATABASE) }
+        }
+    }
+
     /** 这台的库版本. 旧电视的库比它新时打不开 (见 [DeviceMigrationManifest.databaseVersion]). */
     suspend fun databaseVersion(): Int = DeviceMigrationDatabases.userVersion(currentDatabase)
 
@@ -203,10 +281,11 @@ class DeviceMigrationImporter(
         } catch (e: Exception) {
             throw IllegalArgumentException("The transferred database is not readable", e)
         }
+        require(version >= OLDEST_UPGRADABLE_DATABASE_VERSION) { "The transferred database is too old for a lossless migration ($version)" }
         require(version <= databaseVersion()) { "The transferred database is newer ($version) than this one" }
     }
 
-    private suspend fun addProfile(incoming: DeviceMigrationProfile, database: SystemPath): UserProfile {
+    private suspend fun addProfile(incoming: DeviceMigrationProfile, database: SystemPath, publish: Boolean = true): UserProfile {
         checkDatabase(database)
         val id = registry.reserveId()
         val target = incoming.profile.copy(id = id)
@@ -223,7 +302,7 @@ class DeviceMigrationImporter(
                 }
             }
             applySettings(incoming, target)
-            registry.addReserved(target)
+            if (publish) registry.addReserved(target)
         } catch (e: Throwable) {
             withContext(NonCancellable + Dispatchers.IO_) {
                 for (store in listOf(stores.preferences, stores.subjectPreferences)) store.edit { it.removeAllOf(target.keyPrefix) }

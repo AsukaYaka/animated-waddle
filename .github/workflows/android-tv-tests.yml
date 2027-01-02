@@ -17,6 +17,13 @@ jobs:
           persist-credentials: false
       - name: Test release version and download links
         run: python3 scripts/test_tv_release.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test remote console gestures and asynchronous responses
+        run: |
+          npm install --prefix "$RUNNER_TEMP/remote-console-tests" --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+          NODE_PATH="$RUNNER_TEMP/remote-console-tests/node_modules" node --test scripts/test_*.cjs
       - uses: android-actions/setup-android@v3
         with:
           accept-android-sdk-licenses: 'true'
@@ -25,6 +32,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Test Android 6 TV APK verification
+        run: python3 scripts/test_verify_tv_apks.py -v
       - uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: true
@@ -41,6 +50,27 @@ jobs:
           EOF
       - name: Run Android host tests and check suite coverage
         run: python3 scripts/android-tv-tests.py
+      - name: Prepare JBR with JCEF for SQLite migration tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: jetbrains
+          java-version: '21'
+          java-package: jdk+jcef
+      - name: Test migration rollback with SQLite databases
+        run: |
+          set -euo pipefail
+          # local.properties has priority over command-line project properties.
+          sed -i 's/^jvm.toolchain.vendor=.*/jvm.toolchain.vendor=JetBrains/' local.properties
+          test -f "$JAVA_HOME/jmods/jcef.jmod"
+          bash scripts/gradle-lock.sh :app:shared:app-data:desktopTest \
+            --tests '*DeviceMigrationTest' --tests '*DeviceMigrationMergeTest' \
+            --tests '*DeviceMigrationRewatchTest' \
+            -Dorg.gradle.java.home="$JAVA_HOME" \
+            -Porg.gradle.java.installations.paths="$JAVA_HOME" \
+            -Porg.gradle.java.installations.auto-detect=false \
+            -Porg.gradle.java.installations.auto-download=false \
+            -Pani.android.legacy=true -Pkotlin.compiler.execution.strategy=in-process \
+            -Dorg.gradle.jvmargs=-Xmx5g --console=plain
       - name: Upload Android host test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -49,5 +79,7 @@ jobs:
           path: |
             **/build/test-results/testAndroidHostTest/TEST-*.xml
             **/build/reports/tests/testAndroidHostTest/
+            app/shared/app-data/build/test-results/desktopTest/TEST-*.xml
+            app/shared/app-data/build/reports/tests/desktopTest/
           if-no-files-found: ignore
           retention-days: 7

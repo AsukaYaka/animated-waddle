@@ -13,6 +13,7 @@ import io.ktor.client.plugins.ResponseException
 import kotlinx.serialization.SerializationException
 import me.him188.ani.app.tools.update.ChecksumMismatchException
 import me.him188.ani.app.tools.update.SourceOutcome
+import me.him188.ani.app.ui.update.AndroidReleaseMetadataException
 import java.io.EOFException
 import java.io.IOException
 import java.net.ConnectException
@@ -60,6 +61,7 @@ internal fun updateErrorReason(e: Throwable): String {
     }
     fun has(test: (Throwable) -> Boolean) = chain.any(test)
     return when {
+        has { it is AndroidReleaseMetadataException } -> tr("暂时无法确认更新包能覆盖当前版本，请稍后重试")
         has { it is ChecksumMismatchException } -> tr("下载的文件校验失败")
         has { it is UnknownHostException || it is UnresolvedAddressException } -> tr("无法解析域名")
         has { it::class.simpleName.orEmpty().contains("Timeout") } -> tr("连接超时")

@@ -17,6 +17,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -5029,8 +5030,8 @@ private fun TvCollectionCapsule(
 }
 
 /**
- * Hero 主操作 (播放) 按钮: 玻璃底圆角矩形, ▶ 图标 + 文字居中,
- * 聚焦时填充主题主色 (动态主题下即封面取色). 当前要播的集有播放进度时,
+ * Hero 主操作 (播放) 按钮: 电视使用高对比实心底, 触屏使用玻璃底, ▶ 图标 + 文字居中.
+ * 聚焦时填充主题主色 (动态主题下即封面取色), 电视另画清晰描边. 当前要播的集有播放进度时,
  * 按钮正下方画一条与按钮同宽的细进度条 (在按钮外部, 不随聚焦反色).
  *
  * [onLongPress] 非 null 时支持长按确认键 (按住到阈值即触发, 不等松开): 详情页用来
@@ -5052,6 +5053,7 @@ private fun TvPlayButton(
 ) {
     var focused by remember { mutableStateOf(false) }
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val television = !LocalTvTouchInputEnabled.current
     // 返回本页 (如从播放器回来) 的落点多半就是它: 组合出来的头几帧里拿到焦点时当场填色, 不先画成玻璃底再渐变过去.
     // 翻离首屏时也当场到位: 整页正在淡出, 渐变看不出来, 却要在换页那几帧里逐帧重组重画这颗按钮.
     // 派生状态: 失焦以后显示页每翻一页都变, 只有"离没离开首屏"翻转时才重组本按钮
@@ -5059,11 +5061,12 @@ private fun TvPlayButton(
     val leaving by remember(leavingHero) { derivedStateOf { !focused && leavingHero() } }
     val containerColor by animateColorAsState(
         if (focused) MaterialTheme.colorScheme.primary.copy(alpha = TV_FOCUSED_CONTAINER_ALPHA)
-        else tvGlassColor(),
+        else if (television) onSurface else tvGlassColor(),
         if (landing || leaving) snap() else spring(),
     )
     val contentColor by animateColorAsState(
-        if (focused) MaterialTheme.colorScheme.onPrimary else onSurface,
+        if (focused) MaterialTheme.colorScheme.onPrimary
+        else if (television) MaterialTheme.colorScheme.surface else onSurface,
         if (landing || leaving) snap() else spring(),
     )
     // 长按 (同选集网格/排序格, 共用实现见 tvLongPressKey): 按住到阈值立即触发跳转 (不等松开),
@@ -5085,6 +5088,7 @@ private fun TvPlayButton(
             shape = TV_BUTTON_SHAPE,
             color = containerColor,
             contentColor = contentColor,
+            border = if (television && focused) BorderStroke(1.5.dp, onSurface) else null,
         ) {
             TvPlayButtonLabel(state, waiting)
         }
@@ -5142,6 +5146,9 @@ private fun TvPlayButtonLabel(state: SubjectProgressState, waiting: Boolean) {
         Text(
             state.buttonText(strings),
             style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (LocalTvTouchInputEnabled.current) null else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
         )
     }
@@ -5243,6 +5250,14 @@ private fun TvHeroBlock(
                         color = if (hasBackdrop) heroText.subtitle else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (bodyComposed && hasBackdrop) {
+                    TvDetailsHeroOverview(
+                        summary = displaySummary,
+                        color = heroText.subtitle,
+                        shadow = titleShadow,
+                        modifier = Modifier.tvDetailsBodyRise(bodyRise, shift = false),
                     )
                 }
                 if (bodyComposed && !hasBackdrop && displaySummary.isNotBlank()) {

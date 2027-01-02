@@ -78,6 +78,10 @@ internal object RemotePlayerExtras {
     /** 处理 `api/player/danmaku/` 下与 `api/player/track` 的写请求. */
     fun handle(handle: RemotePlayerHandle, request: LanHttpRequest): JsonObject {
         val f = request.formFields()
+        val reviewSubject = RemoteReviewSubject.parse(f["pageSubject"], handle.vm.subjectId)
+        if (request.path.startsWith("api/player/review/") && reviewSubject == null) {
+            return result(false, tr("电视已切换到其他剧集，未执行操作"))
+        }
         return runCatching {
             when (request.path) {
                 "api/player/danmaku/enable" -> {
@@ -112,8 +116,8 @@ internal object RemotePlayerExtras {
 
                 "api/player/danmaku/send" -> sendDanmaku(handle, f["text"].orEmpty())
                 "api/player/review" -> reviewState(handle)
-                "api/player/review/collect" -> setCollection(handle, f["type"].orEmpty())
-                "api/player/review/rate" -> rate(handle, f)
+                "api/player/review/collect" -> setCollection(requireNotNull(reviewSubject), f["type"].orEmpty())
+                "api/player/review/rate" -> rate(requireNotNull(reviewSubject), f)
 
                 "api/player/track" -> {
                     val id = f["id"].orEmpty()
@@ -256,6 +260,7 @@ internal object RemotePlayerExtras {
         val rating = info.selfRatingInfo
         return buildJsonObject {
             put("ok", true)
+            put("subjectId", subjectId)
             put("loggedIn", loggedIn)
             put("title", info.subjectInfo.nameCnOrName)
             put("collection", info.collectionType.name)
@@ -266,12 +271,12 @@ internal object RemotePlayerExtras {
         }
     }
 
-    private fun setCollection(handle: RemotePlayerHandle, typeName: String): JsonObject {
-        if (typeName == RemoteRewatch.TYPE) return RemoteRewatch.start(handle.vm.subjectId)
+    private fun setCollection(subjectId: Int, typeName: String): JsonObject {
+        if (typeName == RemoteRewatch.TYPE) return RemoteRewatch.start(subjectId)
         val type = UnifiedCollectionType.entries.firstOrNull { it.name == typeName } ?: return result(false, tr("无效的收藏状态"))
         if (type == UnifiedCollectionType.NOT_COLLECTED) return result(false, tr(UNCOLLECT_UNSUPPORTED))
         val done = runCatching {
-            runBlocking { withTimeoutOrNull(NETWORK_TIMEOUT) { setCollectionType(handle.vm.subjectId, type); true } }
+            runBlocking { withTimeoutOrNull(NETWORK_TIMEOUT) { setCollectionType(subjectId, type); true } }
         }.getOrElse { return result(false, errorText(it, tr("设置失败"))) }
         return if (done == true) result(true, tr("已设为「{0}」", tr(COLLECTION_LABELS[type].orEmpty()))) else result(false, tr("操作超时，请重试"))
     }
@@ -311,11 +316,10 @@ internal object RemotePlayerExtras {
      * 评分 (0 = 不评分) + 短评 + 仅自己可见. **四项每次都要带全**: 服务端把没带的当成清空 (标签也是), 所以标签照原样带回去.
      * 没收藏的条目评不了分 (同电视详情页的规则), 先提示去设收藏状态.
      */
-    private fun rate(handle: RemotePlayerHandle, f: Map<String, String>): JsonObject {
+    private fun rate(subjectId: Int, f: Map<String, String>): JsonObject {
         val score = f["score"]?.toIntOrNull()?.takeIf { it in 0..10 } ?: return result(false, tr("评分要在 0~10 之间"))
         val comment = f["comment"].orEmpty().trim()
         val isPrivate = f["private"] == "1"
-        val subjectId = handle.vm.subjectId
         val outcome = runCatching {
             runBlocking {
                 withTimeoutOrNull(NETWORK_TIMEOUT) {

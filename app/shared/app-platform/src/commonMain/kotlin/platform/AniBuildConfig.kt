@@ -19,6 +19,9 @@ interface AniBuildConfig {
      * `3.0.0-rc04`
      */
     val versionName: String
+    /** Android 清单中的 versionCode；其他平台不参与 APK 覆盖安装校验。 */
+    val androidVersionCode: Long?
+        get() = null
     val isDebug: Boolean
     val isCiBuild: Boolean
         get() = false

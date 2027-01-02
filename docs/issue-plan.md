@@ -1,13 +1,13 @@
 # Issue 提交方案（Animated / animated-waddle）
 
-本文档给出本仓库当前状态下**完整可执行**的 Issue 提交方案：去哪里提、用哪个模板、打什么标签、正文怎么写、如何附日志与版本信息，以及基于当前代码与发布状态整理好的首批可直接提交的 Issue 草稿。
+本文说明本仓库的 Issue 入口、模板与反馈信息。第 5 节保留的 1.0.2 时期草稿仅供组织复现步骤参考，提交前须核对当前版本、代码与设备结果。
 
 ---
 
 ## 1. 提交入口与基本原则
 
 - **提交仓库**：`AsukaYaka/animated-waddle` → [New Issue](https://github.com/AsukaYaka/animated-waddle/issues/new/choose)
-- **不要提交到上游**：本仓库已从 `GrahamZen/izuko-tv`（最终上游 `open-ani/animeko`）分叉，包名为 `io.github.asukayaka.animated.tv`，更新仓库指向 `AsukaYaka/animated-waddle`。与上游 Animeko 相关的特性（弹幕池、一起看、跨设备进度同步等）本 fork 不提供，也不在上游仓库反馈 fork 的兼容问题。
+- **不要提交到上游**：本仓库已从 `GrahamZen/izuko-tv`（最终上游 `open-ani/animeko`）分叉，包名为 `io.github.asukayaka.animated.tv`，更新仓库指向 `AsukaYaka/animated-waddle`。Animeko 服务端弹幕池、云端进度等服务不在本 fork 的支持范围。局域网配对、手机与电视的数据及进度同步由本 fork 提供；fork 的兼容问题在本仓库反馈。
 - **先搜后提**：先按关键词搜索 open / closed Issues，已有问题点 👍 或补充新事实，不重复开单。
 - **一单一事**：一个 Issue 只描述一个问题或一个需求，便于分配标签、追踪和关闭。
 - **区分 Bug 与需求**：
@@ -79,7 +79,7 @@
 
 ## 5. 首批建议 Issue 清单（按当前仓库现状整理）
 
-以下是结合当前代码与发布现状梳理出的真实待办，可直接用 GitHub Web 或 API 提交（标题、标签、类型均已对齐仓库配置）：
+以下草稿以 1.0.2 时期的现象为背景。Android 6 BT 原生库与兼容包选取已有后续实现，草稿不能替代当前版本的缺陷证据。
 
 ### Issue 1（Bug · 高）
 - **标题**：`[Android 6] 磁力/BT 播放缺少 API 23 原生库符号而不可用`

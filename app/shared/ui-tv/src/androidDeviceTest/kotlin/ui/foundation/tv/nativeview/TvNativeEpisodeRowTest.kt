@@ -94,6 +94,48 @@ class TvNativeEpisodeRowTest {
     }
 
     @Test
+    fun `stacked artwork titles stay inside a compact card with progress and focus icons`() {
+        lateinit var card: TvNativeEpisodeCardView
+        val compact = style.copy(
+            cardWidthPx = 320,
+            cardHeightPx = 192,
+            stackedImageText = true,
+            watchedCheck = style.playIcon,
+            watchedCheckPx = 28,
+        )
+        host.onMain {
+            card = TvNativeEpisodeCardView(host.activity, compact)
+            host.root.addView(card, FrameLayout.LayoutParams(320, 192).apply { topMargin = 600 })
+            card.bind(
+                TvNativeEpisodeCard(
+                    id = 123,
+                    sort = "123",
+                    name = "A long episode title that needs the complete card width",
+                    stillUrl = "file:///android_asset/tv-ui-missing-still.png",
+                    playing = true,
+                    watched = true,
+                    progress = 0.5f,
+                ),
+                host.sketch,
+            )
+            outside.requestFocus()
+        }
+        host.waitUntil("选集文字已排版") { card.getChildAt(2).height > 0 }
+        fun assertTextBounds() = host.onMain {
+            val number = card.getChildAt(1)
+            val title = card.getChildAt(2)
+            assertTrue(number.top >= 0)
+            assertTrue(number.bottom < title.top, "集号和集名分成两行")
+            assertTrue(title.left >= 0 && title.right <= card.width, "长集名使用卡片内的可用宽度")
+            assertTrue(title.bottom <= card.height - compact.barBottomPx - compact.barHeightPx, "文字留在进度条上方")
+        }
+        assertTextBounds()
+        host.onMain { card.requestFocus() }
+        host.waitUntil("卡片聚焦并重新排版") { card.isFocused && !card.isLayoutRequested }
+        assertTextBounds()
+    }
+
+    @Test
     fun `the focused card docks at the anchor under a fixed ring`() {
         show(12)
         focus(0)

@@ -83,7 +83,8 @@ interface TvNativeEpisodeRowListener {
 
 /**
  * 原生选集卡, 外观同 Compose 版 FocusEpisodeCard (几何与配色取自同一组常量, 见 [TvNativeEpisodeStyle]): 圆角卡片, 有剧照时图铺满、
- * 底部 scrim 上一行 "行首图标 集号 集名" (基线对齐), 没有剧照时玻璃 / 实心底上两行字顶对齐; 进度条贴底. 聚焦时行首换成播放三角、集名跑马灯;
+ * 底部 scrim 上画集号与集名. 电视常规卡分成两行, 紧凑卡与触屏卡排成基线对齐的一行;
+ * 没有剧照时玻璃 / 实心底上两行字顶对齐. 进度条贴底, 聚焦时行首换成播放三角、集名跑马灯;
  * 聚焦框不画在卡上 (行上固定锚位的那一个, 见 [TvNativeEpisodeRowLayout]).
  *
  * 尺寸定死 ([TvNativeBoundaryLayout]): 焦点变化 (行首图标、墨迹补偿、跑马灯) 与换图只在卡里重排, 不往上冒泡.
@@ -308,7 +309,18 @@ class TvNativeEpisodeCardView(context: Context, style: TvNativeEpisodeStyle) : T
         }
         // 行首图标的对齐线: 图标中心在集号基线上方半个 cap height
         val iconLine = iconSize / 2 + s.iconBaselineOffsetPx
-        if (hasStill) {
+        if (hasStill && s.stackedImageText) {
+            nameLeft = s.textSidePx + s.playInkInsetPx
+            name.measure(exactly((right - nameLeft).coerceAtLeast(0)), UNSPECIFIED)
+            val sortLine = sort.baseline
+            val line = if (shownIcon == null) sortLine else max(sortLine, iconLine)
+            val rowHeight = max(line - sortLine + sort.measuredHeight, line - iconLine + iconSize)
+            val bottom = h - if (barShown) s.textBottomWithBarPx else s.textBottomNoBarPx
+            nameTop = bottom - name.measuredHeight
+            val rowTop = nameTop - s.textGapPx - rowHeight
+            sortTop = rowTop + line - sortLine
+            iconTop = rowTop + line - iconLine
+        } else if (hasStill) {
             // 一行: [图标] 集号 集名, 基线对齐, 整行贴底 (下内边距按有没有进度条两档)
             nameLeft = x + s.textGapPx
             name.measure(exactly((right - nameLeft).coerceAtLeast(0)), UNSPECIFIED)
